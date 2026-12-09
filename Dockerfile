@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libdbus-1-dev p
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
+COPY core core
 COPY web web
 ARG FEATURES=""
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \

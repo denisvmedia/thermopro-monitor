@@ -1,0 +1,16 @@
+//! The parts of thermopro-monitor that do not depend on the web server:
+//! decoding the thermometers' advertisements, scanning for them, the config
+//! file, the live readings, the history store and the air conditioner
+//! client. The server binary and the macOS app both build on this crate.
+
+// Without a Bluetooth backend the decoder and the scanner side of Live go unused.
+#![cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+
+pub mod aircon;
+pub mod config;
+pub mod frame;
+pub mod live;
+pub mod model;
+pub mod remote;
+pub mod scanner;
+pub mod store;

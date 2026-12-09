@@ -183,7 +183,7 @@ impl Config {
 mod tests {
     use super::*;
 
-    const EXAMPLE: &str = include_str!("../examples/config.json");
+    const EXAMPLE: &str = include_str!("../../examples/config.json");
 
     #[test]
     fn the_example_parses() {

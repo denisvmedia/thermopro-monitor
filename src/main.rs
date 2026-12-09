@@ -3,18 +3,9 @@
 //! JSON API and Prometheus metrics. Optionally shows and controls air
 //! conditioners through a separate service.
 
-// Without a Bluetooth backend the decoder and the scanner side of Live go unused.
-#![cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
-
-mod aircon;
-mod config;
-mod frame;
-mod live;
-mod model;
-mod remote;
-mod scanner;
 mod server;
-mod store;
+
+use thermopro_core::{aircon, config, live, remote, scanner, store};
 
 use std::path::PathBuf;
 use std::sync::Arc;

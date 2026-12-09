@@ -3,6 +3,26 @@ import CoreBluetooth
 import Foundation
 import Observation
 
+/// The app's appearance: the system's, or one the person chose.
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+    var appearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 enum Source: String, CaseIterable, Identifiable {
     case local, server
     var id: String { rawValue }
@@ -37,6 +57,12 @@ final class Store {
             restart()
         }
     }
+    var appearance: Appearance {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            NSApplication.shared.appearance = appearance.appearance
+        }
+    }
     var serverURL: String {
         didSet { UserDefaults.standard.set(serverURL, forKey: "serverURL") }
     }
@@ -49,9 +75,11 @@ final class Store {
     init() {
         source = Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
         serverURL = UserDefaults.standard.string(forKey: "serverURL") ?? ""
+        appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") as? Bool ?? true
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
+        NSApplication.shared.appearance = appearance.appearance
         restart()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }

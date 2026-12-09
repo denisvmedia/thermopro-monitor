@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
 /// rooms, the blurred heat map clipped to each room, walls, names, air
-/// conditioners and sensor pins. Sizes are in plan units, tuned on the page
-/// for a 440 x 528 plan and scaled by `unit`.
+/// conditioners. Sizes are in plan units, tuned on the page for a 440 x 528
+/// plan and scaled by `unit`. The sensor pins are views over the drawing, so
+/// they get the system's material, shadow and tooltip.
 struct PlanView: View {
     let scene: PlanScene
     var width: Double = 392
@@ -20,12 +21,22 @@ struct PlanView: View {
     var body: some View {
         GeometryReader { geo in
             let m = Mapping(viewBox: scene.viewBox, size: geo.size)
-            Canvas { ctx, _ in draw(&ctx, m) }
-                .contentShape(Rectangle())
-                .onTapGesture { p in select(roomAt(m.toPlan(p))) }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Floor plan")
-                .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
+            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, 0.8), 1.25)
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in draw(&ctx, m) }
+                    .contentShape(Rectangle())
+                    .onTapGesture { p in select(roomAt(m.toPlan(p))) }
+                ForEach(scene.pins) { pin in
+                    PinView(pin: pin, selected: showSelection && pin.room != nil && scene.panel?.room == pin.room)
+                        .scaleEffect(k)
+                        .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
+                        .onTapGesture { select(pin.room) }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Floor plan")
+            .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
         }
         // A GeometryReader in a stack gets no height of its own: give the
         // plan the height its proportions need for the panel's width.
@@ -57,7 +68,7 @@ struct PlanView: View {
                         hatch.addLine(to: CGPoint(x: d - r.height, y: r.maxY))
                         d += 7
                     }
-                    layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
+                    layer.stroke(hatch, with: .color(.gray.opacity(0.25)), lineWidth: 1.5)
                 }
                 layer.addFilter(.blur(radius: 5))
                 for (k, cell) in scene.heat.cells.enumerated() {
@@ -70,7 +81,7 @@ struct PlanView: View {
                 }
             }
             if showSelection, room.selected {
-                ctx.fill(path, with: .color(.white.opacity(0.08)))
+                ctx.stroke(path, with: .color(.accentColor), style: StrokeStyle(lineWidth: 5 * unit * m.scale, lineJoin: .round))
             }
         }
         for room in scene.rooms {
@@ -91,7 +102,6 @@ struct PlanView: View {
         }
 
         for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) }
-        for pin in scene.pins { drawPin(&ctx, pin, m, unit) }
     }
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
@@ -105,38 +115,57 @@ struct PlanView: View {
                 var p = Path()
                 p.move(to: CGPoint(x: dx, y: 6))
                 p.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
-                c.stroke(p, with: .color(ac.cool ? Palette.cool : Palette.warm), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                c.stroke(p, with: .color(ac.cool ? Palette.cool : Palette.warm), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
             }
         }
         let body = Path(roundedRect: CGRect(x: -16, y: -5, width: 32, height: 10), cornerRadius: 3)
         c.fill(body, with: .color(Color(hex: "#f4f7fb")))
         c.stroke(body, with: .color(Palette.wall), lineWidth: 1.2)
-        c.fill(Path(ellipseIn: CGRect(x: 11 - 1.8, y: -1.8, width: 3.6, height: 3.6)), with: .color(ac.on ? Palette.ok : Palette.dim))
+        c.fill(Path(ellipseIn: CGRect(x: 11 - 1.8, y: -1.8, width: 3.6, height: 3.6)), with: .color(ac.on ? Palette.ok : .gray))
     }
+}
 
-    private func drawPin(_ ctx: inout GraphicsContext, _ pin: Pin, _ m: Mapping, _ unit: Double) {
-        let selected = showSelection && pin.room != nil && scene.panel?.room == pin.room
-        var c = ctx
-        c.translateBy(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
-        c.scaleBy(x: unit * m.scale, y: unit * m.scale)
-        let back: Color = selected ? .white : Color(css: pin.stale ? "rgba(40,48,60,.86)" : "rgba(10,16,26,.86)")
-        c.fill(Path(roundedRect: CGRect(x: -28, y: -15, width: 56, height: 28), cornerRadius: 9), with: .color(back))
-        c.fill(Path(ellipseIn: CGRect(x: -18 - 3.5, y: -1 - 3.5, width: 7, height: 7)), with: .color(Color(css: pin.dot)))
-        let ink: Color = selected ? Palette.bg : (pin.stale ? Palette.muted : .white)
-        let subInk: Color = selected ? Color(hex: "#4b5d73") : Color(hex: "#9fb3cb")
-        c.draw(Text(pin.text).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(ink),
-               at: CGPoint(x: 5, y: 0), anchor: UnitPoint(x: 0.5, y: 0.8))
-        c.draw(Text(pin.sub).font(.system(size: 7.5, weight: .semibold)).foregroundStyle(subInk),
-               at: CGPoint(x: 5, y: 9), anchor: UnitPoint(x: 0.5, y: 0.8))
-        if pin.lowBattery {
-            var b = c
-            b.translateBy(x: 24, y: -13)
-            let dot = Path(ellipseIn: CGRect(x: -6.5, y: -6.5, width: 13, height: 13))
-            b.fill(dot, with: .color(Palette.bad))
-            b.stroke(dot, with: .color(Palette.bg), lineWidth: 1.5)
-            b.stroke(Path(roundedRect: CGRect(x: -3.2, y: -1.8, width: 5.6, height: 3.6), cornerRadius: 0.8), with: .color(.white), lineWidth: 1)
-            b.fill(Path(CGRect(x: 2.6, y: -0.8, width: 1, height: 1.6)), with: .color(.white))
+/// A sensor's reading on the plan.
+struct PinView: View {
+    let pin: Pin
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(Color(css: pin.dot))
+                .frame(width: 7, height: 7)
+                .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 0.5))
+            VStack(spacing: -1) {
+                Text(pin.text)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(pin.stale ? .secondary : .primary)
+                Text(pin.sub)
+                    .font(.system(size: 8, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+        .overlay(alignment: .topTrailing) {
+            if pin.lowBattery {
+                Image(systemName: "battery.0percent")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(3)
+                    .background(Palette.bad, in: Circle())
+                    .offset(x: 6, y: -6)
+                    .help("Battery low")
+            }
+        }
+        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+        .animation(.snappy, value: pin.text)
+        .help(pin.title)
     }
 }
 

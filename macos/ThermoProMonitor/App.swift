@@ -18,7 +18,7 @@ struct ThermoProMonitorApp: App {
         Window("ThermoPro Monitor", id: MainWindow.id) {
             MainWindow().environment(store)
         }
-        .defaultSize(width: 1040, height: 720)
+        .defaultSize(width: 1280, height: 820)
 
         Settings {
             SettingsView().environment(store)
@@ -58,6 +58,11 @@ struct SettingsView: View {
                     }
                 }
             }
+            Picker("Appearance", selection: $store.appearance) {
+                ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
             Section("Menu bar") {
                 Picker("Show", selection: $store.menuSensor) {
                     Text("Inside, average").tag("")

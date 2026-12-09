@@ -8,9 +8,10 @@ struct Popover: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             header
             content
+            Divider()
             footer
         }
         .padding(14)
@@ -23,7 +24,7 @@ struct Popover: View {
                 BluetoothAccess.openSettings()
             }
         } else if let error = store.error, store.live == nil {
-            Notice(text: error, button: "Settings…") { openSettings() }
+            Notice(text: error, button: "Settings…") { showSettings() }
         } else if let scene = store.live {
             TilesView(tiles: scene.top)
             PlanView(scene: scene, width: 332, maxHeight: 280, showSelection: false) { room in
@@ -37,11 +38,11 @@ struct Popover: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline) {
             Text(store.live?.title ?? "ThermoPro Monitor").font(.headline)
             Spacer()
             if let status = store.live?.status {
-                Text(status).font(.caption).foregroundStyle(.secondary)
+                StatusBadge(text: status, live: true)
             }
         }
     }
@@ -51,15 +52,44 @@ struct Popover: View {
             Button("Open Window") { showWindow() }
                 .keyboardShortcut(.defaultAction)
             Spacer()
-            Button("Settings…") { openSettings() }
-            Button("Quit") { NSApp.terminate(nil) }
+            Button {
+                showSettings()
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .help("Settings")
+            Button {
+                NSApp.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+            }
+            .help("Quit ThermoPro Monitor")
         }
-        .controlSize(.small)
+        .buttonStyle(.borderless)
+    }
+
+    /// A menu bar app is not active, so its windows open behind the others:
+    /// bring the app forward first.
+    private func showSettings() {
+        NSApp.activate()
+        openSettings()
     }
 
     private func showWindow() {
         openWindow(id: MainWindow.id)
         NSApp.activate()
+    }
+}
+
+struct StatusBadge: View {
+    let text: String
+    let live: Bool
+
+    var body: some View {
+        Label(text, systemImage: live ? "dot.radiowaves.up.forward" : "clock.arrow.circlepath")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(live ? Palette.ok : .secondary)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: live)
     }
 }
 
@@ -69,71 +99,16 @@ struct Notice: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        ContentUnavailableView {
+            Label("No readings", systemImage: "sensor")
+        } description: {
+            Text(text)
+        } actions: {
             if let button {
                 Button(button, action: action)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
-    }
-}
-
-/// The window: the plan with its layers and timeline on the left, the
-/// selected room on the right.
-struct MainWindow: View {
-    static let id = "main"
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        Group {
-            if let scene = store.scene {
-                content(scene)
-            } else if let message = store.bluetooth ?? store.error {
-                Notice(text: message, button: nil) {}
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(minWidth: 960, minHeight: 640)
-        .navigationTitle(store.scene?.title ?? "ThermoPro Monitor")
-        .onAppear { store.windowOpen = true }
-        .onDisappear { store.windowOpen = false }
-    }
-
-    private func content(_ scene: PlanScene) -> some View {
-        @Bindable var store = store
-        return HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                TilesView(tiles: scene.top, columns: 4)
-                Picker("Layer", selection: $store.layer) {
-                    Label("Temperature", systemImage: "thermometer.medium").tag("t")
-                    Label("Humidity", systemImage: "drop").tag("h")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                PlanView(scene: scene, width: 560, maxHeight: 560) { room in
-                    store.sel = room == store.sel ? nil : room
-                }
-                LegendView(legend: scene.legend).frame(width: 560)
-                if let tl = scene.timeline {
-                    TimelineView(timeline: tl, idx: $store.idx).frame(width: 560)
-                }
-            }
-            Divider()
-            Group {
-                if let panel = scene.panel {
-                    PanelView(panel: panel, chart: scene.chart, range: $store.range)
-                } else {
-                    Text("Click a room on the plan to see its readings and history.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
-        }
-        .padding(20)
+        .frame(minHeight: 180)
     }
 }
 
@@ -143,24 +118,37 @@ struct TilesView: View {
     var columns = 2
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: columns), spacing: 8) {
-            ForEach(tiles) { t in
-                HStack(spacing: 10) {
-                    Image(systemName: symbol(t.icon))
-                        .foregroundStyle(Color(css: t.color))
-                        .frame(width: 30, height: 30)
-                        .background(Color(css: t.background), in: RoundedRectangle(cornerRadius: 9))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(t.value).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(t.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityElement(children: .combine)
-            }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(tiles) { TileView(tile: $0) }
         }
+    }
+}
+
+struct TileView: View {
+    let tile: Tile
+
+    var body: some View {
+        let style = tileStyle(tile.icon)
+        HStack(spacing: 10) {
+            Image(systemName: style.symbol)
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(style.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tile.value)
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(tile.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(.snappy, value: tile.value)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -169,54 +157,35 @@ struct LegendView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(legend.min).font(.caption2).foregroundStyle(.secondary)
-            LinearGradient(stops: legend.stops.map { .init(color: Color(css: $0.color), location: $0.at / 100) },
+            Text(legend.min).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            LinearGradient(stops: legend.stops.map { .init(color: Color(hex: $0.color), location: $0.at / 100) },
                            startPoint: .leading, endPoint: .trailing)
                 .frame(height: 6)
                 .clipShape(Capsule())
-            Text(legend.max).font(.caption2).foregroundStyle(.secondary)
+            Text(legend.max).font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The last 24 hours: the inside average and a slider to look back.
-struct TimelineView: View {
-    let timeline: Timeline
-    @Binding var idx: Int?
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Canvas { ctx, size in
-                let span = max(timeline.hi - timeline.lo, 0.0001)
-                var p = Path()
-                var started = false
-                for (i, v) in timeline.series.enumerated() {
-                    guard let v else { started = false; continue }
-                    let pt = CGPoint(x: size.width * Double(i) / Double(max(timeline.n - 1, 1)),
-                                     y: size.height * (1 - (v - timeline.lo) / span))
-                    if started { p.addLine(to: pt) } else { p.move(to: pt); started = true }
-                }
-                ctx.stroke(p, with: .color(.secondary), lineWidth: 1.5)
-            }
-            .frame(height: 28)
-            Slider(value: Binding(
-                get: { Double(idx ?? timeline.n - 1) },
-                set: { v in
-                    let i = Int(v.rounded())
-                    idx = i >= timeline.n - 1 ? nil : i
-                }
-            ), in: 0...Double(max(timeline.n - 1, 1)), step: 1) {
-                Text("Time")
-            }
-            .labelsHidden()
-            HStack {
-                Text("24 h ago")
-                Spacer()
-                Text(timeline.live ? "Now" : "Earlier")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
+extension Legend {
+    /// The color of a value on this scale, as the page colors the timeline.
+    func color(_ v: Double) -> Color {
+        func number(_ s: String) -> Double { Double(s.filter { "-0123456789.".contains($0) }) ?? 0 }
+        let lo = number(min), hi = number(max)
+        let pos = (v - lo) / Swift.max(hi - lo, 0.0001) * 100
+        guard let first = stops.first, let last = stops.last else { return .gray }
+        if pos <= first.at { return Color(hex: first.color) }
+        for (a, b) in zip(stops, stops.dropFirst()) where pos <= b.at {
+            let k = (pos - a.at) / Swift.max(b.at - a.at, 0.0001)
+            let (ca, cb) = (rgb(a.color), rgb(b.color))
+            return Color(.sRGB, red: ca.0 + (cb.0 - ca.0) * k, green: ca.1 + (cb.1 - ca.1) * k, blue: ca.2 + (cb.2 - ca.2) * k)
         }
+        return Color(hex: last.color)
+    }
+
+    private func rgb(_ hex: String) -> (Double, Double, Double) {
+        let v = UInt64(hex.dropFirst(), radix: 16) ?? 0
+        return (Double((v >> 16) & 0xff) / 255, Double((v >> 8) & 0xff) / 255, Double(v & 0xff) / 255)
     }
 }

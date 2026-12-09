@@ -19,7 +19,7 @@ struct PlanScene: Decodable {
     let legend: Legend
     let timeline: Timeline?
     let panel: Panel?
-    let chart: Chart?
+    let chart: HistoryData?
 }
 
 struct Room: Decodable, Identifiable {
@@ -127,7 +127,8 @@ struct Panel: Decodable {
     let water: String?
 }
 
-struct Chart: Decodable {
+/// The history of the selected room's sensor, for its chart.
+struct HistoryData: Decodable {
     let n: Int
     let temperature: [Double?]
     let humidity: [Double?]

@@ -57,6 +57,7 @@
   .ac rect.body { fill: #f4f7fb; stroke: #0b121b; stroke-width: 1.2; }
   .ac .led { fill: #5b7089; }
   .ac.on .led { fill: var(--ok); }
+  .ac.past { opacity: .35; }
   .flow path { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 3 7; animation: flow 1.2s linear infinite; }
   @keyframes flow { to { stroke-dashoffset: -20; } }
   .tools { display: flex; gap: 6px; align-items: center; }
@@ -475,8 +476,11 @@ function drawPlan() {
   for (const a of state.acs) {
     const pl = acPlace(a.name);
     if (!pl) continue;
-    const on = a.status === "ON", cool = a.mode === "COOL";
-    const g = svgEl("g", { class: "ac" + (on ? " on" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
+    // The unit's state is today's: at an earlier time on the slider it is
+    // drawn faded and without airflow, not as it was then.
+    const past = state.timeline && state.idx != null && state.idx < state.timeline.n - 1;
+    const on = !past && a.status === "ON", cool = a.mode === "COOL";
+    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
     if (on) {
       const f = svgEl("g", { class: "flow" }, g);
       for (const [dx, len] of [[-9, 24], [0, 30], [9, 24]]) svgEl("path", { d: `M${dx},6 q${dx * 0.6},${len / 2} ${dx * 1.4},${len}`, stroke: cool ? "var(--cool)" : "var(--warm)" }, f);

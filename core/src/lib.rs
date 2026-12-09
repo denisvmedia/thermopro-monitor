@@ -13,5 +13,6 @@ pub mod live;
 pub mod model;
 pub mod remote;
 pub mod scanner;
+pub mod service;
 pub mod store;
 pub mod view;

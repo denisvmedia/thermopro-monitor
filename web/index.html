@@ -221,6 +221,8 @@
   .chart .cexpand .i { width: 14px; height: 14px; }
   .chart .ctools { display: inline-flex; gap: 6px; }
   .chart .ctools button[hidden] { display: none; }
+  .chart .crange { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); }
+  .chart .crange input { height: 24px; border: 0; border-radius: 7px; background: var(--bg); color: var(--ink); font: 600 11px var(--num); padding: 0 6px; color-scheme: dark; }
   .chart .csel { position: absolute; top: 0; bottom: 0; background: rgba(92,200,255,.18); border-left: 1px solid rgba(92,200,255,.6); border-right: 1px solid rgba(92,200,255,.6); pointer-events: none; }
   .chart .csel[hidden] { display: none; }
   .chartfull { position: fixed; inset: 0; z-index: 50; background: var(--bg); padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
@@ -900,7 +902,7 @@ const chartUI = { hide: new Set(), zoom: [] };
 function chartHTML(big) {
   return `<div class="lab"><span class="ranges">${PERIODS.map(([v, l]) => `<button data-r="${v}" aria-pressed="${!chartUI.zoom.length && state.range === v}">${l}</button>`).join("")}</span>
     <span class="clegend"><span class="cwhen"></span> ${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
-    ${big ? `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button>`}</div>
+    ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button>`}</div>
     <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
     <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div>`;
 }
@@ -912,6 +914,9 @@ function renderChart(root, data) {
   root._data = data;
   const c = data && chartView(data);
   q1(".czoom")?.toggleAttribute("hidden", !chartUI.zoom.length);
+  // The span on screen, in the custom range fields (local time).
+  const local = (t) => { const d = new Date(t * 1000); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  if (data && q1(".cfrom") && document.activeElement?.closest(".crange") == null) { q1(".cfrom").value = local(data.from); q1(".cto").value = local(Math.min(data.to, Date.now() / 1000)); }
   if (!c) { svg.innerHTML = `<text x="150" y="50" text-anchor="middle" fill="#5b7089" font-size="11">No data yet</text>`; for (const k of [".cmin", ".cah", ".cmax", ".ytl", ".yhl", ".xax"]) q1(k).textContent = ""; return; }
   const { tA, hA, eA, lo, hi, hl, hh } = c, ny = big ? 6 : 4, nx = big ? 8 : 4, show = (k) => !chartUI.hide.has(k);
   const ts = [lo - 0.3, hi + 0.3], hs = [hl - 2, hh + 2];
@@ -995,6 +1000,31 @@ function wireChart(root, c) {
     for (const r of document.querySelectorAll(".chart")) { for (const x of r.querySelectorAll(`.ser[data-s="${k}"]`)) x.setAttribute("aria-pressed", !chartUI.hide.has(k)); if (r._data) renderChart(r, r._data); }
   };
   const z = q1(".czoom"); if (z) z.onclick = () => { chartUI.zoom = []; loadCharts(); };
+  const apply = q1(".capply");
+  if (apply) apply.onclick = (e) => {
+    e.preventDefault();
+    const a = Date.parse(q1(".cfrom").value) / 1000, b = Date.parse(q1(".cto").value) / 1000;
+    if (!(a < b)) return;
+    chartUI.zoom.push([Math.floor(a), Math.ceil(b)]);
+    loadCharts();
+  };
+  // The wheel widens the span (more general) or narrows it (more detail)
+  // around the time under the pointer.
+  if (big) box.onwheel = (e) => {
+    e.preventDefault();
+    const now = Math.ceil(Date.now() / 1000), f = frac(e), span = c.to - c.from;
+    const k = e.deltaY > 0 ? 1.3 : 1 / 1.3, next = Math.min(Math.max(span * k, 600), now);
+    const at = c.from + span * f;
+    let a = at - next * f, b = a + next;
+    if (b > now) { b = now; a = b - next; }
+    if (a < 0) { a = 0; b = next; }
+    c.from = Math.floor(a); c.to = Math.ceil(b);
+    const top = chartUI.zoom[chartUI.zoom.length - 1];
+    if (top && top.wheel) chartUI.zoom[chartUI.zoom.length - 1] = Object.assign([c.from, c.to], { wheel: true });
+    else chartUI.zoom.push(Object.assign([c.from, c.to], { wheel: true }));
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(loadCharts, 180);
+  };
   const x = q1(".cexpand"); if (x) x.onclick = openChart;
   const cl = q1(".cclose"); if (cl) cl.onclick = closeChart;
   reset();
@@ -1005,7 +1035,7 @@ function chartURL(id, big) {
   if (z) return `api/history?sensor=${encodeURIComponent(id)}&from=${z[0]}&to=${z[1]}&points=${big ? 800 : 300}`;
   return historyURL(id).replace("points=300", `points=${big ? 800 : 300}`);
 }
-let chartSensor = null;
+let chartSensor = null, wheelTimer = null;
 // Fetches and draws every chart on the page: the panel's and, when open,
 // the full-screen one.
 async function loadCharts() {
@@ -1031,7 +1061,7 @@ function openChart() {
   closeChart();
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   const full = el("div", { class: "chartfull", role: "dialog", "aria-label": "Chart" });
-  full.innerHTML = `<h2>${esc(room?.name || "")} <small>${esc(chartSensor)}</small></h2><div class="chart big">${chartHTML(true)}</div><p class="chint">Drag over the chart to zoom in, double-click to zoom out. Click a series to hide it.</p>`;
+  full.innerHTML = `<h2>${esc(room?.name || "")} <small>${esc(chartSensor)}</small></h2><div class="chart big">${chartHTML(true)}</div><p class="chint">Drag over the chart to zoom into a span, scroll to see more or less around the pointer, double-click to step back. Pick any span above. Click a series to hide it.</p>`;
   document.body.append(full);
   document.body.classList.add("noscroll");
   loadCharts();

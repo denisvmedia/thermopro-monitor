@@ -14,3 +14,4 @@ pub mod model;
 pub mod remote;
 pub mod scanner;
 pub mod store;
+pub mod view;

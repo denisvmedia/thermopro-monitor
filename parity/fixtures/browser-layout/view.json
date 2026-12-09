@@ -1,0 +1,33 @@
+{
+  "layer": "t",
+  "sel": "living",
+  "layout": {
+    "sensors": {
+      "A1B2": {
+        "name": "Living room",
+        "room": "living",
+        "x": 300,
+        "y": 150
+      },
+      "C3D4": {
+        "name": "Master bedroom",
+        "room": "bedroom",
+        "x": 620,
+        "y": 210
+      },
+      "9C0D": {
+        "name": "Kitchen",
+        "x": null,
+        "y": null
+      }
+    },
+    "air_conditioners": {
+      "Living room": {
+        "room": "living",
+        "x": 120,
+        "y": 17,
+        "angle": 0
+      }
+    }
+  }
+}

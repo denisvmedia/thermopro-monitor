@@ -1,0 +1,3392 @@
+{
+ "title": "Example flat",
+ "status": "Live",
+ "layer": "h",
+ "auto": false,
+ "view_box": [
+  0,
+  0,
+  420,
+  300
+ ],
+ "outline": [
+  [
+   10,
+   10
+  ],
+  [
+   410,
+   10
+  ],
+  [
+   410,
+   290
+  ],
+  [
+   10,
+   290
+  ]
+ ],
+ "rooms": [
+  {
+   "id": "living",
+   "name": "Living room",
+   "points": [
+    [
+     10,
+     10
+    ],
+    [
+     250,
+     10
+    ],
+    [
+     250,
+     200
+    ],
+    [
+     10,
+     200
+    ]
+   ],
+   "label": [
+    130,
+    34
+   ],
+   "label_angle": 0,
+   "small": false,
+   "outside": false,
+   "selected": false
+  },
+  {
+   "id": "bedroom",
+   "name": "Bedroom",
+   "points": [
+    [
+     250,
+     10
+    ],
+    [
+     410,
+     10
+    ],
+    [
+     410,
+     170
+    ],
+    [
+     250,
+     170
+    ]
+   ],
+   "label": [
+    330,
+    34
+   ],
+   "label_angle": 0,
+   "small": false,
+   "outside": false,
+   "selected": true
+  },
+  {
+   "id": "hall",
+   "name": "Hallway",
+   "points": [
+    [
+     10,
+     200
+    ],
+    [
+     250,
+     200
+    ],
+    [
+     250,
+     170
+    ],
+    [
+     410,
+     170
+    ],
+    [
+     410,
+     220
+    ],
+    [
+     10,
+     220
+    ]
+   ],
+   "label": [
+    330,
+    200
+   ],
+   "label_angle": 0,
+   "small": true,
+   "outside": false,
+   "selected": false
+  },
+  {
+   "id": "kitchen",
+   "name": "Kitchen",
+   "points": [
+    [
+     10,
+     220
+    ],
+    [
+     200,
+     220
+    ],
+    [
+     200,
+     290
+    ],
+    [
+     10,
+     290
+    ]
+   ],
+   "label": [
+    105,
+    240
+   ],
+   "label_angle": 0,
+   "small": false,
+   "outside": false,
+   "selected": false
+  },
+  {
+   "id": "balcony",
+   "name": "Balcony",
+   "points": [
+    [
+     200,
+     220
+    ],
+    [
+     410,
+     220
+    ],
+    [
+     410,
+     290
+    ],
+    [
+     200,
+     290
+    ]
+   ],
+   "label": [
+    305,
+    240
+   ],
+   "label_angle": 0,
+   "small": false,
+   "outside": true,
+   "selected": false
+  }
+ ],
+ "heat": {
+  "cols": 24,
+  "rows": 17,
+  "cells": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 49.9976,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9915,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9852,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9784,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9706,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9601,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9447,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9209,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8854,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8351,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.769,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.689,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.6006,
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3521,
+    "alpha": 1,
+    "color": "rgba(131,221,195,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2721,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2075,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1618,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1349,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1243,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1265,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.138,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1556,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0082,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0019,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9957,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9898,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9838,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9761,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9639,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9432,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9089,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8568,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7845,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.6939,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.5918,
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3289,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2367,
+    "alpha": 1,
+    "color": "rgba(132,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1643,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1154,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0894,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0824,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0896,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1065,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1292,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0188,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0115,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0047,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9988,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.994,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9889,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9805,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9637,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9322,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8799,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8031,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7031,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.5879,
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3108,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2067,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1267,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0752,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0505,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0473,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0594,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0813,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1088,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0301,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0211,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0125,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0054,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0005,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9971,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9922,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.98,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9525,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.902,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8233,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.717,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.5917,
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3029,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1885,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1018,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0479,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0242,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.024,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.04,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0658,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0967,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0434,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0322,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0207,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0107,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0039,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0006,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9983,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9903,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9676,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9208,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8435,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7356,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.6056,
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3101,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.189,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0973,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0407,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0166,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0174,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.035,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0625,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0951,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0611,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0477,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0327,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0185,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0078,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0026,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0011,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9963,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9781,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.936,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8632,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7589,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.6309,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3353,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2123,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1177,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0583,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0317,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0306,
+    "alpha": 1,
+    "color": "rgba(133,222,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0469,
+    "alpha": 1,
+    "color": "rgba(133,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0734,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1052,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.0856,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0715,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0541,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0357,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0202,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0113,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0084,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0047,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9893,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9516,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8848,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7878,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.6673,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3777,
+    "alpha": 1,
+    "color": "rgba(131,221,195,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2578,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1629,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1006,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0698,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0641,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0759,
+    "alpha": 1,
+    "color": "rgba(132,221,192,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.0986,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1271,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.1192,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1076,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0912,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0717,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.053,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0399,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0331,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0268,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0105,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9745,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9126,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8237,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7133,
+    "alpha": 1,
+    "color": "rgba(119,214,213,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.4336,
+    "alpha": 1,
+    "color": "rgba(131,220,195,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3203,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2276,
+    "alpha": 1,
+    "color": "rgba(132,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1631,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1271,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.115,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1202,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1367,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1597,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.1625,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1579,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1484,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1341,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1173,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1014,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0883,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.074,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.051,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0116,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.951,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8681,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.7673,
+    "alpha": 1,
+    "color": "rgba(119,214,214,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.498,
+    "alpha": 1,
+    "color": "rgba(130,220,196,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.393,
+    "alpha": 1,
+    "color": "rgba(131,221,195,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.3042,
+    "alpha": 1,
+    "color": "rgba(131,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2386,
+    "alpha": 1,
+    "color": "rgba(132,221,194,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1977,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1785,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1759,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.1849,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   {
+    "room": "bedroom",
+    "v": 47.2012,
+    "alpha": 1,
+    "color": "rgba(132,221,193,1)"
+   },
+   null,
+   null,
+   {
+    "room": "living",
+    "v": 50.2131,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.2197,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.2229,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.2211,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.2127,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1976,
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1765,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1493,
+    "alpha": 1,
+    "color": "rgba(117,213,217,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.1134,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.0651,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 50.001,
+    "alpha": 1,
+    "color": "rgba(117,213,216,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.9206,
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
+   },
+   {
+    "room": "living",
+    "v": 49.8268,
+    "alpha": 1,
+    "color": "rgba(118,214,214,1)"
+   },
+   {
+    "room": "hall",
+    "v": 49.0234,
+    "alpha": 0.3,
+    "color": "rgba(122,216,208,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.6772,
+    "alpha": 0.3,
+    "color": "rgba(124,217,205,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.3759,
+    "alpha": 0.3,
+    "color": "rgba(126,218,203,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.1416,
+    "alpha": 0.3,
+    "color": "rgba(127,219,201,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 47.9812,
+    "alpha": 0.3,
+    "color": "rgba(128,219,200,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 47.889,
+    "alpha": 0.3,
+    "color": "rgba(128,219,199,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 47.8522,
+    "alpha": 0.3,
+    "color": "rgba(128,219,199,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 47.8564,
+    "alpha": 0.3,
+    "color": "rgba(128,219,199,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 47.8886,
+    "alpha": 0.3,
+    "color": "rgba(128,219,199,0.3)"
+   },
+   null,
+   null,
+   {
+    "room": "hall",
+    "v": 50.9482,
+    "alpha": 0.3,
+    "color": "rgba(113,211,223,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.017,
+    "alpha": 0.3,
+    "color": "rgba(112,211,224,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.0827,
+    "alpha": 0.3,
+    "color": "rgba(112,211,224,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.1324,
+    "alpha": 0.3,
+    "color": "rgba(112,210,224,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.1467,
+    "alpha": 0.3,
+    "color": "rgba(112,210,225,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.1066,
+    "alpha": 0.3,
+    "color": "rgba(112,211,224,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 51.0076,
+    "alpha": 0.3,
+    "color": "rgba(112,211,223,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 50.8612,
+    "alpha": 0.3,
+    "color": "rgba(113,211,222,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 50.6792,
+    "alpha": 0.3,
+    "color": "rgba(114,212,221,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 50.4641,
+    "alpha": 0.3,
+    "color": "rgba(115,212,219,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 50.2123,
+    "alpha": 0.3,
+    "color": "rgba(116,213,217,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 49.9227,
+    "alpha": 0.3,
+    "color": "rgba(118,214,215,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 49.6024,
+    "alpha": 0.3,
+    "color": "rgba(120,215,212,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 49.269,
+    "alpha": 0.3,
+    "color": "rgba(121,215,210,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.9471,
+    "alpha": 0.3,
+    "color": "rgba(123,216,207,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.6615,
+    "alpha": 0.3,
+    "color": "rgba(124,217,205,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.4298,
+    "alpha": 0.3,
+    "color": "rgba(126,218,203,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.2593,
+    "alpha": 0.3,
+    "color": "rgba(126,218,202,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.1476,
+    "alpha": 0.3,
+    "color": "rgba(127,219,201,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.0862,
+    "alpha": 0.3,
+    "color": "rgba(127,219,200,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.0643,
+    "alpha": 0.3,
+    "color": "rgba(127,219,200,0.3)"
+   },
+   {
+    "room": "hall",
+    "v": 48.0711,
+    "alpha": 0.3,
+    "color": "rgba(127,219,200,0.3)"
+   },
+   null,
+   null,
+   {
+    "room": "kitchen",
+    "v": 51.6568,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.6869,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7177,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7445,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7589,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7525,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7222,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.6723,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.61,
+    "alpha": 1,
+    "color": "rgba(109,209,228,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.5398,
+    "alpha": 1,
+    "color": "rgba(110,209,228,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   null,
+   null,
+   {
+    "room": "kitchen",
+    "v": 51.6936,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7301,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7675,
+    "alpha": 1,
+    "color": "rgba(108,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8005,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8201,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8173,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7882,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7367,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.6703,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.5955,
+    "alpha": 1,
+    "color": "rgba(109,209,228,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   null,
+   null,
+   {
+    "room": "kitchen",
+    "v": 51.7174,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7555,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7938,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8267,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8465,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8454,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8196,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7716,
+    "alpha": 1,
+    "color": "rgba(108,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7077,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.6344,
+    "alpha": 1,
+    "color": "rgba(109,209,228,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   null,
+   null,
+   {
+    "room": "kitchen",
+    "v": 51.7284,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7647,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7999,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8291,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8462,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8451,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.8228,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7805,
+    "alpha": 1,
+    "color": "rgba(108,209,230,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.7229,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "kitchen",
+    "v": 51.6551,
+    "alpha": 1,
+    "color": "rgba(109,209,229,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   {
+    "room": "balcony",
+    "v": 78,
+    "alpha": 1,
+    "color": "rgba(102,87,240,1)"
+   },
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ "pins": [
+  {
+   "sensor": "9C0D",
+   "room": "kitchen",
+   "at": [
+    105,
+    262
+   ],
+   "text": "52%",
+   "sub": "21.5°",
+   "dot": "rgba(108,208,230,1)",
+   "stale": false,
+   "low_battery": false,
+   "title": "Kitchen (9C0D)"
+  },
+  {
+   "sensor": "A1B2",
+   "room": "living",
+   "at": [
+    120,
+    110
+   ],
+   "text": "50%",
+   "sub": "20.2°",
+   "dot": "rgba(118,214,216,1)",
+   "stale": false,
+   "low_battery": false,
+   "title": "Living room (A1B2)"
+  },
+  {
+   "sensor": "C3D4",
+   "room": "bedroom",
+   "at": [
+    330,
+    95
+   ],
+   "text": "47%",
+   "sub": "20.6°",
+   "dot": "rgba(133,222,192,1)",
+   "stale": false,
+   "low_battery": true,
+   "title": "Bedroom (C3D4), battery low"
+  },
+  {
+   "sensor": "E5F6",
+   "room": "balcony",
+   "at": [
+    305,
+    265
+   ],
+   "text": "78%",
+   "sub": "2.9°",
+   "dot": "rgba(102,87,240,1)",
+   "stale": true,
+   "low_battery": false,
+   "title": "Balcony (E5F6), silent"
+  }
+ ],
+ "air_conditioners": [
+  {
+   "name": "Living room",
+   "room": "living",
+   "at": [
+    45,
+    17
+   ],
+   "angle": 0,
+   "on": false,
+   "past": true,
+   "cool": false,
+   "title": "Living room air conditioner: off"
+  }
+ ],
+ "top": [
+  {
+   "icon": "i-home",
+   "background": "#2a3f58",
+   "color": "var(--warm)",
+   "value": "20.8°",
+   "label": "Inside, average"
+  },
+  {
+   "icon": "i-cloud",
+   "background": "#22385a",
+   "color": "var(--cool)",
+   "value": "2.9°",
+   "label": "Outside"
+  },
+  {
+   "icon": "i-drop",
+   "background": "#1f4050",
+   "color": "var(--ok)",
+   "value": "50%",
+   "label": "Humidity, comfy"
+  },
+  {
+   "icon": "i-ac",
+   "background": "#3a2f3f",
+   "color": "var(--warm)",
+   "value": "1 of 1",
+   "label": "Living room on"
+  }
+ ],
+ "legend": {
+  "min": "20%",
+  "max": "80%",
+  "stops": [
+   [
+    0,
+    "#f2b56b"
+   ],
+   [
+    25,
+    "#f6e08a"
+   ],
+   [
+    41.6667,
+    "#8fe3b0"
+   ],
+   [
+    58.3333,
+    "#5cc8ff"
+   ],
+   [
+    75,
+    "#4c8cf0"
+   ],
+   [
+    100,
+    "#6a4ff0"
+   ]
+  ]
+ },
+ "timeline": {
+  "n": 96,
+  "idx": 40,
+  "live": false,
+  "series": [
+   45.4667,
+   48.6889,
+   49.2667,
+   49.0222,
+   48.4667,
+   48.6667,
+   48.7556,
+   48.9556,
+   48.7778,
+   48.6,
+   48.3556,
+   48.2667,
+   48.0222,
+   47.9556,
+   47.7111,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6889,
+   47.8222,
+   48.4222,
+   49.5778,
+   50.7333,
+   50.8,
+   49.6222,
+   48.4444,
+   47.8222,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6667,
+   47.6444,
+   47.6,
+   47.5333,
+   47.3111,
+   47.0667,
+   46.7556,
+   46.1778,
+   45.6,
+   45.0222,
+   44.8,
+   44.9556,
+   45.5556,
+   47.1111,
+   49.3556,
+   51.6444,
+   53.1556,
+   52.9333,
+   51.2444,
+   48.8889,
+   46.7556,
+   45.2381,
+   44.3333,
+   44.0417,
+   44,
+   44,
+   44,
+   44.1333,
+   44.25
+  ],
+  "lo": 44,
+  "hi": 53.1556
+ },
+ "panel": {
+  "room": "bedroom",
+  "name": "Bedroom",
+  "sensor": "C3D4",
+  "air_conditioners": [],
+  "silent": false,
+  "seen": "now",
+  "temperature": "20.6",
+  "humidity": "47%",
+  "feel": "comfy",
+  "delta": {
+   "up": true,
+   "text": "0.0° in the last hour"
+  },
+  "battery": 1,
+  "signal_bars": 2,
+  "rssi": -79,
+  "dew_point": "9°",
+  "water": "8.4 g/m³"
+ },
+ "chart": {
+  "n": 288,
+  "temperature": [
+   20.54,
+   20.4,
+   20.08,
+   19.44,
+   18.54,
+   17.82,
+   17.52,
+   17.52,
+   17.74,
+   18.34,
+   18.08,
+   18.38,
+   18.62,
+   18.74,
+   18.84,
+   18.88,
+   18.92,
+   19.02,
+   19.08,
+   19.14,
+   19.2,
+   19.22,
+   19.28,
+   19.32,
+   19.4,
+   19.44,
+   19.5,
+   19.56,
+   19.66,
+   19.68,
+   19.72,
+   19.8,
+   19.84,
+   19.9,
+   19.98,
+   20.02,
+   20.08,
+   20.14,
+   20.2,
+   20.22,
+   20.3,
+   20.3,
+   20.38,
+   20.46,
+   20.52,
+   20.58,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.62,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.64,
+   20.6,
+   20.6,
+   20.6,
+   20.62,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.62,
+   20.62,
+   20.66,
+   20.62,
+   20.6,
+   20.6,
+   20.62,
+   20.6,
+   20.64,
+   20.64,
+   20.66,
+   20.66,
+   20.68,
+   20.66,
+   20.66,
+   20.66,
+   20.6,
+   20.7,
+   20.66,
+   20.7,
+   20.7,
+   20.7,
+   20.72,
+   20.72,
+   20.72,
+   20.74,
+   20.78,
+   20.74,
+   20.8,
+   20.78,
+   20.8,
+   20.8,
+   20.8,
+   20.84,
+   20.84,
+   20.84,
+   20.86,
+   20.82,
+   20.9,
+   20.9,
+   20.92,
+   20.94,
+   20.92,
+   20.96,
+   21,
+   20.96,
+   21,
+   21,
+   21.04,
+   21.02,
+   21.08,
+   21.08,
+   21.1,
+   21.1,
+   21.12,
+   21.1,
+   21.12,
+   21.14,
+   21.1,
+   21.16,
+   21.2,
+   21.14,
+   21.18,
+   21.18,
+   21.18,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.2,
+   21.16,
+   21.2,
+   21.16,
+   21.16,
+   21.18,
+   21.14,
+   21.16,
+   21.14,
+   21.1,
+   21.1,
+   21.1,
+   21.06,
+   21.1,
+   21.08,
+   21.06,
+   21.06,
+   21.02,
+   21.02,
+   20.98,
+   20.98,
+   20.96,
+   20.9,
+   20.94,
+   20.92,
+   20.9,
+   20.88,
+   20.86,
+   20.84,
+   20.86,
+   20.86,
+   20.82,
+   20.8,
+   20.8,
+   20.8,
+   20.78,
+   20.74,
+   20.74,
+   20.76,
+   20.8,
+   20.72,
+   20.74,
+   20.7,
+   20.7,
+   20.7,
+   20.7,
+   20.7,
+   20.7,
+   20.66,
+   20.66,
+   20.62,
+   20.68,
+   20.62,
+   20.64,
+   20.66,
+   20.6,
+   20.62,
+   20.66,
+   20.62,
+   20.6,
+   20.6,
+   20.6,
+   null,
+   null,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   null,
+   null,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   20.6,
+   null
+  ],
+  "humidity": [
+   47.2,
+   47.8,
+   49.2,
+   52,
+   55.6,
+   58.6,
+   60,
+   59.8,
+   58.8,
+   56,
+   58.6,
+   55.4,
+   53.2,
+   52.6,
+   52.2,
+   52.2,
+   52,
+   51.8,
+   51.6,
+   51.8,
+   51,
+   51,
+   51,
+   51,
+   50.6,
+   50.6,
+   50.4,
+   50,
+   50,
+   49.6,
+   49.8,
+   49.2,
+   49,
+   49,
+   49,
+   48.8,
+   48.6,
+   48.2,
+   48,
+   48,
+   48,
+   48,
+   47.6,
+   47.2,
+   47.2,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   null,
+   null,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   null,
+   null,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   47,
+   null
+  ],
+  "water": [
+   47.2056,
+   47.4168,
+   47.9013,
+   48.7617,
+   49.4401,
+   49.9261,
+   50.2124,
+   50.045,
+   49.8583,
+   49.2089,
+   50.7046,
+   48.7973,
+   47.5306,
+   47.3294,
+   47.248,
+   47.3598,
+   47.2899,
+   47.387,
+   47.3714,
+   47.7236,
+   47.153,
+   47.2086,
+   47.3757,
+   47.4874,
+   47.3373,
+   47.4488,
+   47.4283,
+   47.2181,
+   47.4963,
+   47.1717,
+   47.4732,
+   47.1219,
+   47.0406,
+   47.2063,
+   47.4281,
+   47.3452,
+   47.3171,
+   47.0927,
+   47.0621,
+   47.1172,
+   47.338,
+   47.338,
+   47.1633,
+   46.9859,
+   47.1506,
+   47.1154,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.2253,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.2804,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.2253,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.2253,
+   47.2253,
+   47.3355,
+   47.2253,
+   47.1703,
+   47.1703,
+   47.2253,
+   47.1703,
+   47.2804,
+   47.2804,
+   47.3355,
+   47.3355,
+   47.3907,
+   47.3355,
+   47.3355,
+   47.3355,
+   47.1703,
+   47.4459,
+   47.3355,
+   47.4459,
+   47.4459,
+   47.4459,
+   47.5012,
+   47.5012,
+   47.5012,
+   47.5566,
+   47.6674,
+   47.5566,
+   47.723,
+   47.6674,
+   47.723,
+   47.723,
+   47.723,
+   47.8342,
+   47.8342,
+   47.8342,
+   47.8898,
+   47.7785,
+   48.0014,
+   48.0014,
+   48.0572,
+   48.1131,
+   48.0572,
+   48.1691,
+   48.2812,
+   48.1691,
+   48.2812,
+   48.2812,
+   48.3935,
+   48.3373,
+   48.5061,
+   48.5061,
+   48.5624,
+   48.5624,
+   48.6188,
+   48.5624,
+   48.6188,
+   48.6753,
+   48.5624,
+   48.7318,
+   48.8451,
+   48.6753,
+   48.7884,
+   48.7884,
+   48.7884,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.8451,
+   48.7318,
+   48.8451,
+   48.7318,
+   48.7318,
+   48.7884,
+   48.6753,
+   48.7318,
+   48.6753,
+   48.5624,
+   48.5624,
+   48.5624,
+   48.4498,
+   48.5624,
+   48.5061,
+   48.4498,
+   48.4498,
+   48.3373,
+   48.3373,
+   48.2251,
+   48.2251,
+   48.1691,
+   48.0014,
+   48.1131,
+   48.0572,
+   48.0014,
+   47.9456,
+   47.8898,
+   47.8342,
+   47.8898,
+   47.8898,
+   47.7785,
+   47.723,
+   47.723,
+   47.723,
+   47.6674,
+   47.5566,
+   47.5566,
+   47.612,
+   47.723,
+   47.5012,
+   47.5566,
+   47.4459,
+   47.4459,
+   47.4459,
+   47.4459,
+   47.4459,
+   47.4459,
+   47.3355,
+   47.3355,
+   47.2253,
+   47.3907,
+   47.2253,
+   47.2804,
+   47.3355,
+   47.1703,
+   47.2253,
+   47.3355,
+   47.2253,
+   47.1703,
+   47.1703,
+   47.1703,
+   null,
+   null,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   null,
+   null,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   47.1703,
+   null
+  ],
+  "lo": 17.5,
+  "hi": 21.2,
+  "hl": 46.9859,
+  "hh": 60,
+  "min": "17.5° min",
+  "max": "21.2° max",
+  "water_range": "water 8.4–9.0 g/m³"
+ }
+}

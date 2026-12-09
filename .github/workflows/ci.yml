@@ -34,6 +34,18 @@ jobs:
       - run: cargo clippy --workspace --all-targets --features duckdb -- -D warnings
       - run: cargo test --workspace --locked --features duckdb
 
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The page against the scenes in parity/fixtures, in the runner's Chrome.
+      - run: node parity/web.mjs
+        env:
+          CHROME: /usr/bin/google-chrome
+
   macos:
     runs-on: macos-latest
     steps:

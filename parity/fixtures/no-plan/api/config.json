@@ -1,0 +1,20 @@
+{
+ "title": "My flat",
+ "sensors": {
+  "9C0D": {
+   "name": "Kitchen"
+  },
+  "A1B2": {
+   "name": "Living room"
+  },
+  "C3D4": {
+   "name": "Bedroom"
+  },
+  "E5F6": {
+   "name": "Balcony"
+  }
+ },
+ "air_conditioners": {},
+ "control": "open",
+ "interval": 60
+}

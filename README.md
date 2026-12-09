@@ -1,28 +1,39 @@
+<div align="center">
+
 # thermopro-monitor
 
-Reads ThermoPro Bluetooth thermometers (TP357, TP358, TP359, TP393 and
-similar), keeps their history forever, and shows it on a floor plan of your
-home: a heat map of temperature or humidity, a 24-hour time slider, and a
-panel per room with charts back to the first reading. It can also show and
-control air conditioners through a small companion service.
+**Your ThermoPro thermometers on a live floor plan of your home, with their whole history.**
 
-The thermometers send their readings in Bluetooth advertisements, so nothing
-connects to them and their batteries last as long as without this program.
+[![CI](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20BlueZ-informational)](#how-it-works)
+[![Container](https://img.shields.io/badge/container-ghcr.io-blue)](https://github.com/denisvmedia/thermopro-monitor/pkgs/container/thermopro-monitor)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![The page on a laptop: a heat map of the flat, the selected room's readings and chart, and an air conditioner's controls](docs/screenshots/desktop.png)
+<img src="docs/readme/hero.gif" width="880" alt="The page replays a made-up day in an example flat, first as temperature and then as humidity. The sun warms the living room at noon, the air conditioner heats it in the evening and dries the air, dinner makes the kitchen warm and damp, and the bedroom window is open for half an hour before sleep. The room panel on the right follows the time slider.">
+
+</div>
+
+thermopro-monitor reads ThermoPro Bluetooth thermometers (TP357, TP358,
+TP359, TP393 and similar), keeps every reading, and shows them on a floor
+plan of your home. The thermometers send their readings in Bluetooth
+advertisements, so nothing connects to them and their batteries last as
+long as without this program.
+
+- **A heat map of your rooms**, by temperature or humidity, with a 24-hour
+  slider to replay the day.
+- **A panel per room**: the reading, its trend, dew point, battery, signal,
+  and charts back to the first reading.
+- **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
+- **Air conditioners** on the same map, with their controls, through a small
+  companion service. Control can be open, or limited to signed-in users.
+- **One binary** with the page built in. Works on a phone.
 
 | On a phone | Humidity | Edit layout |
 |---|---|---|
 | <img src="docs/screenshots/phone.png" alt="The page on a phone, one column" width="240"> | <img src="docs/screenshots/humidity.png" alt="The humidity layer, with a sensor that reports a low battery" width="420"> | <img src="docs/screenshots/edit-layout.png" alt="Edit layout: drag sensors and air conditioners, then copy the config" width="420"> |
 
-A made-up day, replayed with the slider: the sun warms the living room at
-noon, the air conditioner heats it in the evening and dries the air,
-dinner makes the kitchen warm and damp, and the bedroom window is open for
-half an hour before sleep.
-
-![The map replaying 24 hours of temperature, then of humidity](docs/screenshots/day.gif)
-
-The screenshots show `examples/config.json` with made-up readings.
+The animation and screenshots show `examples/config.json` with made-up
+readings.
 
 ## How it works
 

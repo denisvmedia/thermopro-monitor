@@ -22,7 +22,9 @@ long as without this program.
 - **A heat map of your rooms**, by temperature or humidity, with a 24-hour
   slider to replay the day.
 - **A panel per room**: the reading, its trend, dew point, battery, signal,
-  and charts back to the first reading.
+  and charts back to the first reading. The chart also shows how much water
+  the air holds (absolute humidity), so you can tell air that only warmed up
+  from air that got more water: from cooking, a shower, or people.
 - **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
 - **Air conditioners** on the same map, with their controls, through a small
   companion service. Control can be open, or limited to signed-in users.

@@ -15,6 +15,13 @@ connects to them and their batteries last as long as without this program.
 |---|---|---|
 | <img src="docs/screenshots/phone.png" alt="The page on a phone, one column" width="240"> | <img src="docs/screenshots/humidity.png" alt="The humidity layer, with a sensor that reports a low battery" width="420"> | <img src="docs/screenshots/edit-layout.png" alt="Edit layout: drag sensors and air conditioners, then copy the config" width="420"> |
 
+A made-up day, replayed with the slider: the sun warms the living room at
+noon, the air conditioner heats it in the evening and dries the air,
+dinner makes the kitchen warm and damp, and the bedroom window is open for
+half an hour before sleep.
+
+![The map replaying 24 hours of temperature, then of humidity](docs/screenshots/day.gif)
+
 The screenshots show `examples/config.json` with made-up readings.
 
 ## How it works
@@ -60,6 +67,8 @@ outside.
 You do not have to measure where each sensor sits. Open the page, press
 **Edit layout**, drag the sensors and air conditioners where they are, and
 press **Copy config**: you get the whole file with the positions filled in.
+
+[docs/floor-plan.md](docs/floor-plan.md) walks through drawing a plan step by step.
 
 ## Options
 

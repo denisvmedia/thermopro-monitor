@@ -14,6 +14,7 @@
   "sensors": {
     "A1B2": { "name": "Living room", "room": "living", "x": 120, "y": 110 },
     "C3D4": { "name": "Bedroom", "room": "bedroom", "x": 330, "y": 95 },
+    "9C0D": { "name": "Kitchen", "room": "kitchen", "x": 105, "y": 262 },
     "E5F6": { "name": "Balcony", "room": "balcony", "x": 305, "y": 265 }
   },
   "air_conditioners": {

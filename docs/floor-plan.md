@@ -38,6 +38,8 @@ file (`--config`). Nothing on the server changes until you do.
    conditioner. Point at a row (or tab to it) and its device blinks on the
    plan. Type a sensor's name there. **Take off the plan** removes a
    device's place; it goes back to the top row.
+
+   ![Editing devices: find a sensor from its row, rename it, drag devices, take one off the plan and put it back](screenshots/edit-devices.gif)
 7. Press **Copy config**. You get the whole config file, with the rooms and
    every position. Replace your file with it and restart the service.
 

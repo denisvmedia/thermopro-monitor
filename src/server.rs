@@ -1,6 +1,5 @@
 //! The web server: the page, the JSON API and the metrics.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -11,16 +10,12 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use thermopro_core::aircon::Aircon;
 use thermopro_core::config::Config;
-use thermopro_core::live::{Live, now};
-use thermopro_core::model::{Bucket, Reading};
-use thermopro_core::store::Store;
+use thermopro_core::service::{
+    self, DiscoverAnswer, HistoryAnswer, LiveAnswer, SensorsAnswer, Service, TimelineAnswer,
+};
 
 const INDEX: &str = include_str!("../web/index.html");
-
-/// The most points one history answer holds.
-const MAX_POINTS: i64 = 2000;
 
 /// Who may change the air conditioners.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,12 +35,8 @@ pub enum Control {
 
 #[derive(Clone)]
 pub struct App {
-    pub live: Arc<Live>,
-    pub store: Arc<Store>,
-    pub config: Arc<Config>,
-    pub aircon: Arc<Aircon>,
+    pub svc: Arc<Service>,
     pub control: Control,
-    pub interval: i64,
 }
 
 pub fn router(app: App) -> Router {
@@ -110,108 +101,25 @@ async fn config(State(app): State<App>) -> Json<ConfigAnswer> {
         Control::Off => ("off", None, None),
     };
     Json(ConfigAnswer {
-        config: (*app.config).clone(),
+        config: (*app.svc.config).clone(),
         control,
         sign_in,
         user_info,
-        interval: app.interval,
+        interval: app.svc.interval,
     })
-}
-
-#[derive(Serialize)]
-struct LiveAnswer {
-    scanning: bool,
-    readings: Vec<Reading>,
-    heard: Vec<Reading>,
 }
 
 async fn live(State(app): State<App>) -> Json<LiveAnswer> {
-    Json(LiveAnswer {
-        scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
-        readings: app.live.readings(),
-        heard: app.live.heard(thermopro_core::live::now()),
-    })
-}
-
-#[derive(Serialize)]
-struct DiscoverAnswer {
-    now: f64,
-    scanning: bool,
-    /// Whether this instance records only the sensors in its config file.
-    known_only: bool,
-    /// Every thermometer heard in the last ten minutes.
-    sensors: Vec<Reading>,
+    Json(app.svc.live_answer())
 }
 
 /// For finding new sensors: every thermometer in range, recorded or not.
 async fn discover(State(app): State<App>) -> Json<DiscoverAnswer> {
-    let now = thermopro_core::live::now();
-    Json(DiscoverAnswer {
-        now,
-        scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
-        known_only: app.live.known_only(),
-        sensors: app.live.heard(now),
-    })
-}
-
-#[derive(Serialize)]
-struct SensorsAnswer {
-    now: f64,
-    scanning: bool,
-    /// Seconds between stored samples.
-    interval: i64,
-    sensors: Vec<SensorEntry>,
-}
-
-#[derive(Serialize)]
-struct SensorEntry {
-    sensor: String,
-    name: String,
-    /// The latest reading heard since the start, or the newest stored one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reading: Option<Reading>,
+    Json(app.svc.discover())
 }
 
 async fn sensors(State(app): State<App>) -> Result<Json<SensorsAnswer>, AppError> {
-    let mut names = app.live.names().clone();
-    for s in app.store.sensors().await? {
-        names.entry(s.id).or_insert(s.name);
-    }
-    let live = app.live.readings();
-    let stored = app.store.latest().await?;
-    let mut ids: Vec<String> = names.keys().cloned().collect();
-    ids.extend(live.iter().map(|r| r.sensor.clone()));
-    ids.extend(stored.iter().map(|s| s.sensor.clone()));
-    ids.sort();
-    ids.dedup();
-    let sensors = ids
-        .into_iter()
-        .map(|id| {
-            let name = names.get(&id).cloned().unwrap_or_else(|| id.clone());
-            let reading = live.iter().find(|r| r.sensor == id).cloned().or_else(|| {
-                stored.iter().find(|s| s.sensor == id).map(|s| Reading {
-                    sensor: id.clone(),
-                    name: name.clone(),
-                    temperature: s.temperature,
-                    humidity: s.humidity,
-                    battery: s.battery,
-                    rssi: s.rssi,
-                    seen: s.ts as f64,
-                })
-            });
-            SensorEntry {
-                sensor: id,
-                name,
-                reading,
-            }
-        })
-        .collect();
-    Ok(Json(SensorsAnswer {
-        now: now(),
-        scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
-        interval: app.interval,
-        sensors,
-    }))
+    Ok(Json(app.svc.sensors().await?))
 }
 
 #[derive(Deserialize)]
@@ -225,46 +133,13 @@ struct HistoryQuery {
     points: Option<i64>,
 }
 
-#[derive(Serialize)]
-struct HistoryAnswer {
-    sensor: String,
-    from: i64,
-    to: i64,
-    step: i64,
-    points: Vec<Bucket>,
-}
-
-/// The bucket size for a range: whole sample intervals, at most `MAX_POINTS`.
-pub fn step_for(from: i64, to: i64, points: i64, interval: i64) -> i64 {
-    let points = points.clamp(1, MAX_POINTS);
-    let raw = ((to - from).max(1) + points - 1) / points;
-    let intervals = (raw + interval - 1) / interval;
-    intervals.max(1) * interval
-}
-
 async fn history(
     State(app): State<App>,
     Query(q): Query<HistoryQuery>,
 ) -> Result<Json<HistoryAnswer>, AppError> {
-    let to = q.to.unwrap_or_else(|| now() as i64 + 1);
-    let from = q.from.unwrap_or(to - 86_400);
-    if from >= to {
-        return Err(AppError::BadRequest("from must be before to".into()));
-    }
-    // A range that starts before the first sample (such as "all") starts there.
-    let from = match app.store.first_ts(&q.sensor).await? {
-        Some(first) if first > from && first < to => first,
-        _ => from,
-    };
-    let step = step_for(from, to, q.points.unwrap_or(500), app.interval);
-    let points = app.store.history(&q.sensor, from, to, step).await?;
-    Ok(Json(HistoryAnswer {
-        sensor: q.sensor,
-        from,
-        to,
-        step,
-        points,
-    }))
+    Ok(Json(
+        app.svc.history(&q.sensor, q.from, q.to, q.points).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -275,57 +150,16 @@ struct TimelineQuery {
     points: Option<i64>,
 }
 
-#[derive(Serialize)]
-struct TimelineAnswer {
-    from: i64,
-    to: i64,
-    step: i64,
-    /// Sensor -> one bucket per step that has data, oldest first.
-    sensors: BTreeMap<String, Vec<Bucket>>,
-    /// Sensor -> average humidity per bucket, aligned with `sensors`.
-    humidity: BTreeMap<String, Vec<f64>>,
-}
-
 /// All sensors over the same buckets, for the time slider.
 async fn timeline(
     State(app): State<App>,
     Query(q): Query<TimelineQuery>,
 ) -> Result<Json<TimelineAnswer>, AppError> {
-    let hours = q.hours.unwrap_or(24).clamp(1, 24 * 31);
-    let points = q.points.unwrap_or(96).clamp(4, 500);
-    let step = step_for(0, hours * 3600, points, app.interval);
-    let to = (now() as i64 / step + 1) * step;
-    let from = to - step * points;
-    let mut ids: Vec<String> = app.live.names().keys().cloned().collect();
-    ids.extend(app.store.latest().await?.into_iter().map(|s| s.sensor));
-    ids.sort();
-    ids.dedup();
-    let mut sensors = BTreeMap::new();
-    let mut humidity = BTreeMap::new();
-    for id in ids {
-        let b = app.store.history(&id, from, to, step).await?;
-        humidity.insert(id.clone(), b.iter().map(|x| x.humidity).collect());
-        sensors.insert(id, b);
-    }
-    Ok(Json(TimelineAnswer {
-        from,
-        to,
-        step,
-        sensors,
-        humidity,
-    }))
+    Ok(Json(app.svc.timeline(q.hours, q.points).await?))
 }
 
 async fn ac_list(State(app): State<App>) -> Json<Value> {
-    if !app.aircon.enabled() {
-        return Json(serde_json::json!({"enabled": false, "units": []}));
-    }
-    let mut v = app
-        .aircon
-        .view()
-        .unwrap_or_else(|| serde_json::json!({"connected": false, "units": []}));
-    v["enabled"] = Value::Bool(true);
-    Json(v)
+    Json(app.svc.ac())
 }
 
 /// True when a state-changing request comes from this page: browsers send
@@ -407,7 +241,7 @@ async fn ac_change(
             .map(str::to_string)
             .unwrap_or_else(|| u.clone())
     });
-    match app.aircon.change(&name, json, shown.as_deref()).await {
+    match app.svc.aircon.change(&name, json, shown.as_deref()).await {
         Ok((status, body)) => (
             StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
             Json(body),
@@ -426,7 +260,7 @@ async fn ac_change(
 async fn metrics(State(app): State<App>) -> Response {
     (
         [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],
-        app.live.metrics(),
+        app.svc.live.metrics(),
     )
         .into_response()
 }
@@ -439,6 +273,15 @@ pub enum AppError {
 impl From<anyhow::Error> for AppError {
     fn from(e: anyhow::Error) -> Self {
         AppError::Internal(e)
+    }
+}
+
+impl From<service::Error> for AppError {
+    fn from(e: service::Error) -> Self {
+        match e {
+            service::Error::BadRequest(m) => AppError::BadRequest(m),
+            service::Error::Internal(e) => AppError::Internal(e),
+        }
     }
 }
 
@@ -458,16 +301,9 @@ impl IntoResponse for AppError {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
-
-    #[test]
-    fn steps() {
-        assert_eq!(step_for(0, 86_400, 500, 60), 180);
-        assert_eq!(step_for(0, 600, 500, 60), 60);
-        // A year at most MAX_POINTS points.
-        let s = step_for(0, 365 * 86_400, 100_000, 60);
-        assert!(365 * 86_400 / s <= MAX_POINTS);
-        assert_eq!(s % 60, 0);
-    }
+    use thermopro_core::aircon::Aircon;
+    use thermopro_core::live::{Live, now};
+    use thermopro_core::store::Store;
 
     #[tokio::test]
     async fn api_end_to_end() {
@@ -497,12 +333,8 @@ mod tests {
         let store = Arc::new(Store::open("sqlite::memory:").await.unwrap());
         store.put_samples(&live.samples(t, 60)).await.unwrap();
         let app = router(App {
-            live,
-            store,
-            config: Arc::new(Config::default()),
-            aircon: Aircon::new(None),
+            svc: Service::new(live, store, Config::default(), Aircon::new(None), 60),
             control: Control::Off,
-            interval: 60,
         });
 
         let get = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
@@ -587,13 +419,15 @@ mod tests {
         use tower::ServiceExt;
         let app = |control: Control| {
             router(App {
-                live: Live::new(BTreeMap::new(), false),
-                store: Arc::new(futures_lite_block(Store::open("sqlite::memory:"))),
-                config: Arc::new(Config::default()),
-                // Nothing listens there: a request that passes the checks gets 502.
-                aircon: Aircon::new(Some("http://127.0.0.1:9".into())),
+                svc: Service::new(
+                    Live::new(BTreeMap::new(), false),
+                    Arc::new(futures_lite_block(Store::open("sqlite::memory:"))),
+                    Config::default(),
+                    // Nothing listens there: a request that passes the checks gets 502.
+                    Aircon::new(Some("http://127.0.0.1:9".into())),
+                    60,
+                ),
                 control,
-                interval: 60,
             })
         };
         let header = Control::Header {

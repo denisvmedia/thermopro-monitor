@@ -5,12 +5,9 @@
 
 mod server;
 
-use thermopro_core::{aircon, config, live, remote, scanner, store};
+use thermopro_core::{config, service};
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
@@ -119,65 +116,17 @@ async fn main() -> Result<()> {
         other => bail!("--control must be open, header or off, not {other:?}"),
     };
 
-    let names = config.names();
-    let store_url = if args.database_url == "none" {
-        "sqlite::memory:"
-    } else {
-        args.database_url.as_str()
-    };
-    let store = Arc::new(
-        store::Store::open(store_url)
-            .await
-            .context("opening the database")?,
-    );
-    let rows: Vec<store::Sensor> = names
-        .iter()
-        .map(|(id, name)| store::Sensor {
-            id: id.clone(),
-            name: name.clone(),
-        })
-        .collect();
-    store.put_sensors(&rows).await?;
-    tracing::info!(
-        "history in {}, {} named sensors",
-        if args.database_url == "none" {
-            "memory only"
-        } else {
-            store.kind()
-        },
-        names.len()
-    );
-
-    let live = live::Live::new(names, args.known_only);
-    match args.scanner.as_str() {
-        "local" => {
-            tokio::spawn(scanner::run(live.clone(), args.adapter.clone()));
-        }
-        "none" => {}
-        url if url.starts_with("http://") || url.starts_with("https://") => {
-            tokio::spawn(remote::run(live.clone(), url.to_string()));
-        }
-        other => bail!("--scanner must be local, none or a URL, not {other:?}"),
-    }
-    let aircon = aircon::Aircon::new(args.aircon_url.clone());
-    tokio::spawn(aircon::run(aircon.clone()));
-    if args.database_url != "none" {
-        tokio::spawn(sample_loop(
-            live.clone(),
-            store.clone(),
-            aircon.clone(),
-            args.interval,
-        ));
-    }
-
-    let app = server::App {
-        live,
-        store,
-        config: Arc::new(config),
-        aircon,
-        control,
+    let svc = service::Service::start(service::Options {
+        database_url: args.database_url.clone(),
+        config,
+        known_only: args.known_only,
+        scanner: args.scanner.clone(),
+        adapter: args.adapter.clone(),
+        aircon_url: args.aircon_url.clone(),
         interval: args.interval,
-    };
+    })
+    .await?;
+    let app = server::App { svc, control };
     if let Some(addr) = &args.metrics_listen {
         let listener = tokio::net::TcpListener::bind(addr)
             .await
@@ -198,35 +147,6 @@ async fn main() -> Result<()> {
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
-}
-
-/// Writes one sample per heard sensor and per air conditioner at the end of
-/// every interval.
-async fn sample_loop(
-    live: Arc<live::Live>,
-    store: Arc<store::Store>,
-    aircon: Arc<aircon::Aircon>,
-    interval: i64,
-) {
-    loop {
-        let now = live::now();
-        let next = (now as i64 / interval + 1) * interval;
-        // Just before the boundary, so the sample carries this interval's time.
-        let wait = (next as f64 - now - 0.5).max(0.0);
-        tokio::time::sleep(Duration::from_secs_f64(wait)).await;
-        let t = live::now();
-        let samples = live.samples(t, interval);
-        if let Err(e) = store.put_samples(&samples).await {
-            live.write_errors.fetch_add(1, Ordering::Relaxed);
-            tracing::error!("writing {} samples: {e:#}", samples.len());
-        }
-        let ts = t as i64 - (t as i64).rem_euclid(interval);
-        if let Err(e) = store.put_ac_samples(&aircon.samples(ts)).await {
-            live.write_errors.fetch_add(1, Ordering::Relaxed);
-            tracing::error!("writing air conditioner samples: {e:#}");
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
 }
 
 async fn shutdown() {

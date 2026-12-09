@@ -72,6 +72,28 @@
   .editing .ac rect.body { stroke: var(--warn); stroke-width: 1.6; }
   .dragging, .dragging * { cursor: grabbing !important; }
   svg.plan .snap { stroke: var(--warn); stroke-width: 3; stroke-linecap: round; opacity: .9; pointer-events: none; }
+  .editbar .seg { background: rgba(0,0,0,.25); }
+  .editbar .seg button { color: #ffe7a6; }
+  .editbar .seg button[aria-pressed="true"], .editbar .btn[aria-pressed="true"] { background: var(--warn); color: #1b1404; }
+  .editbar .btn:disabled, .editbar .seg button:disabled { opacity: .4; cursor: default; }
+  .roomtools { display: none; flex: 1 1 100%; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .rooms-mode .roomtools { display: flex; }
+  .editbar .roomprops { flex: 0 1 auto; min-width: 0; display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .roomprops[hidden], .editbar [hidden] { display: none; }
+  .roomprops input[type=text] { background: rgba(0,0,0,.3); border: 1px solid rgba(255,207,90,.4); color: var(--ink); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 13px; width: 160px; }
+  .roomprops label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .rooms-mode #heat { opacity: .3; }
+  .rooms-mode .pin, .rooms-mode .ac { opacity: .3; pointer-events: none; }
+  svg.plan .grid { fill: none; stroke: rgba(255,255,255,.06); pointer-events: none; }
+  svg.plan .grid.major { stroke: rgba(255,255,255,.13); }
+  svg.plan .pic { opacity: .55; pointer-events: none; }
+  .rooms-mode svg.plan .room.rsel { fill: rgba(255,207,90,.16); cursor: move; }
+  .rooms-mode svg.plan .rname { pointer-events: auto; cursor: move; }
+  svg.plan .corner { fill: #0e1622; stroke: var(--warn); stroke-width: 2px; cursor: grab; }
+  svg.plan .corner.on { fill: var(--warn); }
+  svg.plan .mid { fill: rgba(255,207,90,.25); stroke: var(--warn); stroke-width: 1.5px; cursor: copy; }
+  svg.plan .draft { fill: rgba(255,207,90,.18); stroke: var(--warn); stroke-width: 1.5px; stroke-dasharray: 5 4; pointer-events: none; }
+  .adding svg.plan, .adding svg.plan .room { cursor: crosshair; }
   #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
   .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
   .legend .bar { flex: 1; height: 8px; border-radius: 4px; }
@@ -212,8 +234,24 @@
         </div>
       </div>
     </div>
-    <div class="editbar"><span>Drag the sensors and the air conditioners. An air conditioner sticks to the nearest wall. Changes stay in this browser until you put them in the config file.</span>
-      <button class="btn" id="copy">Copy config</button><button class="btn" id="reset">Reset</button><button class="btn" id="done">Done</button></div>
+    <div class="editbar">
+      <div class="seg" role="group" aria-label="What to edit"><button data-mode="place" aria-pressed="true">Place devices</button><button data-mode="rooms" aria-pressed="false">Draw rooms</button></div>
+      <span id="ehint"></span>
+      <button class="btn" id="copy">Copy config</button><button class="btn" id="reset">Reset</button><button class="btn" id="done">Done</button>
+      <div class="roomtools">
+        <button class="btn" id="addroom" aria-pressed="false">Add room</button>
+        <button class="btn" id="undo" disabled>Undo</button>
+        <label class="btn" id="picbtn">Trace a picture<input type="file" accept="image/*" id="picfile" hidden></label>
+        <button class="btn" id="nopic" hidden>Remove picture</button>
+        <span class="roomprops" id="roomprops" hidden>
+          <input type="text" id="rname" aria-label="Room name" maxlength="40">
+          <label><input type="checkbox" id="routside"> Outside</label>
+          <label><input type="checkbox" id="rsmall"> Small name</label>
+          <button class="btn" id="delroom">Delete room</button>
+        </span>
+        <button class="btn" id="delcorner" hidden>Delete corner</button>
+      </div>
+    </div>
     <textarea id="layoutOut" readonly aria-label="Config"></textarea>
     <div class="stagebox"><div class="stage" id="stage">
       <canvas id="heat"></canvas>
@@ -334,9 +372,10 @@ const css = (c) => `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;
 // With a plan in the config, its rooms; without one, a tile per sensor.
 function buildPlan() {
   const cfg = state.cfg;
-  if (cfg.plan) {
-    const rooms = cfg.plan.rooms.map((r) => ({ ...r, label: r.label || centroid(r.points) }));
-    return { viewBox: cfg.plan.view_box, outline: cfg.plan.outline || [], rooms, auto: false };
+  const drawing = roomsMode(), src = drawing ? R.draft : basePlan();
+  if (src) {
+    const rooms = src.rooms.map((r) => ({ ...r, label: r.label || centroid(r.points) }));
+    return { viewBox: drawing ? R.view : src.view_box, outline: src.outline || [], rooms, auto: false };
   }
   const ids = state.sensors.map((s) => s.sensor);
   const n = Math.max(1, ids.length), cols = Math.ceil(Math.sqrt(n)), W = 120, H = 100;
@@ -359,12 +398,27 @@ function sensorPlace(id) {
   const r = state.plan.rooms.find((x) => x.id === room);
   if (!at && r) at = [r.label[0], r.label[1] + 30];
   if (at && !r) room = state.plan.rooms.find((x) => inside(at, x.points))?.id;
+  if (!at && editingPlaces()) return { room: undefined, at: trayAt("s:" + id), tray: true };
   return { room, at };
+}
+// While editing, devices without a place wait in a row at the top of the
+// plan, so they can be dragged in.
+const editingPlaces = () => state.editing && !state.plan.auto && !roomsMode();
+function hasPlace(kind, id) {
+  const c = kind === "s" ? savedLayout().sensors?.[id] || state.cfg.sensors[id] : savedLayout().air_conditioners?.[id] || state.cfg.air_conditioners[id];
+  if (!c) return false;
+  if (c.x != null && c.y != null) return true;
+  return kind === "s" && state.plan.rooms.some((r) => r.id === c.room);
+}
+function trayAt(key) {
+  const list = [...state.sensors.filter((s) => !hasPlace("s", s.sensor)).map((s) => "s:" + s.sensor), ...state.acs.filter((a) => !hasPlace("a", a.name)).map((a) => "a:" + a.name)];
+  const vb = state.plan.viewBox, u = planUnit(), i = Math.max(0, list.indexOf(key));
+  return [vb[0] + (34 + 64 * i) * u, vb[1] + 22 * u];
 }
 function acPlace(name) {
   const saved = savedLayout().air_conditioners?.[name];
   const c = saved || state.cfg.air_conditioners[name] || {};
-  if (c.x == null || c.y == null) return null;
+  if (c.x == null || c.y == null) return editingPlaces() ? { room: undefined, at: trayAt("a:" + name), angle: 0, tray: true } : null;
   return { room: c.room || state.plan.rooms.find((x) => inside([c.x, c.y], x.points))?.id, at: [c.x, c.y], angle: c.angle || 0 };
 }
 const savedLayout = () => { try { return JSON.parse(localStorage.getItem("layout") || "{}"); } catch { return {}; } };
@@ -410,7 +464,7 @@ function drawHeat() {
   const cv = $("#heat"), W = cv.width, H = cv.height, { C, scale, x0, y0 } = grid;
   const ctx = off.getContext("2d");
   ctx.clearRect(0, 0, W, H);
-  const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && s.v != null);
+  const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && !s.tray && s.v != null);
   const indoor = placed.filter((s) => !isOutside(s.room));
   let k = 0;
   for (let y = 0; y < H; y += C) for (let x = 0; x < W; x += C) {
@@ -461,8 +515,10 @@ function drawPlan() {
   svg.replaceChildren();
   const unit = planUnit(); // sizes below were tuned for a 440 x 528 plan
   svg.style.setProperty("--u", unit);
+  const drawing = roomsMode();
+  if (drawing) drawGrid(svg);
   for (const r of state.plan.rooms) {
-    const p = svgEl("polygon", { points: pts(r.points), class: "room" + (state.sel === r.id ? " sel" : "") }, svg);
+    const p = svgEl("polygon", { points: pts(r.points), class: "room" + (drawing ? (R.sel === r.id ? " rsel" : "") : state.sel === r.id ? " sel" : ""), "data-room": r.id }, svg);
     p.addEventListener("click", () => { if (!dragMoved && !state.editing) select(r.id); });
     svgEl("polygon", { points: pts(r.points), class: "wall", "stroke-width": 2.4 * unit }, svg);
   }
@@ -470,6 +526,7 @@ function drawPlan() {
   for (const r of state.plan.rooms) {
     const attrs = { x: r.label[0], y: r.label[1], class: "rname" + (r.outside ? " light" : "") + (r.small ? " small" : ""), "text-anchor": "middle", "font-size": (r.small ? 7 : 9) * unit };
     if (r.label_angle) attrs.transform = `rotate(${r.label_angle} ${r.label[0]} ${r.label[1]})`;
+    if (drawing) attrs["data-label"] = r.id;
     svgEl("text", attrs, svg).textContent = r.name;
   }
   // Air conditioners.
@@ -510,6 +567,7 @@ function drawPlan() {
     svgEl("title", {}, g).textContent = `${sensorName(s.sensor)} (${s.sensor})${stale ? ", silent" : ""}${s.reading?.battery === 1 ? ", battery low" : ""}`;
     g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
   }
+  if (drawing) drawHandles(svg);
 }
 
 // ---------- top tiles ----------
@@ -751,12 +809,23 @@ function exportConfig() {
   cfg.air_conditioners = cfg.air_conditioners || {};
   for (const s of state.sensors) {
     const pl = sensorPlace(s.sensor);
-    if (!pl.at || state.plan.auto) continue;
+    if (!pl.at || pl.tray || state.plan.auto) continue;
     cfg.sensors[s.sensor] = { ...(cfg.sensors[s.sensor] || {}), room: pl.room, x: Math.round(pl.at[0]), y: Math.round(pl.at[1]) };
   }
   for (const a of state.acs) {
     const pl = acPlace(a.name);
-    if (pl) cfg.air_conditioners[a.name] = { room: pl.room, x: Math.round(pl.at[0]), y: Math.round(pl.at[1]), angle: Math.round(pl.angle) };
+    if (pl && !pl.tray) cfg.air_conditioners[a.name] = { room: pl.room, x: Math.round(pl.at[0]), y: Math.round(pl.at[1]), angle: Math.round(pl.angle) };
+  }
+  const drawn = savedLayout().plan;
+  if (drawn) cfg.plan = drawn;
+  // Devices that are not on the page right now keep their place, but a room
+  // that was deleted would make the file invalid: find the room again from
+  // the position, or leave it out.
+  const rooms = cfg.plan ? cfg.plan.rooms : [];
+  for (const c of [...Object.values(cfg.sensors), ...Object.values(cfg.air_conditioners)]) {
+    if (c.room == null || rooms.some((r) => r.id === c.room)) continue;
+    const r = c.x != null && c.y != null ? rooms.find((x) => inside([c.x, c.y], x.points)) : null;
+    if (r) c.room = r.id; else delete c.room;
   }
   return cfg;
 }
@@ -796,10 +865,30 @@ function setupEditing() {
     $(".map").classList.toggle("editing", on);
     $("#edit").setAttribute("aria-pressed", String(on));
     if (!on) $("#layoutOut").style.display = "none";
+    // Without a plan there is nothing to place yet: start with the rooms.
+    setMode(on && !basePlan() ? "rooms" : "place");
   };
   $("#edit").addEventListener("click", () => setEditing(!state.editing));
   $("#done").addEventListener("click", () => setEditing(false));
-  $("#reset").addEventListener("click", () => { localStorage.removeItem("layout"); drawAll(); });
+  for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode));
+  $("#reset").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    clearTimeout(b.timer);
+    if (!b.dataset.armed) {
+      b.dataset.armed = "1";
+      b.textContent = "Tap again to reset";
+      b.timer = setTimeout(() => { delete b.dataset.armed; b.textContent = "Reset"; }, 3000);
+      return;
+    }
+    delete b.dataset.armed;
+    b.textContent = "Reset";
+    localStorage.removeItem("layout");
+    if (roomsMode()) startDrawing();
+    replan();
+    syncTools();
+    toast("Back to the config file.");
+  });
+  setupDrawing(plan, toSvg);
   $("#copy").addEventListener("click", async (e) => {
     const text = JSON.stringify(exportConfig(), null, 2), out = $("#layoutOut");
     out.value = text; out.style.display = "block"; out.select();
@@ -808,7 +897,7 @@ function setupEditing() {
   });
   plan.addEventListener("pointerdown", (ev) => {
     dragMoved = false;
-    if (!state.editing || state.plan.auto) return;
+    if (!state.editing || state.plan.auto || roomsMode()) return;
     const g = ev.target.closest("[data-sensor],[data-ac]");
     if (!g) return;
     ev.preventDefault();
@@ -851,6 +940,352 @@ function setupEditing() {
   plan.addEventListener("pointerup", end);
   plan.addEventListener("pointercancel", end);
   plan.addEventListener("lostpointercapture", end);
+}
+
+// ---------- drawing rooms ----------
+// "Draw rooms" edits a copy of the plan (R.draft). Every finished change is
+// saved in this browser like a moved sensor, and Copy config puts it into
+// the file. Corners snap to a grid and to each other; corners at the same
+// spot belong to all the rooms that meet there and move together.
+const R = { mode: "place", draft: null, view: null, step: 10, history: [], sel: null, corner: null, adding: false, rect: null, pic: null };
+try { R.pic = JSON.parse(localStorage.getItem("plan-picture") || "null"); } catch {}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const r1 = (v) => Math.round(v * 10) / 10;
+const ptKey = (q) => q[0] + "," + q[1];
+const roomsMode = () => state.editing && R.mode === "rooms" && R.draft != null;
+const basePlan = () => savedLayout().plan || state.cfg.plan || null;
+const polys = (p) => [...p.rooms.map((r) => r.points), ...(p.outline?.length ? [p.outline] : [])];
+const selRoom = () => R.draft?.rooms.find((r) => r.id === R.sel) || null;
+function bbox(list) {
+  if (!list.length) return null;
+  const xs = list.map((q) => q[0]), ys = list.map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function niceStep(span) {
+  const raw = span / 48, k = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((m) => m * k).find((v) => v >= raw);
+}
+const picCorners = () => (R.pic ? [[R.pic.x, R.pic.y], [R.pic.x + R.pic.w * R.pic.s, R.pic.y + R.pic.h * R.pic.s]] : []);
+// The drawing area while drawing: the plan with room to grow around it. It
+// only grows during a session, so the plan does not jump after each change.
+function growView() {
+  const b = bbox([...polys(R.draft).flat(), ...picCorners()]);
+  if (!b) { R.view = R.view || R.draft.view_box; return; }
+  const pad = Math.max(b[2] - b[0], b[3] - b[1], R.step * 8) * 0.15;
+  let w = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+  if (R.view) w = [Math.min(w[0], R.view[0]), Math.min(w[1], R.view[1]), Math.max(w[2], R.view[0] + R.view[2]), Math.max(w[3], R.view[1] + R.view[3])];
+  R.view = [w[0], w[1], w[2] - w[0], w[3] - w[1]];
+}
+// The saved view: the rooms with a small margin.
+function fitBox(p) {
+  const b = bbox(polys(p).flat());
+  if (!b) return p.view_box;
+  const pad = Math.max(b[2] - b[0], b[3] - b[1]) * 0.03;
+  return [b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad].map(r1);
+}
+function startDrawing() {
+  const base = basePlan();
+  R.draft = clone(base || { view_box: R.pic ? [0, 0, R.pic.w, R.pic.h] : [0, 0, 1000, 750], outline: [], rooms: [] });
+  R.draft.outline = R.draft.outline || [];
+  R.view = null;
+  R.step = niceStep(Math.max(R.draft.view_box[2], R.draft.view_box[3]));
+  growView();
+  R.history = [JSON.stringify(R.draft)];
+  R.sel = R.corner = R.rect = null;
+  R.adding = !R.draft.rooms.length && !R.pic;
+}
+function setMode(mode) {
+  R.mode = mode;
+  if (mode === "rooms" && state.editing) startDrawing(); else { R.draft = null; R.adding = false; }
+  $(".map").classList.toggle("rooms-mode", roomsMode());
+  for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  replan();
+  syncTools();
+}
+function replan() {
+  state.plan = buildPlan();
+  if (!state.plan.rooms.some((r) => r.id === state.sel)) state.sel = state.plan.rooms[0]?.id;
+  prepareHeat();
+  buildWalls();
+  drawAll();
+}
+function savePlan() {
+  const p = clone(R.draft);
+  for (const r of p.rooms) {
+    r.points = r.points.map((q) => q.map(r1));
+    if (r.label) r.label = r.label.map(r1);
+  }
+  p.outline = p.outline.map((q) => q.map(r1));
+  if (!p.outline.length) delete p.outline;
+  p.view_box = fitBox(p);
+  const l = savedLayout();
+  l.plan = p;
+  localStorage.setItem("layout", JSON.stringify(l));
+}
+// Drop a corner that landed on its neighbor; a room keeps at least three.
+function tidy() {
+  for (const poly of polys(R.draft)) {
+    const kept = poly.filter((q, i) => ptKey(q) !== ptKey(poly[(i + 1) % poly.length]));
+    if (kept.length >= 3 && kept.length < poly.length) poly.splice(0, poly.length, ...kept);
+  }
+}
+function commit() {
+  tidy();
+  const j = JSON.stringify(R.draft);
+  if (j !== R.history[R.history.length - 1]) {
+    R.history.push(j);
+    if (R.history.length > 200) R.history.shift();
+    savePlan();
+    growView();
+  }
+  replan();
+  syncTools();
+}
+function undo() {
+  if (R.history.length < 2) return;
+  R.history.pop();
+  R.draft = JSON.parse(R.history[R.history.length - 1]);
+  if (!selRoom()) R.sel = null;
+  R.corner = null;
+  savePlan();
+  replan();
+  syncTools();
+}
+function syncTools() {
+  const drawing = roomsMode(), r = selRoom();
+  $(".map").classList.toggle("rooms-mode", drawing);
+  $(".map").classList.toggle("adding", drawing && R.adding);
+  $('[data-mode="place"]').disabled = !basePlan() && !(R.draft && R.draft.rooms.length);
+  $("#undo").disabled = R.history.length < 2;
+  $("#addroom").setAttribute("aria-pressed", String(R.adding));
+  $("#roomprops").hidden = !r;
+  if (r) {
+    if (document.activeElement !== $("#rname")) $("#rname").value = r.name;
+    $("#routside").checked = !!r.outside;
+    $("#rsmall").checked = !!r.small;
+  }
+  $("#delcorner").hidden = !R.corner;
+  $("#nopic").hidden = !R.pic;
+  $("#ehint").textContent = !drawing
+    ? "Drag the sensors and the air conditioners. An air conditioner sticks to the nearest wall. Changes stay in this browser until you copy them into the config file."
+    : R.adding ? "Drag on the plan to draw a room. You can change its shape afterward."
+    : r ? "Drag a corner to move it, a + on a wall to add a corner, or the room itself. Drag the name to move it." + (matchMedia("(pointer: fine)").matches ? " Hold Alt to leave the grid." : "")
+    : R.draft.rooms.length ? "Tap a room to change it, or drag any corner. Corners snap to the grid and to each other."
+    : "Press Add room and drag on the plan. To draw over your floor plan, trace a picture of it first.";
+}
+const unitsPerPx = () => state.plan.viewBox[2] / ($("#plan").clientWidth || 600);
+function drawGrid(svg) {
+  if (R.pic) svgEl("image", { href: R.pic.data, x: R.pic.x, y: R.pic.y, width: R.pic.w * R.pic.s, height: R.pic.h * R.pic.s, class: "pic", preserveAspectRatio: "none" }, svg);
+  const [x0, y0, w, h] = state.plan.viewBox, st = R.step;
+  let minor = "", major = "";
+  for (let x = Math.ceil(x0 / st) * st; x <= x0 + w; x += st) { const l = `M${x},${y0}V${y0 + h}`; if (Math.round(x / st) % 5) minor += l; else major += l; }
+  for (let y = Math.ceil(y0 / st) * st; y <= y0 + h; y += st) { const l = `M${x0},${y}H${x0 + w}`; if (Math.round(y / st) % 5) minor += l; else major += l; }
+  if (w / st < 160) svgEl("path", { d: minor, class: "grid", "vector-effect": "non-scaling-stroke" }, svg);
+  svgEl("path", { d: major, class: "grid major", "vector-effect": "non-scaling-stroke" }, svg);
+}
+function drawHandles(svg) {
+  const px = unitsPerPx(), rad = (matchMedia("(pointer: coarse)").matches ? 11 : 6.5) * px;
+  const r = selRoom();
+  if (r) r.points.forEach((a, i) => {
+    const b = r.points[(i + 1) % r.points.length];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < rad * 5) return;
+    const m = svgEl("g", { class: "mid", "data-mid": i, transform: `translate(${(a[0] + b[0]) / 2},${(a[1] + b[1]) / 2})` }, svg);
+    svgEl("circle", { r: rad * 0.8, "data-mid": i, "vector-effect": "non-scaling-stroke" }, m);
+    svgEl("path", { d: `M${-rad * 0.4},0H${rad * 0.4}M0,${-rad * 0.4}V${rad * 0.4}`, stroke: "#ffe7a6", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "pointer-events": "none" }, m);
+  });
+  const seen = new Set();
+  for (const q of polys(R.draft).flat()) {
+    const k = ptKey(q);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    svgEl("circle", { class: "corner" + (R.corner === k ? " on" : ""), cx: q[0], cy: q[1], r: rad, "data-corner": k, "vector-effect": "non-scaling-stroke" }, svg);
+  }
+  if (R.rect) {
+    const [a, b] = R.rect;
+    svgEl("rect", { class: "draft", x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), "vector-effect": "non-scaling-stroke" }, svg);
+  }
+}
+// Every place a corner key appears: [polygon, index].
+function refsOf(k) {
+  const out = [];
+  for (const poly of polys(R.draft)) poly.forEach((q, i) => { if (ptKey(q) === k) out.push([poly, i]); });
+  return out;
+}
+// A point on the grid, or on a nearby corner that is not being moved.
+function snapPoint(p, moving, free) {
+  const tol = 12 * unitsPerPx();
+  let best = null;
+  for (const poly of polys(R.draft)) poly.forEach((q, i) => {
+    if (moving.some(([P, I]) => P === poly && I === i)) return;
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < tol && (!best || d < best.d)) best = { q, d };
+  });
+  if (best) return [best.q[0], best.q[1]];
+  if (free) return [r1(p[0]), r1(p[1])];
+  return [Math.round(p[0] / R.step) * R.step, Math.round(p[1] / R.step) * R.step].map(r1);
+}
+// A new corner in the middle of a wall goes into every room that shares the
+// wall, so the neighbors stay joined.
+function splitWall(a, b, m) {
+  const same = (p, q) => ptKey(p) === ptKey(q);
+  for (const poly of polys(R.draft)) {
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length];
+      if ((same(p, a) && same(q, b)) || (same(p, b) && same(q, a))) { poly.splice(i + 1, 0, [m[0], m[1]]); break; }
+    }
+  }
+}
+function deleteCorner(k) {
+  let kept = false;
+  for (const poly of polys(R.draft)) {
+    const i = poly.findIndex((q) => ptKey(q) === k);
+    if (i < 0) continue;
+    if (poly.length > 3) poly.splice(i, 1); else kept = true;
+  }
+  if (kept) toast("A room needs at least three corners.");
+  R.corner = null;
+  commit();
+}
+function deleteRoom() {
+  R.draft.rooms = R.draft.rooms.filter((r) => r.id !== R.sel);
+  R.sel = null;
+  commit();
+}
+async function tracePicture(file) {
+  // A data: URL, since the page's content policy allows no blob: images.
+  const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(file); });
+  const img = new Image();
+  if (url) await new Promise((ok) => { img.onload = ok; img.onerror = ok; img.src = url; });
+  if (!img.naturalWidth) { toast("This file is not a picture the browser can open."); return; }
+  const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k);
+  c.height = Math.round(img.naturalHeight * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const pic = { data: c.toDataURL("image/jpeg", 0.85), w: c.width, h: c.height, x: 0, y: 0, s: 1 };
+  const b = bbox(polys(R.draft).flat());
+  if (b) {
+    // Over an existing plan: as wide as the plan, at its top-left corner.
+    pic.s = (b[2] - b[0]) / pic.w;
+    pic.x = b[0];
+    pic.y = b[1];
+  } else {
+    // An empty plan takes the picture's pixels as its units.
+    R.draft.view_box = [0, 0, pic.w, pic.h];
+    R.step = niceStep(Math.max(pic.w, pic.h));
+    R.view = null;
+  }
+  R.pic = pic;
+  try { localStorage.setItem("plan-picture", JSON.stringify(pic)); } catch { toast("The picture is too large to keep after a reload. It stays until then."); }
+  R.adding = !b;
+  growView();
+  replan();
+  syncTools();
+}
+function setupDrawing(plan, toSvg) {
+  let d = null;
+  plan.addEventListener("pointerdown", (ev) => {
+    if (!roomsMode()) return;
+    ev.preventDefault();
+    try { plan.setPointerCapture(ev.pointerId); } catch {}
+    const p = toSvg(ev), t = ev.target, free = ev.altKey;
+    if (R.adding) { const a = snapPoint(p, [], free); d = { kind: "rect", a, start: p }; R.rect = [a, a]; return; }
+    if (t.dataset.corner != null) { d = { kind: "corner", k: t.dataset.corner, refs: refsOf(t.dataset.corner), start: p }; return; }
+    if (t.dataset.mid != null) {
+      const r = selRoom(), i = +t.dataset.mid, a = r.points[i], b = r.points[(i + 1) % r.points.length];
+      const m = [r1((a[0] + b[0]) / 2), r1((a[1] + b[1]) / 2)];
+      splitWall(a, b, m);
+      d = { kind: "corner", k: ptKey(m), refs: refsOf(ptKey(m)), start: p, moved: true };
+      drawPlan();
+      return;
+    }
+    if (t.dataset.label != null) {
+      const r = R.draft.rooms.find((x) => x.id === t.dataset.label), at = r.label || centroid(r.points);
+      R.sel = r.id;
+      d = { kind: "label", r, off: [at[0] - p[0], at[1] - p[1]], start: p };
+      syncTools();
+      return;
+    }
+    if (t.dataset.room != null) {
+      if (R.sel === t.dataset.room) {
+        const r = selRoom();
+        d = { kind: "room", r, orig: clone(r.points), label: r.label ? [...r.label] : null, start: p };
+      } else { R.sel = t.dataset.room; R.corner = null; syncTools(); drawPlan(); }
+      return;
+    }
+    R.sel = R.corner = null;
+    syncTools();
+    drawPlan();
+  });
+  plan.addEventListener("pointermove", (ev) => {
+    if (!d) return;
+    const p = toSvg(ev), free = ev.altKey;
+    if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) < 3 * unitsPerPx()) return;
+    d.moved = true;
+    if (d.kind === "rect") R.rect = [d.a, snapPoint(p, [], free)];
+    else if (d.kind === "corner") {
+      const q = snapPoint(p, d.refs, free);
+      for (const [poly, i] of d.refs) poly[i] = [q[0], q[1]];
+      d.k = ptKey(q);
+      R.corner = null;
+    } else if (d.kind === "label") d.r.label = [r1(p[0] + d.off[0]), r1(p[1] + d.off[1])];
+    else if (d.kind === "room") {
+      let dx = p[0] - d.start[0], dy = p[1] - d.start[1];
+      if (!free) { dx = Math.round(dx / R.step) * R.step; dy = Math.round(dy / R.step) * R.step; }
+      d.r.points = d.orig.map((q) => [r1(q[0] + dx), r1(q[1] + dy)]);
+      if (d.label) d.r.label = [r1(d.label[0] + dx), r1(d.label[1] + dy)];
+    }
+    if (d.kind !== "rect") {
+      // Keep the plan's rooms in step with the draft, for walls and names.
+      state.plan.rooms = R.draft.rooms.map((r) => ({ ...r, label: r.label || centroid(r.points) }));
+      state.plan.outline = R.draft.outline;
+    }
+    drawPlan();
+  });
+  const end = () => {
+    if (!d) return;
+    const g = d;
+    d = null;
+    if (g.kind === "rect") {
+      const [a, b] = R.rect;
+      R.rect = null;
+      if (Math.abs(b[0] - a[0]) >= R.step * 0.99 && Math.abs(b[1] - a[1]) >= R.step * 0.99) {
+        const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+        let n = R.draft.rooms.length + 1;
+        while (R.draft.rooms.some((r) => r.id === "room-" + n)) n++;
+        R.draft.rooms.push({ id: "room-" + n, name: "Room " + n, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
+        R.sel = "room-" + n;
+        R.adding = false;
+        commit();
+        $("#rname").focus();
+        $("#rname").select();
+      } else { drawPlan(); syncTools(); }
+      return;
+    }
+    if (g.kind === "corner" && !g.moved) { R.corner = R.corner === g.k ? null : g.k; syncTools(); drawPlan(); return; }
+    if (g.moved) commit();
+  };
+  plan.addEventListener("pointerup", end);
+  plan.addEventListener("pointercancel", end);
+  plan.addEventListener("lostpointercapture", end);
+  $("#addroom").addEventListener("click", () => { R.adding = !R.adding; R.sel = R.corner = null; syncTools(); drawPlan(); });
+  $("#undo").addEventListener("click", undo);
+  $("#delroom").addEventListener("click", deleteRoom);
+  $("#delcorner").addEventListener("click", () => R.corner && deleteCorner(R.corner));
+  $("#picfile").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) await tracePicture(f); });
+  $("#nopic").addEventListener("click", () => { R.pic = null; localStorage.removeItem("plan-picture"); replan(); syncTools(); });
+  $("#rname").addEventListener("input", (e) => { const r = selRoom(); if (r) { r.name = e.target.value; state.plan.rooms.find((x) => x.id === r.id).name = r.name; drawPlan(); } });
+  $("#rname").addEventListener("change", (e) => { const r = selRoom(); if (r) { r.name = e.target.value.trim() || r.name; commit(); } });
+  $("#rname").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+  for (const [box, field] of [["#routside", "outside"], ["#rsmall", "small"]]) {
+    $(box).addEventListener("change", (e) => { const r = selRoom(); if (!r) return; if (e.target.checked) r[field] = true; else delete r[field]; commit(); });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!roomsMode() || e.target.closest("input, textarea")) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (R.corner) deleteCorner(R.corner); else if (R.sel) deleteRoom(); }
+    else if (e.key === "Escape") { R.adding = false; R.sel = R.corner = R.rect = null; syncTools(); drawPlan(); }
+  });
 }
 
 // ---------- loading ----------
@@ -905,7 +1340,6 @@ async function start() {
   $("#title").textContent = state.cfg.title || "Thermometers";
   await Promise.all([loadSensors(), loadAc(), loadUser(), loadTimeline().catch(() => {})]);
   state.plan = buildPlan();
-  if (state.plan.auto) $("#edit").hidden = true;
   const asked = new URLSearchParams(location.search).get("room");
   if (asked && state.plan.rooms.some((r) => r.id === asked)) state.sel = asked;
   if (!state.plan.rooms.some((r) => r.id === state.sel)) {

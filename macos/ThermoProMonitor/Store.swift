@@ -217,8 +217,29 @@ final class Store {
         var view: [String: Any] = ["layer": layer, "heat_cols": 72, "range": range]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
-        build(view) { self.scene = $0 }
+        // While the window's scene is being built, keep only the newest
+        // request: playing the timeline asks faster than a server answers.
+        if windowBusy {
+            windowPending = view
+            return
+        }
+        windowBusy = true
+        build(view) { scene in
+            self.scene = scene
+            self.windowBusy = false
+            if let next = self.windowPending {
+                self.windowPending = nil
+                self.windowBusy = true
+                self.build(next) { s in
+                    self.scene = s
+                    self.windowBusy = false
+                }
+            }
+        }
     }
+
+    private var windowBusy = false
+    private var windowPending: [String: Any]?
 
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
         guard let monitor,
@@ -235,6 +256,7 @@ final class Store {
                     self.error = nil
                 case .failure(let e):
                     self.error = "\(e)"
+                    self.windowBusy = false
                 }
             }
         }

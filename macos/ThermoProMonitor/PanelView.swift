@@ -190,13 +190,16 @@ struct HistoryChart: View {
                     AreaMark(x: .value("Time", p.i), yStart: .value("Base", 0), yEnd: .value("Level", p.y))
                         .foregroundStyle(LinearGradient(colors: [Palette.warm.opacity(0.35), Palette.warm.opacity(0)],
                                                         startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
+                        .interpolationMethod(.catmullRom)
                 }
                 LineMark(x: .value("Time", p.i), y: .value("Level", p.y), series: .value("Series", p.series))
                     .foregroundStyle(by: .value("Series", p.series))
                     .lineStyle(StrokeStyle(lineWidth: p.series == "Temperature" ? 2.2 : 1.6, lineCap: .round,
                                            dash: p.series == "Water in air" ? [4, 3] : []))
-                    .interpolationMethod(.monotone)
+                    .interpolationMethod(.catmullRom)
+                PointMark(x: .value("Time", p.i), y: .value("Level", p.y))
+                    .foregroundStyle(by: .value("Series", p.series))
+                    .symbolSize(p.series == "Temperature" ? 9 : 5)
             }
             .chartForegroundStyleScale([
                 "Temperature": Palette.warm,
@@ -218,7 +221,6 @@ struct HistoryChart: View {
             .font(.caption)
             .monospacedDigit()
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .graphite()
     }
 }

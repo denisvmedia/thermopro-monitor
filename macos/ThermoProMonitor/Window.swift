@@ -124,8 +124,7 @@ struct DetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 TilesView(tiles: scene.top, columns: columns)
-                GroupBox {
-                    VStack(spacing: 12) {
+                VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.
                         PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight) { room in
@@ -133,16 +132,11 @@ struct DetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                         LegendView(legend: scene.legend)
-                    }
-                    .padding(8)
                 }
+                .graphite()
                 if let tl = scene.timeline {
-                    GroupBox {
-                        TimelineView(timeline: tl, legend: scene.legend, idx: $store.idx)
-                            .padding(8)
-                    } label: {
-                        Label("Last 24 hours, inside average", systemImage: "clock")
-                    }
+                    TimelineView(timeline: tl, legend: scene.legend, idx: $store.idx)
+                        .graphite()
                 }
             }
             .padding(20)
@@ -151,55 +145,107 @@ struct DetailView: View {
     }
 }
 
-/// The last 24 hours: a bar per step, colored by the inside average on the
-/// plan's scale. Dragging over the bars or the slider looks back in time.
+extension View {
+    /// A graphite card for the plan and the charts, in both appearances:
+    /// the heat colors and the lines read best on a dark, neutral gray.
+    func graphite() -> some View {
+        self
+            .padding(14)
+            .background(
+                LinearGradient(colors: [Color(red: 0.16, green: 0.17, blue: 0.19), Color(red: 0.11, green: 0.12, blue: 0.135)],
+                               startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.07), lineWidth: 1))
+            .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The last 24 hours of the inside average: a smooth curve through the
+/// measured steps, each step a dot in the plan's color for its value.
+/// Dragging over the chart or the slider looks back in time; Play runs
+/// through the day on the plan.
 struct TimelineView: View {
     let timeline: Timeline
     let legend: Legend
     @Binding var idx: Int?
+    @State private var playing: Timer?
 
     private var position: Int { idx ?? timeline.n - 1 }
 
-    private struct Bar: Identifiable {
+    private struct Step: Identifiable {
         let id: Int
         let v: Double
     }
 
-    private var bars: [Bar] {
-        timeline.series.enumerated().compactMap { i, v in v.map { Bar(id: i, v: $0) } }
+    private var steps: [Step] {
+        timeline.series.enumerated().compactMap { i, v in v.map { Step(id: i, v: $0) } }
+    }
+
+    /// The curve's colors from bottom to top: the plan's scale over the
+    /// values the day had.
+    private var gradient: LinearGradient {
+        let n = 6
+        let colors = (0...n).map { legend.color(timeline.lo + (timeline.hi - timeline.lo) * Double($0) / Double(n)) }
+        return LinearGradient(colors: colors, startPoint: .bottom, endPoint: .top)
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    playing == nil ? play() : stop()
+                } label: {
+                    Image(systemName: playing == nil ? "play.fill" : "pause.fill")
+                        .frame(width: 14)
+                }
+                .buttonStyle(.bordered)
+                .clipShape(Circle())
+                .help(playing == nil ? "Play the last 24 hours" : "Pause")
+                .keyboardShortcut(.space, modifiers: [])
+                Label("Last 24 hours, inside average", systemImage: "clock")
+                    .font(.headline)
+                Spacer()
+                Text(label)
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.white.opacity(0.1), in: Capsule())
+            }
             Chart {
-                ForEach(bars) { b in
-                    BarMark(x: .value("Time", b.id), y: .value("Value", b.v - timeline.lo + (timeline.hi - timeline.lo) * 0.15))
-                        .foregroundStyle(legend.color(b.v).opacity(b.id <= position ? 1 : 0.3))
-                        .cornerRadius(2)
+                ForEach(steps) { st in
+                    AreaMark(x: .value("Time", st.id), yStart: .value("Base", timeline.lo - pad), yEnd: .value("Value", st.v))
+                        .foregroundStyle(gradient.opacity(0.25))
+                        .interpolationMethod(.catmullRom)
+                    LineMark(x: .value("Time", st.id), y: .value("Value", st.v))
+                        .foregroundStyle(gradient)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .interpolationMethod(.catmullRom)
+                }
+                ForEach(steps) { st in
+                    PointMark(x: .value("Time", st.id), y: .value("Value", st.v))
+                        .foregroundStyle(legend.color(st.v).opacity(st.id <= position ? 1 : 0.35))
+                        .symbolSize(st.id == position ? 90 : 14)
                 }
                 RuleMark(x: .value("Now", position))
-                    .foregroundStyle(.primary)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5))
-                    .annotation(position: .top, alignment: .center, spacing: 2) {
-                        Text(label)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.regularMaterial, in: Capsule())
-                    }
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             .chartXScale(domain: -0.5...Double(timeline.n) - 0.5)
+            .chartYScale(domain: (timeline.lo - pad)...(timeline.hi + pad))
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .chartXSelection(value: Binding(
                 get: { nil as Int? },
-                set: { v in if let v { select(v) } }
+                set: { v in if let v { stop(); select(v) } }
             ))
-            .frame(height: 64)
+            .frame(height: 70)
             .animation(.snappy, value: position)
             Slider(value: Binding(
                 get: { Double(position) },
-                set: { select(Int($0.rounded())) }
+                set: { stop(); select(Int($0.rounded())) }
             ), in: 0...Double(max(timeline.n - 1, 1)), step: 1) {
                 Text("Time")
             } minimumValueLabel: {
@@ -211,7 +257,10 @@ struct TimelineView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+        .onDisappear { stop() }
     }
+
+    private var pad: Double { max((timeline.hi - timeline.lo) * 0.15, 0.2) }
 
     private var label: String {
         // The timeline covers 24 hours in n steps.
@@ -223,5 +272,27 @@ struct TimelineView: View {
     private func select(_ i: Int) {
         let i = min(max(i, 0), timeline.n - 1)
         idx = i >= timeline.n - 1 ? nil : i
+    }
+
+    /// Runs from 24 hours ago (or from the chosen moment) to now, about
+    /// five seconds for the day.
+    private func play() {
+        if position >= timeline.n - 1 { idx = 0 }
+        playing = Timer.scheduledTimer(withTimeInterval: 5.0 / Double(max(timeline.n, 1)), repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let next = position + 1
+                if next >= timeline.n - 1 {
+                    idx = nil
+                    stop()
+                } else {
+                    idx = next
+                }
+            }
+        }
+    }
+
+    private func stop() {
+        playing?.invalidate()
+        playing = nil
     }
 }

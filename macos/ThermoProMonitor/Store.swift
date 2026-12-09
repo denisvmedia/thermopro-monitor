@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import CoreBluetooth
 import Foundation
@@ -36,7 +37,9 @@ final class Store {
     /// The scene of the menu bar panel: now, temperature, nothing selected.
     var live: PlanScene?
     /// The scene of the window, with what the person chose there.
-    var scene: PlanScene?
+    var scene: PlanScene? {
+        didSet { if let scene, let path = UserDefaults.standard.string(forKey: "snapshot") { snapshot(scene, to: path) } }
+    }
     /// Whether the window is open: only then is its scene built.
     var windowOpen = false { didSet { if windowOpen { refresh() } } }
     var error: String?
@@ -94,6 +97,7 @@ final class Store {
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
         NSApplication.shared.appearance = appearance.appearance
         restart()
+        if UserDefaults.standard.string(forKey: "snapshot") != nil { windowOpen = true }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -227,7 +231,7 @@ final class Store {
         guard monitor != nil else { return }
         build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
         guard windowOpen else { return }
-        var view: [String: Any] = ["layer": layer, "heat_cols": 72, "range": range, "span": span]
+        var view: [String: Any] = ["layer": layer, "heat_cols": 96, "range": range, "span": span]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
         // While the window's scene is being built, keep only the newest
@@ -287,5 +291,38 @@ final class Store {
         } catch {
             self.error = "Could not use \(url.lastPathComponent): \(error.localizedDescription)"
         }
+    }
+
+    /// For a look at the window without a screen: `-snapshot <name.png>`
+    /// (and `-snapshotDark YES`) renders the window's content into a
+    /// picture once its scene is ready, then quits.
+    private func snapshot(_ scene: PlanScene, to path: String) {
+        let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
+        // ImageRenderer draws no scroll views: the plan and the timeline
+        // are rendered on their own.
+        let view = VStack(spacing: 14) {
+            VStack(spacing: 12) {
+                PlanView(scene: scene, width: 900, maxHeight: 640) { _ in }
+                LegendView(legend: scene.legend)
+            }
+            .graphite()
+            if let tl = scene.timeline {
+                TimelineView(timeline: tl, legend: scene.legend, idx: .constant(nil), span: .constant(span)).graphite()
+            }
+        }
+        .padding(20)
+        .frame(width: 980)
+        .environment(self)
+        .environment(\.colorScheme, dark ? .dark : .light)
+        .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white))
+        let r = ImageRenderer(content: view)
+        r.scale = 2
+        if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            // The app is sandboxed: the picture goes to its own temporary
+            // folder, under the name given.
+            try? png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent))
+        }
+        NSApp.terminate(nil)
     }
 }

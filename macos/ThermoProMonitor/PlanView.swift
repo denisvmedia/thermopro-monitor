@@ -45,6 +45,33 @@ struct PlanView: View {
         .frame(width: width, height: min(width / aspect, maxHeight))
     }
 
+    /// The heat samples as an image, one pixel per sample, transparent
+    /// where there is none.
+    private func heatImage() -> Image? {
+        let cols = scene.heat.cols, rows = scene.heat.rows
+        guard cols > 0, rows > 0, scene.heat.cells.count >= cols * rows else { return nil }
+        var px = [UInt8](repeating: 0, count: cols * rows * 4)
+        for (k, cell) in scene.heat.cells.prefix(cols * rows).enumerated() {
+            guard let cell, let c = rgba(cell.color) else { continue }
+            // The page paints each sample as a square three cells wide, so
+            // nine of them overlap at every point: a faint sample (a room
+            // without a sensor) adds up to almost full color.
+            let a = 1 - pow(1 - c.a, 9)
+            // Premultiplied, as the bitmap below says.
+            px[k * 4] = UInt8(c.r * a * 255)
+            px[k * 4 + 1] = UInt8(c.g * a * 255)
+            px[k * 4 + 2] = UInt8(c.b * a * 255)
+            px[k * 4 + 3] = UInt8(a * 255)
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData),
+              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
+    }
+
     private func roomAt(_ p: CGPoint) -> String? {
         scene.rooms.last(where: { inside(p, $0.points) })?.id
     }
@@ -52,8 +79,7 @@ struct PlanView: View {
     private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
         let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
         let placed = Set(scene.pins.compactMap(\.room))
-        let cellW = scene.viewBox[2] / Double(max(scene.heat.cols, 1))
-        let cellH = scene.viewBox[3] / Double(max(scene.heat.rows, 1))
+        let heat = heatImage()
 
         // Rooms with the heat map, clipped to each room.
         for room in scene.rooms {
@@ -74,16 +100,13 @@ struct PlanView: View {
                     }
                     layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
                 }
-                layer.addFilter(.blur(radius: 5))
-                for (k, cell) in scene.heat.cells.enumerated() {
-                    // Every cell, not only this room's: the page blurs the
-                    // whole map and then clips it to each room.
-                    guard let cell else { continue }
-                    let i = Double(k % scene.heat.cols), j = Double(k / scene.heat.cols)
-                    // As on the page: each sample paints a square three
-                    // cells wide around it, and the blur joins them.
-                    let x = scene.viewBox[0] + (i - 1) * cellW, y = scene.viewBox[1] + (j - 1) * cellH
-                    layer.fill(Path(m.rect(x, y, cellW * 3, cellH * 3)), with: .color(Color(css: cell.color)))
+                // The samples as a small picture, scaled up smoothly: the
+                // colors flow from one sample to the next, and a little past
+                // the walls into the next room, as on the page.
+                if let heat {
+                    layer.addFilter(.blur(radius: 8))
+                    layer.addFilter(.saturation(1.2))
+                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
                 }
             }
             if showSelection, room.selected {

@@ -27,15 +27,23 @@ extension Color {
 
     /// A color as the scene writes it for data: "#rrggbb" or "rgba(r,g,b,a)".
     init(css: String) {
-        let s = css.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("rgba(") || s.hasPrefix("rgb(") {
-            let inner = s.drop(while: { $0 != "(" }).dropFirst().prefix(while: { $0 != ")" })
-            let n = inner.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) ?? 0 }
-            self.init(.sRGB, red: (n.first ?? 0) / 255, green: (n.count > 1 ? n[1] : 0) / 255, blue: (n.count > 2 ? n[2] : 0) / 255, opacity: n.count > 3 ? n[3] : 1)
+        if let c = rgba(css) {
+            self.init(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
         } else {
-            self.init(hex: s)
+            self.init(hex: css.trimmingCharacters(in: .whitespaces))
         }
     }
+}
+
+/// The parts of a CSS `rgb(…)` or `rgba(…)` color, each 0...1; nil for
+/// any other form.
+func rgba(_ css: String) -> (r: Double, g: Double, b: Double, a: Double)? {
+    let s = css.trimmingCharacters(in: .whitespaces)
+    guard s.hasPrefix("rgba(") || s.hasPrefix("rgb(") else { return nil }
+    let inner = s.drop(while: { $0 != "(" }).dropFirst().prefix(while: { $0 != ")" })
+    let n = inner.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) ?? 0 }
+    guard n.count >= 3 else { return nil }
+    return (n[0] / 255, n[1] / 255, n[2] / 255, n.count > 3 ? n[3] : 1)
 }
 
 /// A tile's icon (the page's `i-…` symbols) as an SF Symbol and a system

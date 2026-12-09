@@ -175,15 +175,11 @@ struct HistoryChart: View {
                 Text("History").font(.headline)
                 Spacer()
                 Picker("Range", selection: $range) {
-                    Text("1D").tag("86400")
-                    Text("7D").tag("604800")
-                    Text("30D").tag("2592000")
-                    Text("1Y").tag("31536000")
-                    Text("All").tag("all")
+                    ForEach(periods, id: \.value) { Text($0.label).tag($0.value) }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .labelsHidden()
-                .frame(maxWidth: 220)
+                .fixedSize()
             }
             Chart(points) { p in
                 if p.series == "Temperature" {

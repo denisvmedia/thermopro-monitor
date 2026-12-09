@@ -135,7 +135,7 @@ struct DetailView: View {
                 }
                 .graphite()
                 if let tl = scene.timeline {
-                    TimelineView(timeline: tl, legend: scene.legend, idx: $store.idx)
+                    TimelineView(timeline: tl, legend: scene.legend, idx: $store.idx, span: $store.span)
                         .graphite()
                 }
             }
@@ -146,22 +146,30 @@ struct DetailView: View {
 }
 
 extension View {
-    /// A graphite card for the plan and the charts, in both appearances:
-    /// the heat colors and the lines read best on a dark, neutral gray.
-    func graphite() -> some View {
-        self
+    /// A slate card for the plan and the charts: the heat colors and the
+    /// lines read best on a neutral gray. In the light appearance it is a
+    /// mid gray, in the dark one a little lighter than the window.
+    func graphite() -> some View { modifier(Slate()) }
+}
+
+struct Slate: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let colors: [Color] = scheme == .dark
+            ? [Color(red: 0.20, green: 0.21, blue: 0.235), Color(red: 0.165, green: 0.175, blue: 0.195)]
+            : [Color(red: 0.42, green: 0.455, blue: 0.51), Color(red: 0.36, green: 0.395, blue: 0.45)]
+        content
             .padding(14)
-            .background(
-                LinearGradient(colors: [Color(red: 0.16, green: 0.17, blue: 0.19), Color(red: 0.11, green: 0.12, blue: 0.135)],
-                               startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.07), lineWidth: 1))
             .environment(\.colorScheme, .dark)
+            .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.1), lineWidth: 1))
+            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.12), radius: 8, y: 3)
     }
 }
 
-/// The last 24 hours of the inside average: a smooth curve through the
+/// The inside average over the chosen period: a smooth curve through the
 /// measured steps, each step a dot in the plan's color for its value.
 /// Dragging over the chart or the slider looks back in time; Play runs
 /// through the day on the plan.
@@ -169,6 +177,7 @@ struct TimelineView: View {
     let timeline: Timeline
     let legend: Legend
     @Binding var idx: Int?
+    @Binding var span: String
     @State private var playing: Timer?
 
     private var position: Int { idx ?? timeline.n - 1 }
@@ -201,10 +210,17 @@ struct TimelineView: View {
                 }
                 .buttonStyle(.bordered)
                 .clipShape(Circle())
-                .help(playing == nil ? "Play the last 24 hours" : "Pause")
+                .help(playing == nil ? "Play the period" : "Pause")
                 .keyboardShortcut(.space, modifiers: [])
-                Label("Last 24 hours, inside average", systemImage: "clock")
+                Label("Inside average", systemImage: "clock")
                     .font(.headline)
+                Picker("Period", selection: $span) {
+                    ForEach(periods, id: \.value) { Text($0.label).tag($0.value) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .help("The period of the timeline")
                 Spacer()
                 Text(label)
                     .font(.callout.weight(.semibold))
@@ -249,7 +265,7 @@ struct TimelineView: View {
             ), in: 0...Double(max(timeline.n - 1, 1)), step: 1) {
                 Text("Time")
             } minimumValueLabel: {
-                Text("24 h ago")
+                Text(start)
             } maximumValueLabel: {
                 Text("Now")
             }
@@ -262,11 +278,23 @@ struct TimelineView: View {
 
     private var pad: Double { max((timeline.hi - timeline.lo) * 0.15, 0.2) }
 
+    private func date(_ i: Int) -> Date { Date(timeIntervalSince1970: timeline.from + Double(i) * timeline.step) }
+    private var long: Bool { Double(timeline.n) * timeline.step > 2 * 86_400 }
+
+    /// The chosen moment: how long ago in a short period, the date in a
+    /// long one.
     private var label: String {
-        // The timeline covers 24 hours in n steps.
-        let minutes = (timeline.n - 1 - position) * 24 * 60 / max(timeline.n - 1, 1)
-        if timeline.live || minutes == 0 { return "Now" }
+        if timeline.live || position >= timeline.n - 1 { return "Now" }
+        if long { return date(position).formatted(.dateTime.month(.abbreviated).day().hour().minute()) }
+        let minutes = Int(Double(timeline.n - 1 - position) * timeline.step / 60)
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min ago" : "\(minutes) min ago"
+    }
+
+    /// The start of the period, under the slider.
+    private var start: String {
+        if span == "all" { return date(0).formatted(date: .abbreviated, time: .omitted) }
+        let seconds = Double(timeline.n) * timeline.step
+        return seconds >= 2 * 86_400 ? "\(Int((seconds / 86_400).rounded())) days ago" : "\(Int((seconds / 3600).rounded())) h ago"
     }
 
     private func select(_ i: Int) {
@@ -274,8 +302,8 @@ struct TimelineView: View {
         idx = i >= timeline.n - 1 ? nil : i
     }
 
-    /// Runs from 24 hours ago (or from the chosen moment) to now, about
-    /// five seconds for the day.
+    /// Runs from the start of the period (or from the chosen moment) to
+    /// now, in about five seconds.
     private func play() {
         if position >= timeline.n - 1 { idx = 0 }
         playing = Timer.scheduledTimer(withTimeInterval: 5.0 / Double(max(timeline.n, 1)), repeats: true) { _ in

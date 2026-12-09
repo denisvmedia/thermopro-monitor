@@ -49,7 +49,20 @@ final class Store {
     var layer = "t" { didSet { refresh() } }
     var idx: Int? { didSet { refresh() } }
     var sel: String? { didSet { refresh() } }
-    var range = "86400" { didSet { refresh() } }
+    var range = UserDefaults.standard.string(forKey: "range") ?? "86400" {
+        didSet {
+            UserDefaults.standard.set(range, forKey: "range")
+            refresh()
+        }
+    }
+    /// The timeline's period: seconds, or "all".
+    var span = UserDefaults.standard.string(forKey: "span") ?? "86400" {
+        didSet {
+            UserDefaults.standard.set(span, forKey: "span")
+            idx = nil
+            refresh()
+        }
+    }
 
     var source: Source {
         didSet {
@@ -214,7 +227,7 @@ final class Store {
         guard monitor != nil else { return }
         build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
         guard windowOpen else { return }
-        var view: [String: Any] = ["layer": layer, "heat_cols": 72, "range": range]
+        var view: [String: Any] = ["layer": layer, "heat_cols": 72, "range": range, "span": span]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
         // While the window's scene is being built, keep only the newest

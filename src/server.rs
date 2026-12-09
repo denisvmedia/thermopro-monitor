@@ -144,7 +144,9 @@ async fn history(
 
 #[derive(Deserialize)]
 struct TimelineQuery {
-    /// How far back, in hours; default 24, at most 24 * 31.
+    /// How far back: seconds, or "all" for all the history.
+    range: Option<String>,
+    /// How far back, in hours, when `range` is not given; default 24.
     hours: Option<i64>,
     /// Points per sensor; default 96.
     points: Option<i64>,
@@ -155,7 +157,13 @@ async fn timeline(
     State(app): State<App>,
     Query(q): Query<TimelineQuery>,
 ) -> Result<Json<TimelineAnswer>, AppError> {
-    Ok(Json(app.svc.timeline(q.hours, q.points).await?))
+    let span = match q.range.as_deref() {
+        Some(r) => service::Span::parse(r).ok_or(service::Error::BadRequest(
+            "range must be seconds or all".into(),
+        ))?,
+        None => service::Span::Seconds(q.hours.unwrap_or(24) * 3600),
+    };
+    Ok(Json(app.svc.timeline(span, q.points).await?))
 }
 
 async fn ac_list(State(app): State<App>) -> Json<Value> {

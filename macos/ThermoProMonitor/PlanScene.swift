@@ -98,6 +98,9 @@ struct Legend: Decodable {
 
 struct Timeline: Decodable {
     let n: Int
+    /// The start of the first step and the step, in seconds.
+    let from: Double
+    let step: Double
     let idx: Int
     let live: Bool
     let series: [Double?]
@@ -149,3 +152,10 @@ extension PlanScene {
         return try d.decode(PlanScene.self, from: Data(json.utf8))
     }
 }
+
+/// The periods to look at, for the timeline and the chart, as on the page.
+let periods: [(value: String, label: String)] = [
+    ("21600", "6 hours"), ("43200", "12 hours"), ("86400", "1 day"), ("604800", "7 days"),
+    ("2592000", "30 days"), ("7776000", "3 months"), ("15552000", "6 months"),
+    ("31536000", "1 year"), ("all", "All data"),
+]

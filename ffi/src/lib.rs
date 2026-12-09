@@ -16,7 +16,7 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thermopro_core::config::Config;
-use thermopro_core::service::{Options, Service};
+use thermopro_core::service::{Options, Service, Span};
 use thermopro_core::view::{self, Input, ViewIn};
 
 uniffi::setup_scaffolding!();
@@ -69,6 +69,9 @@ struct Extra {
     /// The chart's range in seconds, or "all"; the page's `range`.
     #[serde(default)]
     range: Option<String>,
+    /// The timeline's period in seconds, or "all"; default a day.
+    #[serde(default)]
+    span: Option<String>,
 }
 
 #[uniffi::export]
@@ -123,7 +126,7 @@ impl Monitor {
     }
 
     /// The scene, as JSON, for a view as JSON: `layer`, `idx`, `sel`,
-    /// `layout`, `heat_cols` (as in parity/README.md) and `range`.
+    /// `layout`, `heat_cols` (as in parity/README.md), `range` and `span`.
     pub fn scene(&self, view_json: String) -> Result<String, MonitorError> {
         let raw: Value = serde_json::from_str(&view_json).map_err(failed)?;
         let view: ViewIn = serde_json::from_value(raw.clone()).map_err(failed)?;
@@ -131,6 +134,23 @@ impl Monitor {
         let scene = self.rt.block_on(self.build(view, extra))?;
         serde_json::to_string(&scene).map_err(failed)
     }
+}
+
+/// The timeline's period as the API's `range` parameter.
+fn span_param(span: Option<&str>) -> String {
+    match span.and_then(Span::parse) {
+        Some(Span::All) => "all".into(),
+        Some(Span::Seconds(s)) => s.to_string(),
+        None => "86400".into(),
+    }
+}
+
+/// The period of a timeline request path, for the local service.
+fn span_of(path: &str) -> Span {
+    path.split(['?', '&'])
+        .find_map(|p| p.strip_prefix("range="))
+        .and_then(Span::parse)
+        .unwrap_or(Span::Seconds(86_400))
 }
 
 fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
@@ -161,7 +181,9 @@ impl Monitor {
                     }
                     "/api/sensors" => serde_json::to_value(svc.sensors().await.map_err(failed)?),
                     "/api/timeline" => serde_json::to_value(
-                        svc.timeline(Some(24), Some(96)).await.map_err(failed)?,
+                        svc.timeline(span_of(path), Some(96))
+                            .await
+                            .map_err(failed)?,
                     ),
                     "/api/ac" => Ok(svc.ac()),
                     other => return Err(failed(format!("no local answer for {other}"))),
@@ -200,7 +222,10 @@ impl Monitor {
             config: from(self.get("/api/config").await?)?,
             sensors: from(self.get("/api/sensors").await?)?,
             timeline: self
-                .get("/api/timeline?hours=24&points=96")
+                .get(&format!(
+                    "/api/timeline?range={}&points=96",
+                    span_param(extra.span.as_deref())
+                ))
                 .await
                 .ok()
                 .map(from)

@@ -123,6 +123,27 @@ pub struct TimelineAnswer {
     pub humidity: BTreeMap<String, Vec<f64>>,
 }
 
+/// The longest timeline: twenty years.
+pub const MAX_SPAN: i64 = 20 * 366 * 86_400;
+
+/// The period of the timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Span {
+    Seconds(i64),
+    All,
+}
+
+impl Span {
+    /// "all" or a number of seconds, as the page and the apps send it.
+    pub fn parse(s: &str) -> Option<Span> {
+        if s == "all" {
+            Some(Span::All)
+        } else {
+            s.parse().ok().map(Span::Seconds)
+        }
+    }
+}
+
 /// The bucket size for a range: whole sample intervals, at most `MAX_POINTS`.
 pub fn step_for(from: i64, to: i64, points: i64, interval: i64) -> i64 {
     let points = points.clamp(1, MAX_POINTS);
@@ -301,20 +322,35 @@ impl Service {
 
     /// All sensors over the same buckets, for the time slider. `hours`
     /// defaults to 24 (at most 24 * 31), `points` to 96.
+    /// All sensors over the same buckets, for the time slider: the last
+    /// `span` seconds, or all the history with [`Span::All`].
     pub async fn timeline(
         &self,
-        hours: Option<i64>,
+        span: Span,
         points: Option<i64>,
     ) -> anyhow::Result<TimelineAnswer> {
-        let hours = hours.unwrap_or(24).clamp(1, 24 * 31);
         let points = points.unwrap_or(96).clamp(4, 500);
-        let step = step_for(0, hours * 3600, points, self.interval);
-        let to = (now() as i64 / step + 1) * step;
-        let from = to - step * points;
         let mut ids: Vec<String> = self.live.names().keys().cloned().collect();
         ids.extend(self.store.latest().await?.into_iter().map(|s| s.sensor));
         ids.sort();
         ids.dedup();
+        let seconds = match span {
+            Span::Seconds(s) => s.clamp(3600, MAX_SPAN),
+            Span::All => {
+                let mut first = None::<i64>;
+                for id in &ids {
+                    if let Some(t) = self.store.first_ts(id).await? {
+                        first = Some(first.map_or(t, |f| f.min(t)));
+                    }
+                }
+                first
+                    .map_or(86_400, |f| now() as i64 - f)
+                    .clamp(3600, MAX_SPAN)
+            }
+        };
+        let step = step_for(0, seconds, points, self.interval);
+        let to = (now() as i64 / step + 1) * step;
+        let from = to - step * points;
         let mut sensors = BTreeMap::new();
         let mut humidity = BTreeMap::new();
         for id in ids {

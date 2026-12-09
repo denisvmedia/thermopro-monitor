@@ -294,6 +294,10 @@ pub struct Legend {
 #[derive(Debug, Clone, Serialize)]
 pub struct TimelineOut {
     pub n: usize,
+    /// The start of the first step and the step, in seconds: the period
+    /// the timeline covers is `n * step` from `from`.
+    pub from: f64,
+    pub step: f64,
     pub idx: usize,
     pub live: bool,
     pub series: Vec<Option<f64>>,
@@ -535,6 +539,7 @@ pub struct Plan {
 
 struct Timeline {
     n: usize,
+    from: f64,
     step: f64,
     t: Vec<(String, Vec<Option<f64>>)>,
     h: Vec<(String, Vec<Option<f64>>)>,
@@ -589,6 +594,7 @@ impl<'a> Model<'a> {
             }
             Timeline {
                 n,
+                from: d.from,
                 step: d.step,
                 t,
                 h,
@@ -995,6 +1001,8 @@ impl<'a> Model<'a> {
         let idx = self.idx.unwrap_or(0);
         Some(TimelineOut {
             n: tl.n,
+            from: tl.from,
+            step: tl.step,
             idx,
             live: idx + 1 >= tl.n,
             series: series.into_iter().map(|v| v.map(r4)).collect(),

@@ -94,6 +94,25 @@
   svg.plan .mid { fill: rgba(255,207,90,.25); stroke: var(--warn); stroke-width: 1.5px; cursor: copy; }
   svg.plan .draft { fill: rgba(255,207,90,.18); stroke: var(--warn); stroke-width: 1.5px; stroke-dasharray: 5 4; pointer-events: none; }
   .adding svg.plan, .adding svg.plan .room { cursor: crosshair; }
+  .devlist { display: none; flex: 1 1 100%; gap: 6px; flex-direction: column; max-height: 260px; overflow-y: auto; }
+  .editing:not(.rooms-mode) .devlist { display: flex; }
+  .dev { display: grid; grid-template-columns: 22px minmax(110px, 190px) 1fr auto; gap: 8px; align-items: center; background: rgba(0,0,0,.22); border-radius: 10px; padding: 5px 6px 5px 8px; }
+  .editbar .dev span { flex: none; min-width: 0; }
+  .dev:hover, .dev:focus-within { background: rgba(0,0,0,.38); }
+  .dev .mark { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgba(10,16,26,.86); }
+  .dev .mark i { width: 8px; height: 8px; border-radius: 50%; }
+  .dev .mark svg.i { width: 15px; height: 15px; color: #f4f7fb; }
+  .dev input { background: rgba(0,0,0,.3); border: 1px solid rgba(255,207,90,.35); color: var(--ink); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; min-width: 0; }
+  .dev .dname { font-size: 13px; font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .meta { font-size: 12px; color: #d9c48d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .meta b { font-weight: 600; color: #ffe7a6; }
+  .dev .meta .warn { color: #ffb3a1; }
+  .dev .btn { padding: 5px 9px; font-size: 12px; }
+  @media (max-width: 560px) { .dev { grid-template-columns: 22px 1fr auto; } .dev .meta { grid-column: 2 / -1; grid-row: 2; } }
+  .pin.hl rect, .ac.hl rect.body { stroke: #fff !important; stroke-width: 2.4 !important; stroke-dasharray: none !important; }
+  .pin.hl, .ac.hl { animation: hl 1s ease-in-out infinite; }
+  @keyframes hl { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .pin.hl, .ac.hl { animation: none; } }
   .unsaved { border: 0; border-radius: 999px; background: var(--warn); color: #1b1404; font-size: 12px; font-weight: 650; padding: 4px 10px; cursor: pointer; white-space: nowrap; margin-right: auto; }
   .unsaved[hidden] { display: none; }
   #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
@@ -254,6 +273,7 @@
         </span>
         <button class="btn" id="delcorner" hidden>Delete corner</button>
       </div>
+      <div class="devlist" id="devlist" aria-label="Devices"></div>
     </div>
     <textarea id="layoutOut" readonly aria-label="Config"></textarea>
     <div class="stagebox"><div class="stage" id="stage">
@@ -389,7 +409,8 @@ function buildPlan() {
   return { viewBox: [0, 0, cols * W, Math.ceil(n / cols) * H], outline: [], rooms, auto: true };
 }
 function sensorName(id) {
-  const c = state.cfg.sensors[id];
+  const saved = savedLayout().sensors?.[id];
+  const c = saved && "name" in saved ? saved : state.cfg.sensors[id];
   return (c && c.name) || state.sensors.find((s) => s.sensor === id)?.name || id;
 }
 // Where a sensor sits and in which room, from the config or a saved edit.
@@ -540,7 +561,7 @@ function drawPlan() {
     // drawn faded and without airflow, not as it was then.
     const past = state.timeline && state.idx != null && state.idx < state.timeline.n - 1;
     const on = !past && a.status === "ON", cool = a.mode === "COOL";
-    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
+    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
     if (on) {
       const f = svgEl("g", { class: "flow" }, g);
       for (const [dx, len] of [[-9, 24], [0, 30], [9, 24]]) svgEl("path", { d: `M${dx},6 q${dx * 0.6},${len / 2} ${dx * 1.4},${len}`, stroke: cool ? "var(--cool)" : "var(--warm)" }, f);
@@ -556,7 +577,7 @@ function drawPlan() {
     if (!pl.at) continue;
     const v = valueAt(s.sensor, state.layer), other = valueAt(s.sensor, state.layer === "t" ? "h" : "t");
     const stale = !s.reading || state.now - s.reading.seen > STALE;
-    const g = svgEl("g", { class: "pin" + (state.sel === pl.room ? " sel" : "") + (stale ? " stale" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) scale(${unit})`, "data-sensor": s.sensor }, svg);
+    const g = svgEl("g", { class: "pin" + (state.sel === pl.room ? " sel" : "") + (stale ? " stale" : "") + (state.hl === "s:" + s.sensor ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) scale(${unit})`, "data-sensor": s.sensor }, svg);
     svgEl("rect", { x: -28, y: -15, width: 56, height: 28, rx: 9 }, g);
     svgEl("circle", { cx: -18, cy: -1, r: 3.5, fill: v == null ? "#5b7089" : css(color(v, state.layer)) }, g);
     svgEl("text", { x: 5, y: 0, "text-anchor": "middle" }, g).textContent = v == null ? "–" : state.layer === "t" ? fmt(v) + "°" : fmt(v, 0) + "%";
@@ -810,6 +831,14 @@ function exportConfig() {
   for (const k of ["control", "sign_in", "user_info", "interval"]) delete cfg[k];
   cfg.sensors = cfg.sensors || {};
   cfg.air_conditioners = cfg.air_conditioners || {};
+  const saved = savedLayout();
+  for (const [id, c] of Object.entries(saved.sensors || {})) {
+    const out = (cfg.sensors[id] = { ...(cfg.sensors[id] || {}) });
+    if ("name" in c) { if (c.name) out.name = c.name; else delete out.name; }
+    if (c.x === null) { delete out.room; delete out.x; delete out.y; }
+    if (!Object.keys(out).length) delete cfg.sensors[id];
+  }
+  for (const [n, c] of Object.entries(saved.air_conditioners || {})) if (c.x === null) delete cfg.air_conditioners[n];
   for (const s of state.sensors) {
     const pl = sensorPlace(s.sensor);
     if (!pl.at || pl.tray || state.plan.auto) continue;
@@ -831,6 +860,11 @@ function exportConfig() {
     if (r) c.room = r.id; else delete c.room;
   }
   return cfg;
+}
+// Changes one device's entry, keeping what it already had.
+function editDevice(kind, id, patch) {
+  const cur = savedLayout()[kind]?.[id] || state.cfg[kind]?.[id] || {};
+  saveEdit(kind, id, { ...cur, ...patch });
 }
 function saveEdit(kind, id, value) {
   const l = savedLayout();
@@ -935,18 +969,19 @@ function setupEditing() {
       drag.at = want;
       drag.g.setAttribute("transform", `translate(${want[0]},${want[1]}) scale(${drag.scale})`);
       const room = state.plan.rooms.find((r) => inside(want, r.points));
-      saveEdit("sensors", drag.id, { room: room?.id, x: want[0], y: want[1] });
+      editDevice("sensors", drag.id, { room: room?.id, x: want[0], y: want[1] });
       if (!raf) { raf = true; requestAnimationFrame(() => { raf = false; drawHeat(); }); }
     }
   });
   const end = () => {
     if (!drag) return;
     const room = state.plan.rooms.find((r) => inside(drag.at, r.points))?.id;
-    if (drag.isAc) saveEdit("air_conditioners", drag.id, { room, x: drag.at[0], y: drag.at[1], angle: drag.angle });
-    else saveEdit("sensors", drag.id, { room, x: drag.at[0], y: drag.at[1] });
+    if (drag.isAc) editDevice("air_conditioners", drag.id, { room, x: drag.at[0], y: drag.at[1], angle: drag.angle });
+    else editDevice("sensors", drag.id, { room, x: drag.at[0], y: drag.at[1] });
     drag = null;
     document.body.classList.remove("dragging");
     drawAll();
+    renderDevices();
     setTimeout(() => (dragMoved = false), 0);
   };
   plan.addEventListener("pointerup", end);
@@ -1078,12 +1113,62 @@ function syncTools() {
   }
   $("#delcorner").hidden = !R.corner;
   $("#nopic").hidden = !R.pic;
+  renderDevices();
   $("#ehint").textContent = !drawing
-    ? "Drag the sensors and the air conditioners. An air conditioner sticks to the nearest wall. Changes stay in this browser until you copy them into the config file."
+    ? "Drag the devices on the plan; an air conditioner sticks to the nearest wall. Below: name the sensors, and point at a row to find its device. Changes stay in this browser until you copy them into the config file."
     : R.adding ? "Drag on the plan to draw a room. You can change its shape afterward."
     : r ? "Drag a corner to move it, a + on a wall to add a corner, or the room itself. Drag the name to move it." + (matchMedia("(pointer: fine)").matches ? " Hold Alt to leave the grid." : "")
     : R.draft.rooms.length ? "Tap a room to change it, or drag any corner. Corners snap to the grid and to each other."
     : "Press Add room and drag on the plan. To draw over your floor plan, trace a picture of it first.";
+}
+// The device list under Place devices: every sensor heard or configured,
+// and every air conditioner, with what the page knows about it.
+function renderDevices() {
+  const box = $("#devlist");
+  if (!state.editing || roomsMode()) { box.replaceChildren(); return; }
+  const roomName = (id) => state.plan.rooms.find((r) => r.id === id)?.name;
+  const ids = [...new Set([...state.sensors.map((s) => s.sensor), ...Object.keys(state.cfg.sensors)])].sort();
+  const rows = [];
+  for (const id of ids) {
+    const s = state.sensors.find((x) => x.sensor === id), pl = sensorPlace(id), r = s?.reading;
+    const v = r ? r.temperature : null, silent = !r || state.now - r.seen > STALE;
+    const where = pl.tray ? `<span class="warn">not on the plan yet: drag it in from the top row</span>` : pl.at ? `in <b>${esc(roomName(pl.room) || "no room")}</b>` : "not on the plan";
+    const reading = r ? `${fmt(r.temperature)}°, ${fmt(r.humidity, 0)}%` : "";
+    const row = el("div", { class: "dev", "data-dev": "s:" + id }, `
+      <span class="mark"><i style="background:${v == null ? "#5b7089" : css(color(v, "t"))}"></i></span>
+      <input type="text" value="${esc(sensorName(id) === id ? "" : sensorName(id))}" placeholder="Name for ${esc(id)}" aria-label="Name of sensor ${esc(id)}" maxlength="40">
+      <span class="meta">${esc(id)}${reading ? " · " + reading : ""}${silent ? ` · <span class="warn">${s ? "silent" : "not heard"}</span>` : ""} · ${where}</span>
+      ${pl.at && !pl.tray ? `<button class="btn" data-off>Take off the plan</button>` : "<span></span>"}`);
+    row.querySelector("input").addEventListener("input", (e) => { editDevice("sensors", id, { name: e.target.value.trim() }); drawPlan(); drawDetail(); updateUnsaved(); });
+    rows.push(row);
+  }
+  for (const a of state.acs) {
+    const pl = acPlace(a.name);
+    const where = !pl ? "not on the plan" : pl.tray ? `<span class="warn">not on the plan yet: drag it in from the top row</span>` : `on a wall of <b>${esc(roomName(pl.room) || "no room")}</b>`;
+    const row = el("div", { class: "dev", "data-dev": "a:" + a.name }, `
+      <span class="mark">${icon("i-ac")}</span>
+      <span class="dname">${esc(a.name)}</span>
+      <span class="meta">air conditioner · ${a.status === "ON" ? esc(a.mode.toLowerCase()) + " " + a.temperature + "°" : "off"} · ${where}</span>
+      ${pl && !pl.tray ? `<button class="btn" data-off>Take off the plan</button>` : "<span></span>"}`);
+    rows.push(row);
+  }
+  for (const row of rows) {
+    const key = row.dataset.dev;
+    const hl = (on) => { state.hl = on ? key : null; drawPlan(); };
+    row.addEventListener("pointerenter", () => hl(true));
+    row.addEventListener("pointerleave", () => hl(false));
+    row.addEventListener("focusin", () => hl(true));
+    row.addEventListener("focusout", () => hl(false));
+    row.querySelector("[data-off]")?.addEventListener("click", () => {
+      const [kind, id] = [key.slice(0, 1), key.slice(2)];
+      editDevice(kind === "s" ? "sensors" : "air_conditioners", id, { room: null, x: null, y: null });
+      state.hl = null;
+      drawAll();
+      renderDevices();
+    });
+  }
+  box.replaceChildren(...rows);
+  if (!rows.length) box.innerHTML = `<div class="dev"><span></span><span class="meta">No sensors heard yet and none in the config file.</span></div>`;
 }
 const unitsPerPx = () => state.plan.viewBox[2] / ($("#plan").clientWidth || 600);
 function drawGrid(svg) {
@@ -1354,7 +1439,9 @@ const sameJSON = (a, b) => JSON.stringify(canon(a ?? null)) === JSON.stringify(c
 function layoutDiffers() {
   const l = savedLayout(), cfg = state.cfg;
   if (l.plan && !sameJSON(l.plan, cfg.plan)) return true;
-  const differs = (a, c, angle) => (a.room ?? null) !== (c?.room ?? null) || Math.round(a.x) !== c?.x || Math.round(a.y) !== c?.y || (angle && Math.round(a.angle || 0) !== (c?.angle || 0));
+  const num = (v, w) => (v == null ? w == null : Math.round(v) === w);
+  const differs = (a, c, angle) => (a.room ?? null) !== (c?.room ?? null) || !num(a.x, c?.x) || !num(a.y, c?.y)
+    || (angle && a.x != null && Math.round(a.angle || 0) !== (c?.angle || 0)) || ("name" in a && (a.name || null) !== (c?.name || null));
   if (Object.entries(l.sensors || {}).some(([id, a]) => differs(a, cfg.sensors[id], false))) return true;
   return Object.entries(l.air_conditioners || {}).some(([n, a]) => differs(a, cfg.air_conditioners[n], true));
 }

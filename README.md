@@ -41,6 +41,13 @@ place and copy the result into the config file. See
 <img src="docs/screenshots/draw-rooms.gif" width="880" alt="Drawing a flat over a picture of its floor plan: five rooms added as rectangles, the hallway made L-shaped by moving and adding corners, its name moved, then the sensors and the air conditioner dragged into place">
 </div>
 
+Every device is listed while you edit: point at a row to find the device on
+the plan, name a sensor, drag it, or take it off the plan.
+
+<div align="center">
+<img src="docs/screenshots/edit-devices.gif" width="880" alt="Editing devices: pointing at a row makes its sensor blink on the plan, a sensor is renamed, a sensor and the air conditioner are dragged to new places, the kitchen sensor is taken off the plan and dragged back in, and Copy config produces the file">
+</div>
+
 All animations and screenshots use made-up readings.
 
 ## How it works

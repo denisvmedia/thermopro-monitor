@@ -922,7 +922,7 @@ function glide(root) {
 function chartHTML(big) {
   return `<div class="lab"><span class="ranges">${PERIODS.map(([v, l]) => `<button data-r="${v}" aria-pressed="${!chartUI.zoom.length && state.range === v}">${l}</button>`).join("")}</span>
     <span class="clegend">${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
-    ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button>`}</div>
+    ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button></span>`}</div>
     <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
     <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div>`;
 }
@@ -1074,7 +1074,7 @@ function wireChart(root, c) {
   // the wheel, moves the span in time. The drawing glides there at once
   // from the data already loaded; when the span runs past it, or the
   // wheel stops, the history for the new span loads.
-  if (big) box.onwheel = (e) => {
+  box.onwheel = (e) => {
     e.preventDefault();
     const now = Math.ceil(Date.now() / 1000), [sf, st] = root._span;
     const v = root._view || (root._view = { from: sf, to: st, tf: sf, tt: st });
@@ -1098,7 +1098,7 @@ function wireChart(root, c) {
     const z = Object.assign([Math.floor(a), Math.ceil(b)], { wheel: true });
     const top = chartUI.zoom[chartUI.zoom.length - 1];
     if (top && top.wheel) chartUI.zoom[chartUI.zoom.length - 1] = z; else chartUI.zoom.push(z);
-    q1(".czoom").hidden = false;
+    const zb = q1(".czoom"); if (zb) zb.hidden = false;
     const d = root._data;
     clearTimeout(wheelTimer);
     if (d && (a < d.from || b > Math.min(d.to, now - 60)) && !root._loading) loadCharts({ only: root });
@@ -1108,14 +1108,14 @@ function wireChart(root, c) {
   const cl = q1(".cclose"); if (cl) cl.onclick = closeChart;
   reset();
 }
-// What the chart shows: the zoomed span or the chosen range. The
-// full-screen chart loads one more span on each side of it.
+// What the chart shows: the zoomed span or the chosen range. Both charts
+// load one more span on each side of it, so they can widen and move at
+// once.
 function chartSpan(big) {
   const now = Math.floor(Date.now() / 1000) + 1, z = chartUI.zoom[chartUI.zoom.length - 1];
   const span = z ? [z[0], z[1]] : [state.range === "all" ? 0 : now - Number(state.range), now];
-  if (!big) return { span, load: span, points: 300 };
   const s = span[1] - span[0];
-  return { span, load: [Math.max(0, span[0] - s), Math.min(now, span[1] + s)], points: 2000 };
+  return { span, load: [Math.max(0, span[0] - s), Math.min(now, span[1] + s)], points: big ? 2000 : 900 };
 }
 let chartSensor = null, wheelTimer = null;
 // Fetches and draws every chart on the page: the panel's and, when open,
@@ -1126,7 +1126,6 @@ async function loadCharts(opts = {}) {
     if (opts.only && root !== opts.only) continue;
     const big = root.classList.contains("big");
     for (const b of root.querySelectorAll(".ranges button")) b.setAttribute("aria-pressed", !chartUI.zoom.length && state.range === b.dataset.r);
-    if (!big && chartUI.zoom.length && root._data) continue;
     const { span, load, points } = chartSpan(big), req = (root._req = (root._req || 0) + 1);
     root._loading = true;
     let data = null;
@@ -1155,7 +1154,7 @@ function openChart() {
 function closeChart() {
   document.querySelector(".chartfull")?.remove();
   document.body.classList.remove("noscroll");
-  if (chartUI.zoom.length) { chartUI.zoom = []; loadCharts(); }
+  loadCharts();
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".chartfull")) closeChart(); });
 

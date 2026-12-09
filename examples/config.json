@@ -17,6 +17,6 @@
     "E5F6": { "name": "Balcony", "room": "balcony", "x": 305, "y": 265 }
   },
   "air_conditioners": {
-    "Living room": { "room": "living", "x": 130, "y": 17, "angle": 0 }
+    "Living room": { "room": "living", "x": 45, "y": 17, "angle": 0 }
   }
 }

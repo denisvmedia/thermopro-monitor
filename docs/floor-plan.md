@@ -39,6 +39,15 @@ file (`--config`). Nothing on the server changes until you do.
    plan. Type a sensor's name there. **Take off the plan** removes a
    device's place; it goes back to the top row.
 
+   New sensors are found by themselves: the service listens all the time,
+   and a sensor switched on near the receiver shows up in the list within a
+   minute, marked **new**. **Find sensors** opens a live view of every
+   ThermoPro in range, with its reading and signal, including sensors a
+   service started with `--known-only` does not record. To tell sensors
+   apart, hold one in your hand: its temperature climbs and its row lights
+   up. Give it a name there to add it. **Add sensor** adds one by the ID on
+   its display, for a sensor that is out of range for now.
+
    ![Editing devices: find a sensor from its row, rename it, drag devices, take one off the plan and put it back](screenshots/edit-devices.gif)
 7. Press **Copy config**. You get the whole config file, with the rooms and
    every position. Replace your file with it and restart the service.

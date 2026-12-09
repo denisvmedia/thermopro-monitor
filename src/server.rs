@@ -298,7 +298,7 @@ async fn ac_list(State(app): State<App>) -> Json<Value> {
     }
     let mut v = app
         .aircon
-        .last()
+        .view()
         .unwrap_or_else(|| serde_json::json!({"connected": false, "units": []}));
     v["enabled"] = Value::Bool(true);
     Json(v)
@@ -368,7 +368,22 @@ async fn ac_change(
     if !json.is_object() {
         return fail(StatusCode::BAD_REQUEST, "expected a JSON object");
     }
-    match app.aircon.change(&name, json, user.as_deref()).await {
+    // For the service's log: the readable name that the proxy sends next to
+    // the user ID (oauth2-proxy: X-Forwarded-Preferred-Username or
+    // X-Forwarded-Email), only when the user header itself passed the check.
+    let shown = user.as_ref().map(|u| {
+        ["x-forwarded-preferred-username", "x-forwarded-email"]
+            .iter()
+            .find_map(|h| {
+                headers
+                    .get(*h)
+                    .and_then(|v| v.to_str().ok())
+                    .filter(|v| !v.is_empty())
+            })
+            .map(str::to_string)
+            .unwrap_or_else(|| u.clone())
+    });
+    match app.aircon.change(&name, json, shown.as_deref()).await {
         Ok((status, body)) => (
             StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
             Json(body),

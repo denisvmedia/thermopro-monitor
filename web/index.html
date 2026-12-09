@@ -174,7 +174,12 @@
   .chart .ranges { display: inline-flex; gap: 2px; background: var(--bg); border-radius: 8px; padding: 2px; }
   .chart .ranges button { border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 6px; cursor: pointer; }
   .chart .ranges button[aria-pressed="true"] { background: var(--panel2); color: var(--ink); }
-  .acp.busy { opacity: .6; pointer-events: none; }
+  .acp .sending { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .acp .sending i { width: 8px; height: 8px; border-radius: 50%; background: var(--warm); animation: pulse 1s ease-in-out infinite; }
+  .acp.cool .sending i { background: var(--cool); }
+  .acp.pending .dial svg, .acp.pending .pwr { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .acp.pending .dial svg, .acp.pending .pwr, .acp .sending i { animation: none; } }
   .fan .lvl button.auto { height: 18px; font: 700 10px var(--num); color: var(--muted); }
   .fan .lvl button.auto.on { color: var(--bg); }
   .kwh { font: 600 12px var(--num); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -640,7 +645,8 @@ function acPanel(a) {
   const lockMsg = state.cfg.control === "off" ? `<div class="lock">${icon("i-lock")}<span>View only.</span></div>`
     : state.cfg.control === "sign-in" && !state.signedIn ? `<div class="lock">${icon("i-lock")}<span>View only. <a href="${esc(state.cfg.sign_in)}">Sign in to change</a></span></div>` : "";
   const kwh = a.energy_wh != null ? `<span class="kwh">${icon("i-bolt")} ${fmt(a.energy_wh / 1000)} kWh this year</span>` : "";
-  return `<div class="acp ${on ? "" : "off"} ${a.mode === "COOL" ? "cool" : "heat"} ${canChange() ? "" : "locked"}" data-acp="${esc(a.name)}">
+  const sending = !!(a.pending?.length || acLocal[a.name]);
+  return `<div class="acp ${on ? "" : "off"} ${a.mode === "COOL" ? "cool" : "heat"} ${canChange() ? "" : "locked"} ${sending ? "pending" : ""}" data-acp="${esc(a.name)}">
     <div class="row"><h3>${icon("i-ac")}${esc(a.name)} air conditioner</h3><button class="pwr" data-act="power" aria-label="${on ? "Turn off" : "Turn on"}" title="${on ? "Turn off" : "Turn on"}">${icon("i-power")}</button></div>
     <div class="dial"><button data-act="down" aria-label="Lower">−</button>
       <svg viewBox="0 0 180 104"><path d="M20,94 A70,70 0 0 1 160,94" fill="none" stroke="#263a52" stroke-width="12" stroke-linecap="round"/>
@@ -650,12 +656,63 @@ function acPanel(a) {
     <div class="modes">${modes.map((m) => `<button data-mode="${m}" aria-pressed="${a.mode === m}" title="${MODE_ICONS[m][1]}">${icon(MODE_ICONS[m][0])}${MODE_ICONS[m][1]}</button>`).join("")}</div>
     ${fans.length ? `<div class="fan">${icon("i-fan")}<div class="lvl">${autoFan ? `<button data-fan="AUTO" class="auto ${a.fan_mode === "AUTO" ? "on" : ""}" aria-label="Fan auto">A</button>` : ""}${fans.map((f, i) => `<button data-fan="${f}" class="${a.fan_mode !== "AUTO" && FANS.indexOf(a.fan_mode) >= FANS.indexOf(f) ? "on" : ""}" style="height:${6 + i * 3}px" aria-label="Fan ${f.toLowerCase().replace("_", " ")}"></button>`).join("")}</div>${kwh}</div>` : kwh}
     ${lockMsg}
+    ${sending ? `<div class="sending" role="status"><i></i>Sending to the unit, it confirms in a few seconds</div>` : ""}
   </div>`;
+}
+// A change shows at once. It goes to the server after a short pause, so a
+// few taps on + or - make one command, and stays shown (acLocal) until the
+// server has it. The server then keeps it as "pending" until the unit
+// confirms it through its cloud, which takes from 2 seconds to a minute.
+const acLocal = {};
+function redrawAc() {
+  for (const el of document.querySelectorAll("[data-acp]")) {
+    const a = state.acs.find((u) => u.name === el.dataset.acp);
+    if (!a) continue;
+    el.outerHTML = acPanel(a);
+    wireAc(a);
+  }
+  drawPlan();
+  drawTop();
+}
+function applyLocal() {
+  for (const a of state.acs) if (acLocal[a.name]) Object.assign(a, acLocal[a.name].cmd);
+}
+async function sendAc(name) {
+  const l = acLocal[name];
+  if (!l) return;
+  l.timer = null;
+  l.inFlight = true;
+  const cmd = { ...l.cmd };
+  let ok = false;
+  try {
+    const r = await fetch(`api/ac/${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) });
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 401) { state.signedIn = false; toast("Sign in to change the air conditioners."); }
+    else if (!r.ok) toast(body.error || `The change failed (${r.status}).`);
+    else ok = true;
+  } catch { toast("The server did not answer."); }
+  l.inFlight = false;
+  // Taps that came while the request ran go in the next one.
+  const rest = Object.fromEntries(Object.entries(l.cmd).filter(([k, v]) => cmd[k] !== v));
+  if (ok && Object.keys(rest).length) { l.cmd = rest; l.timer = setTimeout(() => sendAc(name), 0); }
+  else delete acLocal[name];
+  await loadAc();
+  redrawAc();
+  if (ok) pollPending();
+}
+let pendingTimer = null;
+function pollPending() {
+  if (pendingTimer) return;
+  pendingTimer = setInterval(async () => {
+    await loadAc();
+    redrawAc();
+    if (!state.acs.some((a) => a.pending?.length) && !Object.keys(acLocal).length) { clearInterval(pendingTimer); pendingTimer = null; }
+  }, 2000);
 }
 function wireAc(a) {
   const p = document.querySelector(`[data-acp="${CSS.escape(a.name)}"]`);
   if (!p) return;
-  p.addEventListener("click", async (e) => {
+  p.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || !canChange()) return;
     const cmd = {};
@@ -665,17 +722,14 @@ function wireAc(a) {
     if (b.dataset.mode) cmd.mode = b.dataset.mode;
     if (b.dataset.fan) cmd.fan_mode = b.dataset.fan;
     if (!Object.keys(cmd).length) return;
-    p.classList.add("busy");
-    try {
-      const r = await fetch(`api/ac/${encodeURIComponent(a.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) });
-      const body = await r.json().catch(() => ({}));
-      if (r.status === 401) { state.signedIn = false; toast("Sign in to change the air conditioners."); }
-      else if (!r.ok) toast(body.error || `The change failed (${r.status}).`);
-      else Object.assign(a, cmd);
-    } catch { toast("The server did not answer."); }
-    p.classList.remove("busy");
-    await loadAc();
-    drawAll();
+    const l = (acLocal[a.name] ||= { cmd: {}, timer: null, inFlight: false });
+    Object.assign(l.cmd, cmd);
+    Object.assign(a, cmd);
+    redrawAc();
+    if (l.inFlight) return; // sent when the running request ends
+    clearTimeout(l.timer);
+    // + and - wait for more taps; power, mode and fan go almost at once.
+    l.timer = setTimeout(() => sendAc(a.name), "temperature" in cmd ? 700 : 150);
   });
 }
 
@@ -817,6 +871,7 @@ async function loadAc() {
     state.acEnabled = d.enabled;
     state.acConnected = !!d.connected;
     state.acs = d.units || [];
+    applyLocal();
   } catch { state.acConnected = false; }
 }
 async function loadUser() {
@@ -883,7 +938,7 @@ async function start() {
     if (document.hidden || state.editing) return;
     try { await Promise.all([loadSensors(), loadAc()]); } catch { $("#status").textContent = "Offline"; $("#status").classList.add("bad"); return; }
     drawHeat(); drawPlan(); drawTop();
-    if (!document.querySelector(".acp.busy")) drawDetail();
+    if (Object.keys(acLocal).length || pendingTimer) redrawAc(); else drawDetail();
   }, 15000);
   setInterval(async () => { if (!document.hidden) { try { await loadTimeline(); drawSpark(); } catch {} } }, 300000);
   document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await loadUser(); drawDetail(); } });

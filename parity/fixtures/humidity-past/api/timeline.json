@@ -1,0 +1,3141 @@
+{
+ "from": 1796764500,
+ "to": 1796850900,
+ "step": 900,
+ "sensors": {
+  "9C0D": [
+   {
+    "ts": 1796764500,
+    "temperature": 21.533333333333335,
+    "temperature_min": 21.5,
+    "temperature_max": 21.6,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796765400,
+    "temperature": 21.366666666666667,
+    "temperature_min": 21.3,
+    "temperature_max": 21.4,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796766300,
+    "temperature": 21.206666666666667,
+    "temperature_min": 21.1,
+    "temperature_max": 21.3,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796767200,
+    "temperature": 21.013333333333332,
+    "temperature_min": 20.9,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796768100,
+    "temperature": 20.80666666666667,
+    "temperature_min": 20.7,
+    "temperature_max": 20.9,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796769000,
+    "temperature": 20.69333333333333,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796769900,
+    "temperature": 20.62666666666667,
+    "temperature_min": 20.5,
+    "temperature_max": 20.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796770800,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796771700,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796772600,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796773500,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796774400,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796775300,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796776200,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796777100,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796778000,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796778900,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796779800,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796780700,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796781600,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796782500,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796783400,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796784300,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796785200,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796786100,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796787000,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796787900,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796788800,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796789700,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796790600,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796791500,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796792400,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796793300,
+    "temperature": 20.506666666666668,
+    "temperature_min": 20.5,
+    "temperature_max": 20.6,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796794200,
+    "temperature": 20.5,
+    "temperature_min": 20.5,
+    "temperature_max": 20.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796795100,
+    "temperature": 20.533333333333335,
+    "temperature_min": 20.5,
+    "temperature_max": 20.6,
+    "humidity": 46.06666666666667
+   },
+   {
+    "ts": 1796796000,
+    "temperature": 20.673333333333336,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 46.46666666666667
+   },
+   {
+    "ts": 1796796900,
+    "temperature": 20.986666666666668,
+    "temperature_min": 20.8,
+    "temperature_max": 21.2,
+    "humidity": 48.266666666666666
+   },
+   {
+    "ts": 1796797800,
+    "temperature": 21.486666666666668,
+    "temperature_min": 21.2,
+    "temperature_max": 21.8,
+    "humidity": 51.733333333333334
+   },
+   {
+    "ts": 1796798700,
+    "temperature": 21.926666666666666,
+    "temperature_min": 21.8,
+    "temperature_max": 22.1,
+    "humidity": 55.2
+   },
+   {
+    "ts": 1796799600,
+    "temperature": 21.94,
+    "temperature_min": 21.8,
+    "temperature_max": 22.1,
+    "humidity": 55.4
+   },
+   {
+    "ts": 1796800500,
+    "temperature": 21.540000000000003,
+    "temperature_min": 21.3,
+    "temperature_max": 21.7,
+    "humidity": 51.86666666666667
+   },
+   {
+    "ts": 1796801400,
+    "temperature": 21.053333333333335,
+    "temperature_min": 20.9,
+    "temperature_max": 21.2,
+    "humidity": 48.333333333333336
+   },
+   {
+    "ts": 1796802300,
+    "temperature": 20.746666666666666,
+    "temperature_min": 20.6,
+    "temperature_max": 20.9,
+    "humidity": 46.46666666666667
+   },
+   {
+    "ts": 1796803200,
+    "temperature": 20.593333333333337,
+    "temperature_min": 20.5,
+    "temperature_max": 20.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796804100,
+    "temperature": 20.593333333333337,
+    "temperature_min": 20.5,
+    "temperature_max": 20.6,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796805000,
+    "temperature": 20.593333333333337,
+    "temperature_min": 20.5,
+    "temperature_max": 20.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796805900,
+    "temperature": 20.64,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796806800,
+    "temperature": 20.666666666666668,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796807700,
+    "temperature": 20.69333333333333,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796808600,
+    "temperature": 20.720000000000002,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796809500,
+    "temperature": 20.779999999999998,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796810400,
+    "temperature": 20.826666666666664,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796811300,
+    "temperature": 20.886666666666667,
+    "temperature_min": 20.8,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796812200,
+    "temperature": 20.939999999999998,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796813100,
+    "temperature": 20.986666666666668,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796814000,
+    "temperature": 21.026666666666664,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796814900,
+    "temperature": 21.053333333333335,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796815800,
+    "temperature": 21.093333333333337,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796816700,
+    "temperature": 21.1,
+    "temperature_min": 21.1,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796817600,
+    "temperature": 21.1,
+    "temperature_min": 21.1,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796818500,
+    "temperature": 21.073333333333334,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796819400,
+    "temperature": 21.053333333333335,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796820300,
+    "temperature": 21.026666666666664,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796821200,
+    "temperature": 20.993333333333332,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796822100,
+    "temperature": 20.946666666666665,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796823000,
+    "temperature": 20.906666666666663,
+    "temperature_min": 20.8,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796823900,
+    "temperature": 20.86,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796824800,
+    "temperature": 20.8,
+    "temperature_min": 20.7,
+    "temperature_max": 20.9,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796825700,
+    "temperature": 20.759999999999998,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796826600,
+    "temperature": 20.733333333333334,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796827500,
+    "temperature": 20.726666666666667,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796828400,
+    "temperature": 20.726666666666667,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796829300,
+    "temperature": 20.8,
+    "temperature_min": 20.8,
+    "temperature_max": 20.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796830200,
+    "temperature": 20.906666666666663,
+    "temperature_min": 20.8,
+    "temperature_max": 21.0,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796831100,
+    "temperature": 21.066666666666666,
+    "temperature_min": 20.9,
+    "temperature_max": 21.2,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 21.259999999999998,
+    "temperature_min": 21.2,
+    "temperature_max": 21.4,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796832900,
+    "temperature": 21.453333333333333,
+    "temperature_min": 21.3,
+    "temperature_max": 21.5,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796833800,
+    "temperature": 21.666666666666668,
+    "temperature_min": 21.5,
+    "temperature_max": 21.8,
+    "humidity": 46.53333333333333
+   },
+   {
+    "ts": 1796834700,
+    "temperature": 21.973333333333336,
+    "temperature_min": 21.8,
+    "temperature_max": 22.2,
+    "humidity": 47.46666666666667
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 22.38,
+    "temperature_min": 22.1,
+    "temperature_max": 22.6,
+    "humidity": 49.6
+   },
+   {
+    "ts": 1796836500,
+    "temperature": 23.033333333333335,
+    "temperature_min": 22.7,
+    "temperature_max": 23.4,
+    "humidity": 53.46666666666667
+   },
+   {
+    "ts": 1796837400,
+    "temperature": 23.80666666666667,
+    "temperature_min": 23.4,
+    "temperature_max": 24.2,
+    "humidity": 58.93333333333333
+   },
+   {
+    "ts": 1796838300,
+    "temperature": 24.459999999999997,
+    "temperature_min": 24.2,
+    "temperature_max": 24.7,
+    "humidity": 64.46666666666667
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 24.853333333333335,
+    "temperature_min": 24.7,
+    "temperature_max": 24.9,
+    "humidity": 67.73333333333333
+   },
+   {
+    "ts": 1796840100,
+    "temperature": 24.78666666666667,
+    "temperature_min": 24.6,
+    "temperature_max": 24.9,
+    "humidity": 66.86666666666666
+   },
+   {
+    "ts": 1796841000,
+    "temperature": 24.259999999999998,
+    "temperature_min": 24.0,
+    "temperature_max": 24.6,
+    "humidity": 62.666666666666664
+   },
+   {
+    "ts": 1796841900,
+    "temperature": 23.553333333333335,
+    "temperature_min": 23.2,
+    "temperature_max": 23.9,
+    "humidity": 57.06666666666667
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 22.84,
+    "temperature_min": 22.6,
+    "temperature_max": 23.1,
+    "humidity": 52.0
+   },
+   {
+    "ts": 1796843700,
+    "temperature": 22.307142857142857,
+    "temperature_min": 22.1,
+    "temperature_max": 22.5,
+    "humidity": 48.714285714285715
+   },
+   {
+    "ts": 1796844600,
+    "temperature": 21.9,
+    "temperature_min": 21.9,
+    "temperature_max": 21.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796845500,
+    "temperature": 21.825,
+    "temperature_min": 21.8,
+    "temperature_max": 21.9,
+    "humidity": 46.125
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 21.7125,
+    "temperature_min": 21.7,
+    "temperature_max": 21.8,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796847300,
+    "temperature": 21.7,
+    "temperature_min": 21.7,
+    "temperature_max": 21.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796848200,
+    "temperature": 21.7,
+    "temperature_min": 21.7,
+    "temperature_max": 21.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796849100,
+    "temperature": 21.633333333333333,
+    "temperature_min": 21.6,
+    "temperature_max": 21.7,
+    "humidity": 46.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 21.6,
+    "temperature_min": 21.6,
+    "temperature_max": 21.6,
+    "humidity": 46.0
+   }
+  ],
+  "A1B2": [
+   {
+    "ts": 1796764500,
+    "temperature": 22.733333333333334,
+    "temperature_min": 22.6,
+    "temperature_max": 22.9,
+    "humidity": 40.733333333333334
+   },
+   {
+    "ts": 1796765400,
+    "temperature": 22.42,
+    "temperature_min": 22.2,
+    "temperature_max": 22.6,
+    "humidity": 42.0
+   },
+   {
+    "ts": 1796766300,
+    "temperature": 21.98,
+    "temperature_min": 21.8,
+    "temperature_max": 22.2,
+    "humidity": 43.6
+   },
+   {
+    "ts": 1796767200,
+    "temperature": 21.466666666666665,
+    "temperature_min": 21.2,
+    "temperature_max": 21.7,
+    "humidity": 45.333333333333336
+   },
+   {
+    "ts": 1796768100,
+    "temperature": 21.033333333333335,
+    "temperature_min": 20.9,
+    "temperature_max": 21.2,
+    "humidity": 47.06666666666667
+   },
+   {
+    "ts": 1796769000,
+    "temperature": 20.686666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 48.2
+   },
+   {
+    "ts": 1796769900,
+    "temperature": 20.466666666666665,
+    "temperature_min": 20.4,
+    "temperature_max": 20.6,
+    "humidity": 49.0
+   },
+   {
+    "ts": 1796770800,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796771700,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796772600,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796773500,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796774400,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796775300,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796776200,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796777100,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796778000,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796778900,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796779800,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796780700,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796781600,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796782500,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796783400,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796784300,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796785200,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796786100,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796787000,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796787900,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796788800,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796789700,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796790600,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796791500,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796792400,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796793300,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796794200,
+    "temperature": 20.206666666666663,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796795100,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796796000,
+    "temperature": 20.2,
+    "temperature_min": 20.2,
+    "temperature_max": 20.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796796900,
+    "temperature": 20.206666666666663,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796797800,
+    "temperature": 20.226666666666667,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796798700,
+    "temperature": 20.220000000000002,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796799600,
+    "temperature": 20.21333333333333,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796800500,
+    "temperature": 20.226666666666667,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796801400,
+    "temperature": 20.253333333333334,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796802300,
+    "temperature": 20.259999999999998,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796803200,
+    "temperature": 20.293333333333337,
+    "temperature_min": 20.2,
+    "temperature_max": 20.3,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796804100,
+    "temperature": 20.30666666666667,
+    "temperature_min": 20.3,
+    "temperature_max": 20.4,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796805000,
+    "temperature": 20.37333333333333,
+    "temperature_min": 20.3,
+    "temperature_max": 20.4,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796805900,
+    "temperature": 20.406666666666663,
+    "temperature_min": 20.3,
+    "temperature_max": 20.5,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796806800,
+    "temperature": 20.48,
+    "temperature_min": 20.4,
+    "temperature_max": 20.5,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796807700,
+    "temperature": 20.513333333333332,
+    "temperature_min": 20.5,
+    "temperature_max": 20.6,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796808600,
+    "temperature": 20.593333333333337,
+    "temperature_min": 20.5,
+    "temperature_max": 20.7,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796809500,
+    "temperature": 20.666666666666668,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796810400,
+    "temperature": 20.759999999999998,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796811300,
+    "temperature": 20.84,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796812200,
+    "temperature": 20.933333333333334,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796813100,
+    "temperature": 21.033333333333335,
+    "temperature_min": 20.9,
+    "temperature_max": 21.1,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796814000,
+    "temperature": 21.086666666666666,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796814900,
+    "temperature": 21.133333333333333,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796815800,
+    "temperature": 21.166666666666668,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796816700,
+    "temperature": 21.2,
+    "temperature_min": 21.2,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796817600,
+    "temperature": 21.19333333333333,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796818500,
+    "temperature": 21.18,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796819400,
+    "temperature": 21.133333333333333,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796820300,
+    "temperature": 21.1,
+    "temperature_min": 21.0,
+    "temperature_max": 21.2,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796821200,
+    "temperature": 21.026666666666664,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796822100,
+    "temperature": 20.939999999999998,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796823000,
+    "temperature": 20.87333333333333,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796823900,
+    "temperature": 20.773333333333333,
+    "temperature_min": 20.7,
+    "temperature_max": 20.9,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796824800,
+    "temperature": 20.706666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 50.0
+   },
+   {
+    "ts": 1796825700,
+    "temperature": 20.64,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 49.93333333333333
+   },
+   {
+    "ts": 1796826600,
+    "temperature": 20.613333333333337,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 49.8
+   },
+   {
+    "ts": 1796827500,
+    "temperature": 20.60666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 49.6
+   },
+   {
+    "ts": 1796828400,
+    "temperature": 20.666666666666668,
+    "temperature_min": 20.6,
+    "temperature_max": 20.8,
+    "humidity": 48.93333333333333
+   },
+   {
+    "ts": 1796829300,
+    "temperature": 20.846666666666668,
+    "temperature_min": 20.7,
+    "temperature_max": 21.0,
+    "humidity": 48.2
+   },
+   {
+    "ts": 1796830200,
+    "temperature": 21.12,
+    "temperature_min": 21.0,
+    "temperature_max": 21.3,
+    "humidity": 47.266666666666666
+   },
+   {
+    "ts": 1796831100,
+    "temperature": 21.52,
+    "temperature_min": 21.3,
+    "temperature_max": 21.7,
+    "humidity": 45.53333333333333
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 21.98,
+    "temperature_min": 21.8,
+    "temperature_max": 22.2,
+    "humidity": 43.8
+   },
+   {
+    "ts": 1796832900,
+    "temperature": 22.426666666666666,
+    "temperature_min": 22.2,
+    "temperature_max": 22.6,
+    "humidity": 42.06666666666667
+   },
+   {
+    "ts": 1796833800,
+    "temperature": 22.740000000000002,
+    "temperature_min": 22.6,
+    "temperature_max": 22.9,
+    "humidity": 40.86666666666667
+   },
+   {
+    "ts": 1796834700,
+    "temperature": 22.953333333333333,
+    "temperature_min": 22.9,
+    "temperature_max": 23.0,
+    "humidity": 40.4
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 23.066666666666666,
+    "temperature_min": 23.0,
+    "temperature_max": 23.1,
+    "humidity": 40.06666666666667
+   },
+   {
+    "ts": 1796836500,
+    "temperature": 23.12666666666667,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 40.86666666666667
+   },
+   {
+    "ts": 1796837400,
+    "temperature": 23.18,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 42.13333333333333
+   },
+   {
+    "ts": 1796838300,
+    "temperature": 23.19333333333333,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 43.46666666666667
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 23.19333333333333,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 44.733333333333334
+   },
+   {
+    "ts": 1796840100,
+    "temperature": 23.19333333333333,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 44.93333333333333
+   },
+   {
+    "ts": 1796841000,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 44.06666666666667
+   },
+   {
+    "ts": 1796841900,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 42.6
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 23.19333333333333,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 41.266666666666666
+   },
+   {
+    "ts": 1796843700,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 40.0
+   },
+   {
+    "ts": 1796844600,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 39.0
+   },
+   {
+    "ts": 1796845500,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 39.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 23.2,
+    "temperature_min": 23.2,
+    "temperature_max": 23.2,
+    "humidity": 39.0
+   },
+   {
+    "ts": 1796847300,
+    "temperature": 23.188888888888886,
+    "temperature_min": 23.1,
+    "temperature_max": 23.2,
+    "humidity": 39.0
+   },
+   {
+    "ts": 1796848200,
+    "temperature": 23.1,
+    "temperature_min": 23.1,
+    "temperature_max": 23.1,
+    "humidity": 39.0
+   },
+   {
+    "ts": 1796849100,
+    "temperature": 23.060000000000002,
+    "temperature_min": 23.0,
+    "temperature_max": 23.1,
+    "humidity": 39.53333333333333
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 23.0,
+    "temperature_min": 23.0,
+    "temperature_max": 23.0,
+    "humidity": 40.0
+   }
+  ],
+  "B7E1": [
+   {
+    "ts": 1796846400,
+    "temperature": 22.87142857142857,
+    "temperature_min": 22.7,
+    "temperature_max": 22.9,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796847300,
+    "temperature": 22.72222222222222,
+    "temperature_min": 21.3,
+    "temperature_max": 22.9,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796848200,
+    "temperature": 22.9,
+    "temperature_min": 22.9,
+    "temperature_max": 22.9,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796849100,
+    "temperature": 22.9,
+    "temperature_min": 22.9,
+    "temperature_max": 22.9,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 22.9,
+    "temperature_min": 22.9,
+    "temperature_max": 22.9,
+    "humidity": 44.0
+   }
+  ],
+  "C3D4": [
+   {
+    "ts": 1796764500,
+    "temperature": 19.973333333333336,
+    "temperature_min": 19.1,
+    "temperature_max": 20.5,
+    "humidity": 49.666666666666664
+   },
+   {
+    "ts": 1796765400,
+    "temperature": 17.959999999999997,
+    "temperature_min": 17.5,
+    "temperature_max": 18.9,
+    "humidity": 58.06666666666667
+   },
+   {
+    "ts": 1796766300,
+    "temperature": 17.866666666666667,
+    "temperature_min": 17.5,
+    "temperature_max": 18.7,
+    "humidity": 58.2
+   },
+   {
+    "ts": 1796767200,
+    "temperature": 18.36,
+    "temperature_min": 17.9,
+    "temperature_max": 18.7,
+    "humidity": 55.733333333333334
+   },
+   {
+    "ts": 1796768100,
+    "temperature": 18.82,
+    "temperature_min": 18.7,
+    "temperature_max": 18.9,
+    "humidity": 52.333333333333336
+   },
+   {
+    "ts": 1796769000,
+    "temperature": 19.006666666666668,
+    "temperature_min": 18.9,
+    "temperature_max": 19.1,
+    "humidity": 51.8
+   },
+   {
+    "ts": 1796769900,
+    "temperature": 19.186666666666667,
+    "temperature_min": 19.1,
+    "temperature_max": 19.3,
+    "humidity": 51.266666666666666
+   },
+   {
+    "ts": 1796770800,
+    "temperature": 19.333333333333332,
+    "temperature_min": 19.2,
+    "temperature_max": 19.5,
+    "humidity": 50.86666666666667
+   },
+   {
+    "ts": 1796771700,
+    "temperature": 19.5,
+    "temperature_min": 19.4,
+    "temperature_max": 19.6,
+    "humidity": 50.333333333333336
+   },
+   {
+    "ts": 1796772600,
+    "temperature": 19.686666666666667,
+    "temperature_min": 19.6,
+    "temperature_max": 19.8,
+    "humidity": 49.8
+   },
+   {
+    "ts": 1796773500,
+    "temperature": 19.846666666666668,
+    "temperature_min": 19.8,
+    "temperature_max": 19.9,
+    "humidity": 49.06666666666667
+   },
+   {
+    "ts": 1796774400,
+    "temperature": 20.026666666666664,
+    "temperature_min": 19.9,
+    "temperature_max": 20.1,
+    "humidity": 48.8
+   },
+   {
+    "ts": 1796775300,
+    "temperature": 20.186666666666667,
+    "temperature_min": 20.1,
+    "temperature_max": 20.3,
+    "humidity": 48.06666666666667
+   },
+   {
+    "ts": 1796776200,
+    "temperature": 20.326666666666664,
+    "temperature_min": 20.2,
+    "temperature_max": 20.4,
+    "humidity": 47.86666666666667
+   },
+   {
+    "ts": 1796777100,
+    "temperature": 20.52,
+    "temperature_min": 20.4,
+    "temperature_max": 20.6,
+    "humidity": 47.13333333333333
+   },
+   {
+    "ts": 1796778000,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796778900,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796779800,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796780700,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796781600,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796782500,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796783400,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796784300,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796785200,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796786100,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796787000,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796787900,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796788800,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796789700,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796790600,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796791500,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796792400,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796793300,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796794200,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796795100,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796796000,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796796900,
+    "temperature": 20.60666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796797800,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796798700,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796799600,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796800500,
+    "temperature": 20.613333333333337,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796801400,
+    "temperature": 20.60666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796802300,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796803200,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796804100,
+    "temperature": 20.633333333333333,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796805000,
+    "temperature": 20.60666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796805900,
+    "temperature": 20.62,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796806800,
+    "temperature": 20.653333333333332,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796807700,
+    "temperature": 20.666666666666668,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796808600,
+    "temperature": 20.653333333333332,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796809500,
+    "temperature": 20.686666666666667,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796810400,
+    "temperature": 20.71333333333333,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796811300,
+    "temperature": 20.746666666666666,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796812200,
+    "temperature": 20.773333333333333,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796813100,
+    "temperature": 20.8,
+    "temperature_min": 20.8,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796814000,
+    "temperature": 20.84,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796814900,
+    "temperature": 20.86,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796815800,
+    "temperature": 20.919999999999998,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796816700,
+    "temperature": 20.959999999999997,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796817600,
+    "temperature": 20.986666666666668,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796818500,
+    "temperature": 21.046666666666667,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796819400,
+    "temperature": 21.093333333333337,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796820300,
+    "temperature": 21.113333333333337,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796821200,
+    "temperature": 21.133333333333333,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796822100,
+    "temperature": 21.173333333333336,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796823000,
+    "temperature": 21.186666666666667,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796823900,
+    "temperature": 21.2,
+    "temperature_min": 21.2,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796824800,
+    "temperature": 21.2,
+    "temperature_min": 21.2,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796825700,
+    "temperature": 21.186666666666667,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796826600,
+    "temperature": 21.173333333333336,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796827500,
+    "temperature": 21.16,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796828400,
+    "temperature": 21.113333333333337,
+    "temperature_min": 21.1,
+    "temperature_max": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796829300,
+    "temperature": 21.086666666666666,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796830200,
+    "temperature": 21.066666666666666,
+    "temperature_min": 21.0,
+    "temperature_max": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796831100,
+    "temperature": 21.006666666666668,
+    "temperature_min": 20.9,
+    "temperature_max": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 20.946666666666665,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796832900,
+    "temperature": 20.919999999999998,
+    "temperature_min": 20.9,
+    "temperature_max": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796833800,
+    "temperature": 20.86,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796834700,
+    "temperature": 20.846666666666668,
+    "temperature_min": 20.8,
+    "temperature_max": 20.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 20.8,
+    "temperature_min": 20.8,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796836500,
+    "temperature": 20.753333333333334,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796837400,
+    "temperature": 20.759999999999998,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796838300,
+    "temperature": 20.71333333333333,
+    "temperature_min": 20.7,
+    "temperature_max": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 20.7,
+    "temperature_min": 20.7,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796840100,
+    "temperature": 20.673333333333336,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796841000,
+    "temperature": 20.64,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796841900,
+    "temperature": 20.633333333333333,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 20.633333333333333,
+    "temperature_min": 20.6,
+    "temperature_max": 20.7,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796843700,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796844600,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796845500,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796847300,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796848200,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796849100,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 20.6,
+    "temperature_min": 20.6,
+    "temperature_max": 20.6,
+    "humidity": 47.0
+   }
+  ],
+  "E5F6": [
+   {
+    "ts": 1796764500,
+    "temperature": 2.28,
+    "temperature_min": 2.1,
+    "temperature_max": 2.4,
+    "humidity": 80.13333333333334
+   },
+   {
+    "ts": 1796765400,
+    "temperature": 2.0466666666666664,
+    "temperature_min": 1.9,
+    "temperature_max": 2.2,
+    "humidity": 80.93333333333334
+   },
+   {
+    "ts": 1796766300,
+    "temperature": 1.84,
+    "temperature_min": 1.7,
+    "temperature_max": 1.9,
+    "humidity": 81.46666666666667
+   },
+   {
+    "ts": 1796767200,
+    "temperature": 1.6666666666666667,
+    "temperature_min": 1.5,
+    "temperature_max": 1.8,
+    "humidity": 82.26666666666667
+   },
+   {
+    "ts": 1796768100,
+    "temperature": 1.4733333333333334,
+    "temperature_min": 1.4,
+    "temperature_max": 1.6,
+    "humidity": 83.0
+   },
+   {
+    "ts": 1796769000,
+    "temperature": 1.28,
+    "temperature_min": 1.2,
+    "temperature_max": 1.4,
+    "humidity": 83.46666666666667
+   },
+   {
+    "ts": 1796769900,
+    "temperature": 1.12,
+    "temperature_min": 1.0,
+    "temperature_max": 1.2,
+    "humidity": 84.06666666666666
+   },
+   {
+    "ts": 1796770800,
+    "temperature": 0.9333333333333333,
+    "temperature_min": 0.9,
+    "temperature_max": 1.0,
+    "humidity": 84.8
+   },
+   {
+    "ts": 1796771700,
+    "temperature": 0.7933333333333333,
+    "temperature_min": 0.7,
+    "temperature_max": 0.9,
+    "humidity": 85.26666666666667
+   },
+   {
+    "ts": 1796772600,
+    "temperature": 0.6466666666666666,
+    "temperature_min": 0.6,
+    "temperature_max": 0.7,
+    "humidity": 85.86666666666666
+   },
+   {
+    "ts": 1796773500,
+    "temperature": 0.5066666666666666,
+    "temperature_min": 0.4,
+    "temperature_max": 0.6,
+    "humidity": 86.06666666666666
+   },
+   {
+    "ts": 1796774400,
+    "temperature": 0.42000000000000004,
+    "temperature_min": 0.4,
+    "temperature_max": 0.5,
+    "humidity": 86.6
+   },
+   {
+    "ts": 1796775300,
+    "temperature": 0.32,
+    "temperature_min": 0.3,
+    "temperature_max": 0.4,
+    "humidity": 87.0
+   },
+   {
+    "ts": 1796776200,
+    "temperature": 0.26,
+    "temperature_min": 0.2,
+    "temperature_max": 0.3,
+    "humidity": 87.0
+   },
+   {
+    "ts": 1796777100,
+    "temperature": 0.16000000000000003,
+    "temperature_min": 0.1,
+    "temperature_max": 0.2,
+    "humidity": 87.6
+   },
+   {
+    "ts": 1796778000,
+    "temperature": 0.09333333333333334,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 87.73333333333333
+   },
+   {
+    "ts": 1796778900,
+    "temperature": 0.04666666666666667,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 87.86666666666666
+   },
+   {
+    "ts": 1796779800,
+    "temperature": 0.013333333333333334,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 88.0
+   },
+   {
+    "ts": 1796780700,
+    "temperature": 0.0,
+    "temperature_min": 0.0,
+    "temperature_max": 0.0,
+    "humidity": 88.0
+   },
+   {
+    "ts": 1796781600,
+    "temperature": 0.0,
+    "temperature_min": 0.0,
+    "temperature_max": 0.0,
+    "humidity": 88.0
+   },
+   {
+    "ts": 1796782500,
+    "temperature": 0.03333333333333333,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 88.0
+   },
+   {
+    "ts": 1796783400,
+    "temperature": 0.05333333333333334,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 87.93333333333334
+   },
+   {
+    "ts": 1796784300,
+    "temperature": 0.07333333333333333,
+    "temperature_min": 0.0,
+    "temperature_max": 0.1,
+    "humidity": 87.86666666666666
+   },
+   {
+    "ts": 1796785200,
+    "temperature": 0.12666666666666668,
+    "temperature_min": 0.1,
+    "temperature_max": 0.2,
+    "humidity": 87.73333333333333
+   },
+   {
+    "ts": 1796786100,
+    "temperature": 0.22000000000000003,
+    "temperature_min": 0.1,
+    "temperature_max": 0.3,
+    "humidity": 87.4
+   },
+   {
+    "ts": 1796787000,
+    "temperature": 0.3,
+    "temperature_min": 0.2,
+    "temperature_max": 0.4,
+    "humidity": 87.0
+   },
+   {
+    "ts": 1796787900,
+    "temperature": 0.4,
+    "temperature_min": 0.3,
+    "temperature_max": 0.5,
+    "humidity": 86.53333333333333
+   },
+   {
+    "ts": 1796788800,
+    "temperature": 0.5266666666666667,
+    "temperature_min": 0.4,
+    "temperature_max": 0.6,
+    "humidity": 86.0
+   },
+   {
+    "ts": 1796789700,
+    "temperature": 0.6466666666666666,
+    "temperature_min": 0.5,
+    "temperature_max": 0.7,
+    "humidity": 85.66666666666667
+   },
+   {
+    "ts": 1796790600,
+    "temperature": 0.78,
+    "temperature_min": 0.7,
+    "temperature_max": 0.9,
+    "humidity": 85.06666666666666
+   },
+   {
+    "ts": 1796791500,
+    "temperature": 0.9666666666666667,
+    "temperature_min": 0.9,
+    "temperature_max": 1.1,
+    "humidity": 84.8
+   },
+   {
+    "ts": 1796792400,
+    "temperature": 1.1,
+    "temperature_min": 1.0,
+    "temperature_max": 1.2,
+    "humidity": 84.13333333333334
+   },
+   {
+    "ts": 1796793300,
+    "temperature": 1.28,
+    "temperature_min": 1.2,
+    "temperature_max": 1.4,
+    "humidity": 83.8
+   },
+   {
+    "ts": 1796794200,
+    "temperature": 1.4466666666666665,
+    "temperature_min": 1.4,
+    "temperature_max": 1.5,
+    "humidity": 83.0
+   },
+   {
+    "ts": 1796795100,
+    "temperature": 1.6533333333333333,
+    "temperature_min": 1.5,
+    "temperature_max": 1.8,
+    "humidity": 82.26666666666667
+   },
+   {
+    "ts": 1796796000,
+    "temperature": 1.84,
+    "temperature_min": 1.7,
+    "temperature_max": 2.0,
+    "humidity": 81.66666666666667
+   },
+   {
+    "ts": 1796796900,
+    "temperature": 2.033333333333333,
+    "temperature_min": 1.9,
+    "temperature_max": 2.2,
+    "humidity": 80.93333333333334
+   },
+   {
+    "ts": 1796797800,
+    "temperature": 2.26,
+    "temperature_min": 2.1,
+    "temperature_max": 2.4,
+    "humidity": 80.46666666666667
+   },
+   {
+    "ts": 1796798700,
+    "temperature": 2.4866666666666664,
+    "temperature_min": 2.4,
+    "temperature_max": 2.6,
+    "humidity": 79.53333333333333
+   },
+   {
+    "ts": 1796799600,
+    "temperature": 2.7,
+    "temperature_min": 2.6,
+    "temperature_max": 2.8,
+    "humidity": 78.66666666666667
+   },
+   {
+    "ts": 1796800500,
+    "temperature": 2.9266666666666667,
+    "temperature_min": 2.8,
+    "temperature_max": 3.1,
+    "humidity": 78.0
+   },
+   {
+    "ts": 1796801400,
+    "temperature": 3.14,
+    "temperature_min": 3.0,
+    "temperature_max": 3.3,
+    "humidity": 77.13333333333334
+   },
+   {
+    "ts": 1796802300,
+    "temperature": 3.3666666666666667,
+    "temperature_min": 3.3,
+    "temperature_max": 3.5,
+    "humidity": 76.4
+   },
+   {
+    "ts": 1796803200,
+    "temperature": 3.586666666666667,
+    "temperature_min": 3.5,
+    "temperature_max": 3.7,
+    "humidity": 75.66666666666667
+   },
+   {
+    "ts": 1796804100,
+    "temperature": 3.8466666666666662,
+    "temperature_min": 3.8,
+    "temperature_max": 3.9,
+    "humidity": 74.8
+   },
+   {
+    "ts": 1796805000,
+    "temperature": 4.093333333333333,
+    "temperature_min": 4.0,
+    "temperature_max": 4.2,
+    "humidity": 74.06666666666666
+   },
+   {
+    "ts": 1796805900,
+    "temperature": 4.28,
+    "temperature_min": 4.2,
+    "temperature_max": 4.4,
+    "humidity": 73.2
+   },
+   {
+    "ts": 1796806800,
+    "temperature": 4.52,
+    "temperature_min": 4.4,
+    "temperature_max": 4.6,
+    "humidity": 72.6
+   },
+   {
+    "ts": 1796807700,
+    "temperature": 4.7266666666666675,
+    "temperature_min": 4.6,
+    "temperature_max": 4.8,
+    "humidity": 71.73333333333333
+   },
+   {
+    "ts": 1796808600,
+    "temperature": 4.926666666666667,
+    "temperature_min": 4.8,
+    "temperature_max": 5.0,
+    "humidity": 71.06666666666666
+   },
+   {
+    "ts": 1796809500,
+    "temperature": 5.126666666666667,
+    "temperature_min": 5.0,
+    "temperature_max": 5.2,
+    "humidity": 70.46666666666667
+   },
+   {
+    "ts": 1796810400,
+    "temperature": 5.34,
+    "temperature_min": 5.2,
+    "temperature_max": 5.5,
+    "humidity": 69.73333333333333
+   },
+   {
+    "ts": 1796811300,
+    "temperature": 5.52,
+    "temperature_min": 5.4,
+    "temperature_max": 5.6,
+    "humidity": 69.13333333333334
+   },
+   {
+    "ts": 1796812200,
+    "temperature": 5.733333333333333,
+    "temperature_min": 5.6,
+    "temperature_max": 5.8,
+    "humidity": 68.33333333333333
+   },
+   {
+    "ts": 1796813100,
+    "temperature": 5.8933333333333335,
+    "temperature_min": 5.8,
+    "temperature_max": 6.0,
+    "humidity": 67.86666666666666
+   },
+   {
+    "ts": 1796814000,
+    "temperature": 6.046666666666667,
+    "temperature_min": 5.9,
+    "temperature_max": 6.1,
+    "humidity": 67.46666666666667
+   },
+   {
+    "ts": 1796814900,
+    "temperature": 6.2,
+    "temperature_min": 6.1,
+    "temperature_max": 6.3,
+    "humidity": 66.6
+   },
+   {
+    "ts": 1796815800,
+    "temperature": 6.346666666666667,
+    "temperature_min": 6.3,
+    "temperature_max": 6.4,
+    "humidity": 66.2
+   },
+   {
+    "ts": 1796816700,
+    "temperature": 6.46,
+    "temperature_min": 6.4,
+    "temperature_max": 6.5,
+    "humidity": 65.8
+   },
+   {
+    "ts": 1796817600,
+    "temperature": 6.586666666666667,
+    "temperature_min": 6.5,
+    "temperature_max": 6.7,
+    "humidity": 65.2
+   },
+   {
+    "ts": 1796818500,
+    "temperature": 6.673333333333333,
+    "temperature_min": 6.6,
+    "temperature_max": 6.8,
+    "humidity": 65.0
+   },
+   {
+    "ts": 1796819400,
+    "temperature": 6.7733333333333325,
+    "temperature_min": 6.7,
+    "temperature_max": 6.9,
+    "humidity": 64.86666666666666
+   },
+   {
+    "ts": 1796820300,
+    "temperature": 6.833333333333333,
+    "temperature_min": 6.8,
+    "temperature_max": 6.9,
+    "humidity": 64.66666666666667
+   },
+   {
+    "ts": 1796821200,
+    "temperature": 6.9,
+    "temperature_min": 6.8,
+    "temperature_max": 7.0,
+    "humidity": 64.2
+   },
+   {
+    "ts": 1796822100,
+    "temperature": 6.966666666666667,
+    "temperature_min": 6.9,
+    "temperature_max": 7.0,
+    "humidity": 64.06666666666666
+   },
+   {
+    "ts": 1796823000,
+    "temperature": 6.98,
+    "temperature_min": 6.9,
+    "temperature_max": 7.0,
+    "humidity": 64.0
+   },
+   {
+    "ts": 1796823900,
+    "temperature": 6.993333333333334,
+    "temperature_min": 6.9,
+    "temperature_max": 7.0,
+    "humidity": 64.0
+   },
+   {
+    "ts": 1796824800,
+    "temperature": 7.0,
+    "temperature_min": 7.0,
+    "temperature_max": 7.0,
+    "humidity": 64.0
+   },
+   {
+    "ts": 1796825700,
+    "temperature": 6.973333333333333,
+    "temperature_min": 6.9,
+    "temperature_max": 7.0,
+    "humidity": 64.0
+   },
+   {
+    "ts": 1796826600,
+    "temperature": 6.933333333333334,
+    "temperature_min": 6.9,
+    "temperature_max": 7.0,
+    "humidity": 64.13333333333334
+   },
+   {
+    "ts": 1796827500,
+    "temperature": 6.8933333333333335,
+    "temperature_min": 6.8,
+    "temperature_max": 6.9,
+    "humidity": 64.33333333333333
+   },
+   {
+    "ts": 1796828400,
+    "temperature": 6.84,
+    "temperature_min": 6.8,
+    "temperature_max": 6.9,
+    "humidity": 64.53333333333333
+   },
+   {
+    "ts": 1796829300,
+    "temperature": 6.753333333333333,
+    "temperature_min": 6.7,
+    "temperature_max": 6.8,
+    "humidity": 64.73333333333333
+   },
+   {
+    "ts": 1796830200,
+    "temperature": 6.680000000000001,
+    "temperature_min": 6.6,
+    "temperature_max": 6.7,
+    "humidity": 65.06666666666666
+   },
+   {
+    "ts": 1796831100,
+    "temperature": 6.6,
+    "temperature_min": 6.5,
+    "temperature_max": 6.7,
+    "humidity": 65.13333333333334
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 6.466666666666667,
+    "temperature_min": 6.4,
+    "temperature_max": 6.6,
+    "humidity": 65.93333333333334
+   },
+   {
+    "ts": 1796832900,
+    "temperature": 6.3533333333333335,
+    "temperature_min": 6.3,
+    "temperature_max": 6.4,
+    "humidity": 66.26666666666667
+   },
+   {
+    "ts": 1796833800,
+    "temperature": 6.2,
+    "temperature_min": 6.1,
+    "temperature_max": 6.3,
+    "humidity": 66.66666666666667
+   },
+   {
+    "ts": 1796834700,
+    "temperature": 6.046666666666667,
+    "temperature_min": 6.0,
+    "temperature_max": 6.1,
+    "humidity": 67.26666666666667
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 5.92,
+    "temperature_min": 5.8,
+    "temperature_max": 6.0,
+    "humidity": 67.86666666666666
+   },
+   {
+    "ts": 1796836500,
+    "temperature": 5.733333333333333,
+    "temperature_min": 5.6,
+    "temperature_max": 5.8,
+    "humidity": 68.33333333333333
+   },
+   {
+    "ts": 1796837400,
+    "temperature": 5.54,
+    "temperature_min": 5.4,
+    "temperature_max": 5.7,
+    "humidity": 69.0
+   },
+   {
+    "ts": 1796838300,
+    "temperature": 5.346666666666667,
+    "temperature_min": 5.3,
+    "temperature_max": 5.4,
+    "humidity": 69.66666666666667
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 5.16,
+    "temperature_min": 5.0,
+    "temperature_max": 5.3,
+    "humidity": 70.2
+   },
+   {
+    "ts": 1796840100,
+    "temperature": 4.953333333333333,
+    "temperature_min": 4.8,
+    "temperature_max": 5.1,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796841000,
+    "temperature": 4.733333333333333,
+    "temperature_min": 4.6,
+    "temperature_max": 4.9,
+    "humidity": 71.8
+   },
+   {
+    "ts": 1796841900,
+    "temperature": 4.5,
+    "temperature_min": 4.4,
+    "temperature_max": 4.6,
+    "humidity": 72.4
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 4.286666666666666,
+    "temperature_min": 4.2,
+    "temperature_max": 4.4,
+    "humidity": 73.13333333333334
+   },
+   {
+    "ts": 1796843700,
+    "temperature": 4.078571428571428,
+    "temperature_min": 4.0,
+    "temperature_max": 4.2,
+    "humidity": 74.0
+   },
+   {
+    "ts": 1796844600,
+    "temperature": 3.75,
+    "temperature_min": 3.7,
+    "temperature_max": 3.8,
+    "humidity": 75.0
+   },
+   {
+    "ts": 1796845500,
+    "temperature": 3.6500000000000004,
+    "temperature_min": 3.5,
+    "temperature_max": 3.7,
+    "humidity": 75.375
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 3.44,
+    "temperature_min": 3.4,
+    "temperature_max": 3.5,
+    "humidity": 76.0
+   },
+   {
+    "ts": 1796847300,
+    "temperature": 3.1222222222222222,
+    "temperature_min": 3.1,
+    "temperature_max": 3.2,
+    "humidity": 77.11111111111111
+   },
+   {
+    "ts": 1796848200,
+    "temperature": 2.933333333333333,
+    "temperature_min": 2.8,
+    "temperature_max": 3.0,
+    "humidity": 78.0
+   },
+   {
+    "ts": 1796849100,
+    "temperature": 2.7133333333333334,
+    "temperature_min": 2.6,
+    "temperature_max": 2.8,
+    "humidity": 78.73333333333333
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 2.56,
+    "temperature_min": 2.5,
+    "temperature_max": 2.6,
+    "humidity": 79.0
+   }
+  ]
+ },
+ "humidity": {
+  "9C0D": [
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.06666666666667,
+   46.46666666666667,
+   48.266666666666666,
+   51.733333333333334,
+   55.2,
+   55.4,
+   51.86666666666667,
+   48.333333333333336,
+   46.46666666666667,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.53333333333333,
+   47.46666666666667,
+   49.6,
+   53.46666666666667,
+   58.93333333333333,
+   64.46666666666667,
+   67.73333333333333,
+   66.86666666666666,
+   62.666666666666664,
+   57.06666666666667,
+   52.0,
+   48.714285714285715,
+   47.0,
+   46.125,
+   46.0,
+   46.0,
+   46.0,
+   46.0,
+   46.0
+  ],
+  "A1B2": [
+   40.733333333333334,
+   42.0,
+   43.6,
+   45.333333333333336,
+   47.06666666666667,
+   48.2,
+   49.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   49.93333333333333,
+   49.8,
+   49.6,
+   48.93333333333333,
+   48.2,
+   47.266666666666666,
+   45.53333333333333,
+   43.8,
+   42.06666666666667,
+   40.86666666666667,
+   40.4,
+   40.06666666666667,
+   40.86666666666667,
+   42.13333333333333,
+   43.46666666666667,
+   44.733333333333334,
+   44.93333333333333,
+   44.06666666666667,
+   42.6,
+   41.266666666666666,
+   40.0,
+   39.0,
+   39.0,
+   39.0,
+   39.0,
+   39.0,
+   39.53333333333333,
+   40.0
+  ],
+  "B7E1": [
+   44.0,
+   44.0,
+   44.0,
+   44.0,
+   44.0
+  ],
+  "C3D4": [
+   49.666666666666664,
+   58.06666666666667,
+   58.2,
+   55.733333333333334,
+   52.333333333333336,
+   51.8,
+   51.266666666666666,
+   50.86666666666667,
+   50.333333333333336,
+   49.8,
+   49.06666666666667,
+   48.8,
+   48.06666666666667,
+   47.86666666666667,
+   47.13333333333333,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0,
+   47.0
+  ],
+  "E5F6": [
+   80.13333333333334,
+   80.93333333333334,
+   81.46666666666667,
+   82.26666666666667,
+   83.0,
+   83.46666666666667,
+   84.06666666666666,
+   84.8,
+   85.26666666666667,
+   85.86666666666666,
+   86.06666666666666,
+   86.6,
+   87.0,
+   87.0,
+   87.6,
+   87.73333333333333,
+   87.86666666666666,
+   88.0,
+   88.0,
+   88.0,
+   88.0,
+   87.93333333333334,
+   87.86666666666666,
+   87.73333333333333,
+   87.4,
+   87.0,
+   86.53333333333333,
+   86.0,
+   85.66666666666667,
+   85.06666666666666,
+   84.8,
+   84.13333333333334,
+   83.8,
+   83.0,
+   82.26666666666667,
+   81.66666666666667,
+   80.93333333333334,
+   80.46666666666667,
+   79.53333333333333,
+   78.66666666666667,
+   78.0,
+   77.13333333333334,
+   76.4,
+   75.66666666666667,
+   74.8,
+   74.06666666666666,
+   73.2,
+   72.6,
+   71.73333333333333,
+   71.06666666666666,
+   70.46666666666667,
+   69.73333333333333,
+   69.13333333333334,
+   68.33333333333333,
+   67.86666666666666,
+   67.46666666666667,
+   66.6,
+   66.2,
+   65.8,
+   65.2,
+   65.0,
+   64.86666666666666,
+   64.66666666666667,
+   64.2,
+   64.06666666666666,
+   64.0,
+   64.0,
+   64.0,
+   64.0,
+   64.13333333333334,
+   64.33333333333333,
+   64.53333333333333,
+   64.73333333333333,
+   65.06666666666666,
+   65.13333333333334,
+   65.93333333333334,
+   66.26666666666667,
+   66.66666666666667,
+   67.26666666666667,
+   67.86666666666666,
+   68.33333333333333,
+   69.0,
+   69.66666666666667,
+   70.2,
+   71.0,
+   71.8,
+   72.4,
+   73.13333333333334,
+   74.0,
+   75.0,
+   75.375,
+   76.0,
+   77.11111111111111,
+   78.0,
+   78.73333333333333,
+   79.0
+  ]
+ }
+}

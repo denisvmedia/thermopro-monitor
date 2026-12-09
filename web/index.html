@@ -534,26 +534,39 @@ function prepareHeat() {
     cellRoom.push(state.plan.rooms.find((r) => inside(p, r.points)) || null);
   }
 }
+// The sensors that color the heat map: placed on the plan and with a value
+// at the slider position.
+function heatSensors() {
+  const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && !s.tray && s.v != null);
+  return { placed, indoor: placed.filter((s) => !isOutside(s.room)) };
+}
+// The heat map at point p of a room: inverse distance weighting over the
+// indoor sensors, pulled toward the room's own sensors. An outside room
+// only takes its own sensors. A room without a sensor gets a faint guess.
+// Returns null where nothing is known.
+function heatAt(p, room, hs) {
+  const own = hs.placed.filter((s) => s.room === room.id);
+  const pool = room.outside ? own : hs.indoor;
+  if (!pool.length) return null;
+  let num = 0, den = 0;
+  for (const s of pool) { const w = 1 / ((s.at[0] - p[0]) ** 2 + (s.at[1] - p[1]) ** 2 + 400); num += w * s.v; den += w; }
+  const idw = num / den;
+  let v = idw, alpha = 0.3;
+  if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; alpha = 1; }
+  return { v, alpha };
+}
 function drawHeat() {
   const cv = $("#heat"), W = cv.width, H = cv.height, { C, scale, x0, y0 } = grid;
   const ctx = off.getContext("2d");
   ctx.clearRect(0, 0, W, H);
-  const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && !s.tray && s.v != null);
-  const indoor = placed.filter((s) => !isOutside(s.room));
+  const hs = heatSensors(), placed = hs.placed;
   let k = 0;
   for (let y = 0; y < H; y += C) for (let x = 0; x < W; x += C) {
     const room = cellRoom[k++];
     if (!room) continue;
-    const p = [x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale];
-    const own = placed.filter((s) => s.room === room.id);
-    const pool = room.outside ? own : indoor;
-    if (!pool.length) continue;
-    let num = 0, den = 0;
-    for (const s of pool) { const w = 1 / ((s.at[0] - p[0]) ** 2 + (s.at[1] - p[1]) ** 2 + 400); num += w * s.v; den += w; }
-    const idw = num / den;
-    let v = idw, alpha = 0.3;
-    if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; alpha = 1; }
-    ctx.fillStyle = css(color(v, state.layer, alpha));
+    const c = heatAt([x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale], room, hs);
+    if (!c) continue;
+    ctx.fillStyle = css(color(c.v, state.layer, c.alpha));
     ctx.fillRect(x - C, y - C, C * 3, C * 3);
   }
   const out = cv.getContext("2d");
@@ -580,6 +593,30 @@ function drawHeat() {
 
 // ---------- plan overlay ----------
 let dragMoved = false;
+// What an air conditioner on the plan shows. Its state is today's: at an
+// earlier time on the slider it is drawn faded and without airflow, not as
+// it was then.
+function acView(a) {
+  const pl = acPlace(a.name);
+  if (!pl) return null;
+  const past = !!(state.timeline && state.idx != null && state.idx < state.timeline.n - 1);
+  const on = !past && a.status === "ON", cool = a.mode === "COOL";
+  return { pl, past, on, cool, title: `${a.name} air conditioner: ${on ? a.mode.toLowerCase() + " " + a.temperature + "°" : "off"}` };
+}
+// What a sensor's pin shows.
+function pinView(s) {
+  const pl = sensorPlace(s.sensor);
+  if (!pl.at) return null;
+  const v = valueAt(s.sensor, state.layer), other = valueAt(s.sensor, state.layer === "t" ? "h" : "t");
+  const stale = !s.reading || state.now - s.reading.seen > STALE, low = s.reading?.battery === 1;
+  return {
+    pl, v, stale, low,
+    dot: v == null ? "#5b7089" : css(color(v, state.layer)),
+    text: v == null ? "–" : state.layer === "t" ? fmt(v) + "°" : fmt(v, 0) + "%",
+    sub: other == null ? s.sensor : state.layer === "t" ? fmt(other, 0) + "%" : fmt(other) + "°",
+    title: `${sensorName(s.sensor)} (${s.sensor})${stale ? ", silent" : ""}${low ? ", battery low" : ""}`,
+  };
+}
 function drawPlan() {
   const svg = $("#plan");
   const [x0, y0, w, h] = state.plan.viewBox;
@@ -605,12 +642,9 @@ function drawPlan() {
   }
   // Air conditioners.
   for (const a of state.acs) {
-    const pl = acPlace(a.name);
-    if (!pl) continue;
-    // The unit's state is today's: at an earlier time on the slider it is
-    // drawn faded and without airflow, not as it was then.
-    const past = state.timeline && state.idx != null && state.idx < state.timeline.n - 1;
-    const on = !past && a.status === "ON", cool = a.mode === "COOL";
+    const av = acView(a);
+    if (!av) continue;
+    const { pl, past, on, cool } = av;
     const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
     if (on) {
       const f = svgEl("g", { class: "flow" }, g);
@@ -618,27 +652,26 @@ function drawPlan() {
     }
     svgEl("rect", { class: "body", x: -16, y: -5, width: 32, height: 10, rx: 3 }, g);
     svgEl("circle", { class: "led", cx: 11, cy: 0, r: 1.8 }, g);
-    svgEl("title", {}, g).textContent = `${a.name} air conditioner: ${on ? a.mode.toLowerCase() + " " + a.temperature + "°" : "off"}`;
+    svgEl("title", {}, g).textContent = av.title;
     g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
   }
   // Sensor pins.
   for (const s of state.sensors) {
-    const pl = sensorPlace(s.sensor);
-    if (!pl.at) continue;
-    const v = valueAt(s.sensor, state.layer), other = valueAt(s.sensor, state.layer === "t" ? "h" : "t");
-    const stale = !s.reading || state.now - s.reading.seen > STALE;
+    const pv = pinView(s);
+    if (!pv) continue;
+    const { pl, v, stale } = pv;
     const g = svgEl("g", { class: "pin" + (state.sel === pl.room ? " sel" : "") + (stale ? " stale" : "") + (state.hl === "s:" + s.sensor ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) scale(${unit})`, "data-sensor": s.sensor }, svg);
     svgEl("rect", { x: -28, y: -15, width: 56, height: 28, rx: 9 }, g);
-    svgEl("circle", { cx: -18, cy: -1, r: 3.5, fill: v == null ? "#5b7089" : css(color(v, state.layer)) }, g);
-    svgEl("text", { x: 5, y: 0, "text-anchor": "middle" }, g).textContent = v == null ? "–" : state.layer === "t" ? fmt(v) + "°" : fmt(v, 0) + "%";
-    svgEl("text", { x: 5, y: 9, "text-anchor": "middle", class: "sub" }, g).textContent = other == null ? s.sensor : state.layer === "t" ? fmt(other, 0) + "%" : fmt(other) + "°";
-    if (s.reading?.battery === 1) {
+    svgEl("circle", { cx: -18, cy: -1, r: 3.5, fill: pv.dot }, g);
+    svgEl("text", { x: 5, y: 0, "text-anchor": "middle" }, g).textContent = pv.text;
+    svgEl("text", { x: 5, y: 9, "text-anchor": "middle", class: "sub" }, g).textContent = pv.sub;
+    if (pv.low) {
       const b = svgEl("g", { transform: "translate(24,-13)" }, g);
       svgEl("circle", { r: 6.5, fill: "#ff5d6c", stroke: "#0e1622", "stroke-width": 1.5 }, b);
       svgEl("rect", { x: -3.2, y: -1.8, width: 5.6, height: 3.6, rx: 0.8, fill: "none", stroke: "#fff", "stroke-width": 1 }, b);
       svgEl("rect", { x: 2.6, y: -0.8, width: 1, height: 1.6, fill: "#fff" }, b);
     }
-    svgEl("title", {}, g).textContent = `${sensorName(s.sensor)} (${s.sensor})${stale ? ", silent" : ""}${s.reading?.battery === 1 ? ", battery low" : ""}`;
+    svgEl("title", {}, g).textContent = pv.title;
     g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
   }
   if (drawing) drawHandles(svg);
@@ -646,6 +679,11 @@ function drawPlan() {
 
 // ---------- top tiles ----------
 function drawTop() {
+  $("#top").innerHTML = topItems().map(([ic, bg, fg, v, k]) =>
+    `<div class="stat"><div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+}
+// The tiles above the plan: [icon, background, color, value, label].
+function topItems() {
   const vals = (layer, out) => state.sensors.filter((s) => isOutside(sensorPlace(s.sensor).room) === out).map((s) => valueAt(s.sensor, layer)).filter((v) => v != null);
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   const tin = avg(vals("t", false)), tout = avg(vals("t", true)), hin = avg(vals("h", false));
@@ -660,8 +698,7 @@ function drawTop() {
     !state.acConnected ? "Air conditioners offline" : on.length ? on.map((a) => a.name).join(", ") + " on" : "Air conditioners off"]);
   else if (low.length) items.push(["i-bat", "#3f2a30", "var(--bad)", String(low.length), "Battery low"]);
   else items.push(["i-signal", "#1f3a3a", "var(--ok)", String(state.sensors.filter((s) => s.reading && state.now - s.reading.seen <= STALE).length), "Sensors live"]);
-  $("#top").innerHTML = items.map(([ic, bg, fg, v, k]) =>
-    `<div class="stat"><div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+  return items;
 }
 
 // ---------- legend and slider ----------
@@ -671,6 +708,14 @@ function drawLegend() {
   $("#lmax").textContent = sc.max + sc.unit;
   $("#lbar").style.background = `linear-gradient(90deg, ${sc.stops.map(([v, c]) => `${c} ${((v - sc.min) / (sc.max - sc.min)) * 100}%`).join(",")})`;
 }
+// The bars under the plan: the indoor average at each step of the timeline.
+function sparkSeries() {
+  const tl = state.timeline;
+  const arrs = Object.entries(state.layer === "t" ? tl.t : tl.h).filter(([id]) => !isOutside(sensorPlace(id).room)).map(([, a]) => a);
+  const series = Array.from({ length: tl.n }, (_, i) => { const v = arrs.map((a) => a[i]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+  const real = series.filter((v) => v != null);
+  return { series, lo: Math.min(...real), hi: Math.max(...real) };
+}
 function drawSpark() {
   const tl = state.timeline, cv = $("#spark"), ctx = cv.getContext("2d");
   const r = cv.getBoundingClientRect();
@@ -678,10 +723,7 @@ function drawSpark() {
   cv.height = Math.round(r.height * devicePixelRatio);
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (!tl) return;
-  const arrs = Object.entries(state.layer === "t" ? tl.t : tl.h).filter(([id]) => !isOutside(sensorPlace(id).room)).map(([, a]) => a);
-  const series = Array.from({ length: tl.n }, (_, i) => { const v = arrs.map((a) => a[i]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
-  const real = series.filter((v) => v != null);
-  const lo = Math.min(...real), hi = Math.max(...real), bw = cv.width / tl.n;
+  const { series, lo, hi } = sparkSeries(), bw = cv.width / tl.n;
   series.forEach((v, i) => {
     if (v == null) return;
     const h = 6 * devicePixelRatio + ((v - lo) / (hi - lo || 1)) * (cv.height - 10 * devicePixelRatio);
@@ -709,24 +751,39 @@ function sparkPath(arr, w, h, lo, hi) {
   });
   return d;
 }
+// The numbers in a room's panel for its sensor.
+function panelView(s) {
+  const t = valueAt(s.sensor, "t"), h = valueAt(s.sensor, "h");
+  const tl = state.timeline, arr = tl?.t[s.sensor];
+  let d = null;
+  if (arr) { const i = Math.min(state.idx ?? tl.n - 1, tl.n - 1), j = Math.max(0, i - Math.round(3600 / tl.step)); if (arr[j] != null && t != null) d = t - arr[j]; }
+  const comfy = h != null && h >= 40 && h <= 60;
+  const r = s.reading || {};
+  // Magnus formula.
+  const dew = t != null && h ? (243.04 * (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) / (17.625 - (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) : null;
+  return {
+    t, h, d, comfy, dew, ah: absHum(t, h),
+    feel: h == null ? "" : comfy ? "comfy" : h < 40 ? "dry" : "damp",
+    silent: !s.reading || state.now - s.reading.seen > STALE,
+    seen: s.reading ? ago(state.now - s.reading.seen) : "never heard",
+    bat: r.battery,
+    bars: r.rssi == null ? 0 : r.rssi > -70 ? 4 : r.rssi > -78 ? 3 : r.rssi > -86 ? 2 : 1,
+  };
+}
 async function drawDetail() {
   const box = $("#detail");
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   if (!room) { box.innerHTML = `<p class="empty">Tap a room on the plan.</p>`; return; }
   const sensors = state.sensors.filter((s) => sensorPlace(s.sensor).room === room.id);
   const acs = state.acs.filter((a) => acPlace(a.name)?.room === room.id);
-  const s = sensors[0];
-  let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${!s.reading || state.now - s.reading.seen > STALE ? "off" : ""}"></span>${esc(s.sensor)} · ${s.reading ? ago(state.now - s.reading.seen) : "never heard"}</span>` : ""}</div>`;
+  const s = sensors[0], pv = s ? panelView(s) : null;
+  let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
   if (!s && !acs.length) {
     box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.</p>`;
     return;
   }
   if (s) {
-    const t = valueAt(s.sensor, "t"), h = valueAt(s.sensor, "h");
-    const tl = state.timeline, arr = tl?.t[s.sensor];
-    let d = null;
-    if (arr) { const i = Math.min(state.idx ?? tl.n - 1, tl.n - 1), j = Math.max(0, i - Math.round(3600 / tl.step)); if (arr[j] != null && t != null) d = t - arr[j]; }
-    const comfy = h != null && h >= 40 && h <= 60, R = 30, Cc = 2 * Math.PI * R;
+    const { t, h, d, comfy, bat, bars, dew, ah } = pv, R = 30, Cc = 2 * Math.PI * R;
     html += `<div class="tiles">
       <div class="tile"><div class="lab">${icon("i-therm")}Temperature</div><div class="big">${fmt(t)}<small>°C</small></div>
         <div class="delta">${d == null ? "" : icon(d >= 0 ? "i-up" : "i-down") + fmt(Math.abs(d)) + "° in the last hour"}</div></div>
@@ -734,14 +791,10 @@ async function drawDetail() {
         <svg class="ring" viewBox="0 0 74 74"><circle cx="37" cy="37" r="${R}" fill="none" stroke="#263a52" stroke-width="7"/>
         <circle cx="37" cy="37" r="${R}" fill="none" stroke="rgba(111,224,176,.28)" stroke-width="7" stroke-dasharray="${Cc * 0.2} ${Cc}" stroke-dashoffset="${-Cc * 0.4}" transform="rotate(-90 37 37)"/>
         ${h == null ? "" : `<circle cx="37" cy="37" r="${R}" fill="none" stroke="${comfy ? "var(--ok)" : "var(--warn)"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(Cc * h) / 100} ${Cc}" transform="rotate(-90 37 37)"/>`}
-        <text x="37" y="39" text-anchor="middle">${h == null ? "–" : fmt(h, 0) + "%"}</text><text x="37" y="50" text-anchor="middle" class="s">${h == null ? "" : comfy ? "comfy" : h < 40 ? "dry" : "damp"}</text></svg></div>
+        <text x="37" y="39" text-anchor="middle">${h == null ? "–" : fmt(h, 0) + "%"}</text><text x="37" y="50" text-anchor="middle" class="s">${pv.feel}</text></svg></div>
     </div>`;
     const r = s.reading || {};
-    const bat = r.battery, batC = bat == null ? "var(--muted)" : bat <= 1 ? "var(--bad)" : bat <= 50 ? "var(--warn)" : "var(--ok)";
-    const bars = r.rssi == null ? 0 : r.rssi > -70 ? 4 : r.rssi > -78 ? 3 : r.rssi > -86 ? 2 : 1;
-    // Magnus formula.
-    const ah = absHum(t, h);
-    const dew = t != null && h ? (243.04 * (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) / (17.625 - (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) : null;
+    const batC = bat == null ? "var(--muted)" : bat <= 1 ? "var(--bad)" : bat <= 50 ? "var(--warn)" : "var(--ok)";
     html += `<div class="minis">
       <div class="mini"><span class="lab">Battery</span><span class="v" style="color:${batC}"><span class="bat"><i style="width:${Math.max(8, bat || 0)}%"></i></span>${bat == null ? "–" : bat <= 1 ? "low" : bat + "%"}</span></div>
       <div class="mini"><span class="lab">Signal</span><span class="v" style="color:var(--cool)"><span class="bars">${[5, 8, 11, 14].map((hh, i) => `<i style="height:${hh}px" class="${i < bars ? "on" : ""}"></i>`).join("")}</span>${r.rssi ?? "–"}</span></div>
@@ -758,15 +811,11 @@ async function drawDetail() {
   for (const a of acs) wireAc(a);
   if (s) drawChart(s.sensor);
 }
-async function drawChart(id) {
-  const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
-  let data;
-  try { data = await getJSON(`api/history?sensor=${encodeURIComponent(id)}&from=${from}&to=${to}&points=300`); } catch { return; }
-  const svg = $("#chartsvg");
-  if (!svg) return;
-  const p = data.points, w = 300, h = 90;
-  if (!p.length) { svg.innerHTML = `<text x="150" y="50" text-anchor="middle" fill="#5b7089" font-size="11">No data yet</text>`; $("#cmin").textContent = ""; $("#cah").textContent = ""; $("#cmax").textContent = ""; return; }
-  // One slot per step across the range, so gaps stay gaps.
+// A room chart's series from /api/history: one slot per step across the
+// range, so gaps stay gaps. Null when there is no data.
+function chartView(data) {
+  const p = data.points;
+  if (!p.length) return null;
   const n = Math.max(2, Math.round((data.to - data.from) / data.step)), tA = new Array(n).fill(null), hA = new Array(n).fill(null);
   for (const b of p) { const i = Math.min(n - 1, Math.floor((b.ts - data.from) / data.step)); tA[i] = b.temperature; hA[i] = b.humidity; }
   const lo = Math.min(...p.map((b) => b.temperature_min)), hi = Math.max(...p.map((b) => b.temperature_max));
@@ -778,13 +827,27 @@ async function drawChart(id) {
   const eA = aA.map((a) => (a == null ? null : (a / absHum(tMean, 100)) * 100));
   const as = aA.filter((v) => v != null), es = eA.filter((v) => v != null);
   const hl = Math.min(...p.map((b) => b.humidity), ...es), hh = Math.max(...p.map((b) => b.humidity), ...es);
+  return { tA, hA, eA, lo, hi, hl, hh, water: as.length ? [Math.min(...as), Math.max(...as)] : null };
+}
+const historyURL = (id) => {
+  const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
+  return `api/history?sensor=${encodeURIComponent(id)}&from=${from}&to=${to}&points=300`;
+};
+async function drawChart(id) {
+  let data;
+  try { data = await getJSON(historyURL(id)); } catch { return; }
+  const svg = $("#chartsvg");
+  if (!svg) return;
+  const c = chartView(data), w = 300, h = 90;
+  if (!c) { svg.innerHTML = `<text x="150" y="50" text-anchor="middle" fill="#5b7089" font-size="11">No data yet</text>`; $("#cmin").textContent = ""; $("#cah").textContent = ""; $("#cmax").textContent = ""; return; }
+  const { tA, hA, eA, lo, hi, hl, hh } = c;
   const tp = sparkPath(tA, w, h, lo - 0.3, hi + 0.3), hp = sparkPath(hA, w, h, hl - 2, hh + 2), ap = sparkPath(eA, w, h, hl - 2, hh + 2);
   svg.innerHTML = `<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a4c" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a4c" stop-opacity="0"/></linearGradient></defs>
     <path d="${tp}" fill="none" stroke="#ff8a4c" stroke-width="2" vector-effect="non-scaling-stroke"/>
     <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>
     <path d="${ap}" fill="none" stroke="#6fe0b0" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
   $("#cmin").textContent = fmt(lo) + "° min";
-  $("#cah").textContent = as.length ? `water ${fmt(Math.min(...as))}–${fmt(Math.max(...as))} g/m³` : "";
+  $("#cah").textContent = c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "";
   $("#cah").style.color = "var(--ok)";
   $("#cmax").textContent = fmt(hi) + "° max";
 }
@@ -1626,6 +1689,70 @@ function drawAll() {
   drawHeat(); drawPlan(); drawTop(); drawLegend(); drawSpark(); drawDetail();
 }
 
+// ---------- parity scene ----------
+// A plain description of what the page shows, for the tests that hold the
+// macOS app to the same numbers and texts. The format is in
+// parity/README.md; core/src/view.rs builds the same thing.
+const HEAT_COLS = 24;
+const r4 = (v) => (v == null ? null : Math.round(v * 1e4) / 1e4);
+const pt4 = (p) => [r4(p[0]), r4(p[1])];
+async function scene() {
+  const vb = state.plan.viewBox, hs = heatSensors(), rows = Math.max(1, Math.round((HEAT_COLS * vb[3]) / vb[2]));
+  const heat = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < HEAT_COLS; i++) {
+    const p = [vb[0] + ((i + 0.5) * vb[2]) / HEAT_COLS, vb[1] + ((j + 0.5) * vb[3]) / rows];
+    const room = state.plan.rooms.find((r) => inside(p, r.points));
+    const c = room ? heatAt(p, room, hs) : null;
+    heat.push(c ? { room: room.id, v: r4(c.v), alpha: c.alpha, color: css(color(c.v, state.layer, c.alpha)) } : null);
+  }
+  const room = state.plan.rooms.find((r) => r.id === state.sel);
+  let panel = null, chart = null;
+  if (room) {
+    const s = state.sensors.find((x) => sensorPlace(x.sensor).room === room.id);
+    panel = { room: room.id, name: room.name, sensor: s?.sensor ?? null, air_conditioners: state.acs.filter((a) => acPlace(a.name)?.room === room.id).map((a) => a.name) };
+    if (s) {
+      const pv = panelView(s);
+      Object.assign(panel, {
+        silent: pv.silent, seen: pv.seen, temperature: fmt(pv.t), humidity: pv.h == null ? "–" : fmt(pv.h, 0) + "%", feel: pv.feel,
+        delta: pv.d == null ? null : { up: pv.d >= 0, text: fmt(Math.abs(pv.d)) + "° in the last hour" }, battery: pv.bat ?? null, signal_bars: pv.bars,
+        rssi: s.reading?.rssi ?? null, dew_point: pv.dew == null ? "–" : fmt(pv.dew, 0) + "°", water: pv.ah == null ? "–" : fmt(pv.ah) + " g/m³",
+      });
+      const c = chartView(await getJSON(historyURL(s.sensor)));
+      chart = c && { n: c.tA.length, temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
+    }
+  }
+  const tl = state.timeline, sp = tl ? sparkSeries() : null, sc = SCALES[state.layer];
+  return {
+    title: state.cfg.title || "Thermometers",
+    status: state.scanning ? "Live" : "Not scanning",
+    layer: state.layer,
+    auto: state.plan.auto,
+    view_box: state.plan.viewBox.map(r4),
+    outline: state.plan.outline.map(pt4),
+    rooms: state.plan.rooms.map((r) => ({ id: r.id, name: r.name, points: r.points.map(pt4), label: pt4(r.label), label_angle: r.label_angle || 0, small: !!r.small, outside: !!r.outside, selected: r.id === state.sel })),
+    heat: { cols: HEAT_COLS, rows, cells: heat },
+    pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, title: p.title })),
+    air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
+    top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
+    legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },
+    timeline: tl && { n: tl.n, idx: state.idx, live: state.idx >= tl.n - 1, series: sp.series.map(r4), lo: r4(sp.lo), hi: r4(sp.hi) },
+    panel,
+    chart,
+  };
+}
+// For the parity tests: read the scene, and set what a person would set by
+// hand (layer, slider position, selected room).
+window.thermopro = {
+  scene,
+  view({ layer, idx, sel } = {}) {
+    if (layer) state.layer = layer;
+    if (idx != null) state.idx = idx;
+    if (sel) state.sel = sel;
+    drawAll();
+  },
+  ready: false,
+};
+
 async function start() {
   state.cfg = await getJSON("api/config");
   // The config file caught up with the layout drawn here: nothing to keep.
@@ -1687,6 +1814,7 @@ async function start() {
     if (Object.keys(acLocal).length || pendingTimer) redrawAc(); else drawDetail();
   }, 15000);
   setInterval(async () => { if (!document.hidden) { try { await loadTimeline(); drawSpark(); } catch {} } }, 300000);
+  window.thermopro.ready = true;
   document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await loadUser(); drawDetail(); } });
 }
 start().catch((e) => { $("#status").textContent = "Cannot load: " + e.message; $("#status").classList.add("bad"); });

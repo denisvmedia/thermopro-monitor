@@ -1,0 +1,22 @@
+{
+  "title": "Example flat",
+  "plan": {
+    "view_box": [0, 0, 420, 300],
+    "outline": [[10, 10], [410, 10], [410, 290], [10, 290]],
+    "rooms": [
+      { "id": "living", "name": "Living room", "points": [[10, 10], [250, 10], [250, 200], [10, 200]], "label": [130, 34] },
+      { "id": "bedroom", "name": "Bedroom", "points": [[250, 10], [410, 10], [410, 170], [250, 170]], "label": [330, 34] },
+      { "id": "hall", "name": "Hallway", "points": [[10, 200], [250, 200], [250, 170], [410, 170], [410, 220], [10, 220]], "label": [330, 200], "small": true },
+      { "id": "kitchen", "name": "Kitchen", "points": [[10, 220], [200, 220], [200, 290], [10, 290]], "label": [105, 240] },
+      { "id": "balcony", "name": "Balcony", "points": [[200, 220], [410, 220], [410, 290], [200, 290]], "label": [305, 240], "outside": true }
+    ]
+  },
+  "sensors": {
+    "A1B2": { "name": "Living room", "room": "living", "x": 120, "y": 110 },
+    "C3D4": { "name": "Bedroom", "room": "bedroom", "x": 330, "y": 95 },
+    "E5F6": { "name": "Balcony", "room": "balcony", "x": 305, "y": 265 }
+  },
+  "air_conditioners": {
+    "Living room": { "room": "living", "x": 130, "y": 17, "angle": 0 }
+  }
+}

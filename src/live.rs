@@ -1,0 +1,318 @@
+//! The latest reading of each sensor, shared by the scanner, the sampler
+//! and the web server.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::frame::{self, Frame};
+use crate::model::{Reading, Sample};
+
+pub fn now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+#[derive(Default)]
+pub struct Live {
+    /// Short ID -> name, from the sensors file.
+    names: BTreeMap<String, String>,
+    /// Record only the sensors in the file.
+    known_only: bool,
+    latest: RwLock<HashMap<String, Reading>>,
+    counts: RwLock<HashMap<String, u64>>,
+    pub scanning: AtomicBool,
+    pub write_errors: AtomicU64,
+}
+
+impl Live {
+    pub fn new(names: BTreeMap<String, String>, known_only: bool) -> Arc<Self> {
+        Arc::new(Self {
+            names,
+            known_only,
+            ..Default::default()
+        })
+    }
+
+    pub fn names(&self) -> &BTreeMap<String, String> {
+        &self.names
+    }
+
+    /// Whether to read a device with this address and name.
+    pub fn wants(&self, address: &str, name: &str) -> bool {
+        frame::is_thermometer(name)
+            && (!self.known_only || self.names.contains_key(&frame::short_id(address)))
+    }
+
+    /// Takes one decoded advertisement.
+    pub fn record(&self, address: &str, f: Frame, rssi: Option<i16>, seen: f64) {
+        let sensor = frame::short_id(address);
+        let name = self
+            .names
+            .get(&sensor)
+            .cloned()
+            .unwrap_or_else(|| sensor.clone());
+        let reading = Reading {
+            sensor: sensor.clone(),
+            name,
+            temperature: f.temperature,
+            humidity: f.humidity,
+            battery: f.battery,
+            rssi,
+            seen,
+        };
+        self.latest.write().unwrap().insert(sensor.clone(), reading);
+        *self.counts.write().unwrap().entry(sensor).or_default() += 1;
+    }
+
+    /// Takes a reading that another instance decoded. Older or repeated
+    /// readings are ignored; the name comes from this instance's config.
+    pub fn merge(&self, mut r: Reading) {
+        if self.known_only && !self.names.contains_key(&r.sensor) {
+            return;
+        }
+        if let Some(name) = self.names.get(&r.sensor) {
+            r.name = name.clone();
+        }
+        let mut latest = self.latest.write().unwrap();
+        if latest.get(&r.sensor).is_some_and(|old| old.seen >= r.seen) {
+            return;
+        }
+        *self
+            .counts
+            .write()
+            .unwrap()
+            .entry(r.sensor.clone())
+            .or_default() += 1;
+        latest.insert(r.sensor.clone(), r);
+    }
+
+    pub fn readings(&self) -> Vec<Reading> {
+        let mut out: Vec<Reading> = self.latest.read().unwrap().values().cloned().collect();
+        out.sort_by(|a, b| a.sensor.cmp(&b.sensor));
+        out
+    }
+
+    /// One sample per sensor heard in the last `interval` seconds, stamped
+    /// with the start of the current interval.
+    pub fn samples(&self, now: f64, interval: i64) -> Vec<Sample> {
+        let ts = now as i64 - (now as i64).rem_euclid(interval);
+        self.readings()
+            .into_iter()
+            .filter(|r| now - r.seen < interval as f64)
+            .map(|r| Sample {
+                sensor: r.sensor,
+                ts,
+                temperature: r.temperature,
+                humidity: r.humidity,
+                battery: r.battery,
+                rssi: r.rssi,
+            })
+            .collect()
+    }
+
+    /// The Prometheus text format.
+    pub fn metrics(&self) -> String {
+        let readings = self.readings();
+        let counts = self.counts.read().unwrap().clone();
+        let mut out = String::new();
+        let mut family = |name: &str, kind: &str, help: &str, rows: Vec<(String, f64)>| {
+            if rows.is_empty() {
+                return;
+            }
+            out += &format!("# HELP {name} {help}\n# TYPE {name} {kind}\n");
+            for (labels, value) in rows {
+                out += &format!("{name}{labels} {}\n", number(value));
+            }
+        };
+        let labels = |r: &Reading| {
+            format!(
+                "{{sensor=\"{}\",name=\"{}\"}}",
+                escape(&r.sensor),
+                escape(&r.name)
+            )
+        };
+        let per = |f: &dyn Fn(&Reading) -> Option<f64>| -> Vec<(String, f64)> {
+            readings
+                .iter()
+                .filter_map(|r| f(r).map(|v| (labels(r), v)))
+                .collect()
+        };
+        family(
+            "thermopro_scanning",
+            "gauge",
+            "1 while BlueZ discovers LE devices for the monitor.",
+            vec![(
+                String::new(),
+                if self.scanning.load(Ordering::Relaxed) {
+                    1.0
+                } else {
+                    0.0
+                },
+            )],
+        );
+        family(
+            "thermopro_store_write_errors_total",
+            "counter",
+            "Failed writes of samples to the database.",
+            vec![(
+                String::new(),
+                self.write_errors.load(Ordering::Relaxed) as f64,
+            )],
+        );
+        // Every sensor in the sensors file, heard or not: an alert can then
+        // tell a silent sensor from one that was never configured.
+        let configured: Vec<(String, f64)> = self
+            .names
+            .iter()
+            .map(|(id, name)| {
+                (
+                    format!("{{sensor=\"{}\",name=\"{}\"}}", escape(id), escape(name)),
+                    1.0,
+                )
+            })
+            .collect();
+        family(
+            "thermopro_sensor_configured",
+            "gauge",
+            "1 for each sensor in the sensors file.",
+            configured,
+        );
+        family(
+            "thermopro_temperature_celsius",
+            "gauge",
+            "The temperature the sensor reports.",
+            per(&|r| Some(r.temperature)),
+        );
+        family(
+            "thermopro_humidity_percent",
+            "gauge",
+            "The relative humidity the sensor reports.",
+            per(&|r| Some(r.humidity)),
+        );
+        family(
+            "thermopro_battery_percent",
+            "gauge",
+            "The battery level: 1 (low), 50 or 100.",
+            per(&|r| r.battery.map(f64::from)),
+        );
+        family(
+            "thermopro_rssi_dbm",
+            "gauge",
+            "The signal strength of the last advertisement.",
+            per(&|r| r.rssi.map(f64::from)),
+        );
+        family(
+            "thermopro_last_seen_timestamp_seconds",
+            "gauge",
+            "When the sensor's last advertisement arrived.",
+            per(&|r| Some(r.seen)),
+        );
+        family(
+            "thermopro_advertisements_total",
+            "counter",
+            "Advertisements decoded per sensor.",
+            per(&|r| counts.get(&r.sensor).map(|c| *c as f64)),
+        );
+        out
+    }
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+}
+
+fn number(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(t: f64) -> Frame {
+        Frame {
+            temperature: t,
+            humidity: 76.0,
+            battery: Some(100),
+        }
+    }
+
+    #[test]
+    fn known_only_and_names() {
+        let live = Live::new(BTreeMap::from([("A1B2".into(), "Balcony".into())]), true);
+        assert!(live.wants("02:00:00:00:A1:B2", "TP358S (A1B2)"));
+        assert!(!live.wants("02:00:00:00:00:01", "TP358S (0001)"));
+        assert!(!live.wants("02:00:00:00:A1:B2", "Phone"));
+        let open = Live::new(BTreeMap::new(), false);
+        assert!(open.wants("02:00:00:00:00:01", "TP357 (0001)"));
+        open.record("02:00:00:00:00:01", frame(20.0), None, 1.0);
+        assert_eq!(open.readings()[0].name, "0001");
+    }
+
+    #[test]
+    fn merge_keeps_the_newest() {
+        let live = Live::new(BTreeMap::from([("A1B2".into(), "Balcony".into())]), true);
+        let r = |seen: f64, t: f64| Reading {
+            sensor: "A1B2".into(),
+            name: "x".into(),
+            temperature: t,
+            humidity: 50.0,
+            battery: None,
+            rssi: None,
+            seen,
+        };
+        live.merge(r(10.0, 1.0));
+        live.merge(r(5.0, 2.0));
+        live.merge(Reading {
+            sensor: "FFFF".into(),
+            ..r(20.0, 3.0)
+        });
+        let all = live.readings();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].temperature, 1.0);
+        assert_eq!(all[0].name, "Balcony");
+    }
+
+    #[test]
+    fn samples_skip_silent_sensors() {
+        let live = Live::new(BTreeMap::from([("A1B2".into(), "Balcony".into())]), false);
+        live.record("02:00:00:00:A1:B2", frame(2.8), Some(-70), 1000.0);
+        live.record("02:00:00:00:C3:D4", frame(21.0), Some(-60), 1075.0);
+        let s = live.samples(1090.0, 60);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].sensor, "C3D4");
+        assert_eq!(s[0].ts, 1080);
+    }
+
+    #[test]
+    fn metrics_text() {
+        let live = Live::new(BTreeMap::from([("A1B2".into(), "Bal\"cony".into())]), false);
+        live.scanning.store(true, Ordering::Relaxed);
+        live.record("02:00:00:00:A1:B2", frame(2.8), Some(-70), 1765290000.5);
+        live.record("02:00:00:00:A1:B2", frame(2.8), Some(-70), 1765290000.5);
+        let m = live.metrics();
+        for line in [
+            "thermopro_scanning 1\n",
+            "thermopro_store_write_errors_total 0\n",
+            "thermopro_temperature_celsius{sensor=\"A1B2\",name=\"Bal\\\"cony\"} 2.8\n",
+            "thermopro_humidity_percent{sensor=\"A1B2\",name=\"Bal\\\"cony\"} 76\n",
+            "thermopro_rssi_dbm{sensor=\"A1B2\",name=\"Bal\\\"cony\"} -70\n",
+            "thermopro_last_seen_timestamp_seconds{sensor=\"A1B2\",name=\"Bal\\\"cony\"} 1765290000.5\n",
+            "thermopro_advertisements_total{sensor=\"A1B2\",name=\"Bal\\\"cony\"} 2\n",
+            "# TYPE thermopro_advertisements_total counter\n",
+            "thermopro_sensor_configured{sensor=\"A1B2\",name=\"Bal\\\"cony\"} 1\n",
+        ] {
+            assert!(m.contains(line), "missing {line:?} in\n{m}");
+        }
+    }
+}

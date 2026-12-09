@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1622">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Thermometers</title>
+<style>
+  :root {
+    --bg: #0e1622; --panel: #152131; --panel2: #1b2a3d; --line: #263a52; --ink: #eaf1fb; --muted: #8ea3bd; --dim: #5b7089;
+    --warm: #ff8a4c; --cool: #5cc8ff; --ok: #6fe0b0; --warn: #ffcf5a; --bad: #ff5d6c;
+    --r-lg: 22px; --r-md: 14px; --r-sm: 10px;
+    --num: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  body { padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .app { max-width: 1360px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .app { grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 560px); align-items: start; } .top { grid-column: 1 / -1; } }
+
+  /* top strip */
+  .top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; }
+  .stat .ic { grid-row: span 2; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; }
+  .stat .v { font: 700 20px/1.1 var(--num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 620px) { .top { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* map */
+  .map { background: var(--panel); border-radius: var(--r-lg); padding: 12px; position: relative; }
+  .maphead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .maphead h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .seg { display: inline-flex; background: var(--bg); border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 7px 11px; border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .seg button[aria-pressed="true"] { background: var(--panel2); color: var(--ink); }
+  .stagebox { container-type: inline-size; }
+  .stage { --ar: 0.83; position: relative; width: min(100%, calc(72vh * var(--ar))); aspect-ratio: var(--ar); margin: 0 auto; }
+  .stage canvas, .stage svg.plan { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .editing svg.plan { touch-action: none; }
+  svg.plan .room { fill: transparent; stroke: none; cursor: pointer; }
+  svg.plan .room:hover { fill: rgba(255,255,255,.05); }
+  svg.plan .room.sel { fill: rgba(255,255,255,.08); }
+  svg.plan .wall { fill: none; stroke: #0b121b; stroke-linejoin: round; pointer-events: none; }
+  svg.plan .outer { fill: none; stroke: #0b121b; stroke-linejoin: round; pointer-events: none; }
+  svg.plan .rname { font-family: system-ui, sans-serif; font-weight: 650; fill: rgba(10,18,28,.7); pointer-events: none; }
+  svg.plan .rname.light { fill: rgba(235,240,255,.85); }
+  .pin { cursor: pointer; }
+  .pin rect { fill: rgba(10,16,26,.86); }
+  .pin text { font: 700 12px var(--num); fill: #fff; font-variant-numeric: tabular-nums; }
+  .pin .sub { font: 600 7.5px system-ui; fill: #9fb3cb; }
+  .pin.sel rect { fill: #fff; } .pin.sel text { fill: #0e1622; } .pin.sel .sub { fill: #4b5d73; }
+  .pin.stale text { fill: #8ea3bd; }
+  .ac rect.body { fill: #f4f7fb; stroke: #0b121b; stroke-width: 1.2; }
+  .ac .led { fill: #5b7089; }
+  .ac.on .led { fill: var(--ok); }
+  .flow path { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 3 7; animation: flow 1.2s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -20; } }
+  .tools { display: flex; gap: 6px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--bg); color: var(--muted); padding: 8px 11px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .btn[aria-pressed="true"] { background: var(--warn); color: #1b1404; }
+  .editbar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(255,207,90,.12); border: 1px solid rgba(255,207,90,.35); color: #ffe7a6; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin: 6px 0 2px; }
+  .editing .editbar { display: flex; }
+  .editbar span { flex: 1; min-width: 180px; }
+  .editbar .btn { background: rgba(0,0,0,.25); color: #ffe7a6; }
+  .editing .pin, .editing .ac { cursor: grab; }
+  .editing .pin rect { stroke: var(--warn); stroke-width: 1.2; stroke-dasharray: 3 2; }
+  .editing .ac rect.body { stroke: var(--warn); stroke-width: 1.6; }
+  .dragging, .dragging * { cursor: grabbing !important; }
+  svg.plan .snap { stroke: var(--warn); stroke-width: 3; stroke-linecap: round; opacity: .9; pointer-events: none; }
+  #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
+  .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
+  .legend .bar { flex: 1; height: 8px; border-radius: 4px; }
+
+  /* timeline */
+  .time { display: flex; align-items: center; gap: 10px; margin-top: 26px; }
+  .play { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--panel2); display: grid; place-items: center; cursor: pointer; flex: none; }
+  .track { flex: 1; position: relative; height: 38px; }
+  .track canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .track input { position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .track .knob { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; border-radius: 1px; pointer-events: none; }
+  .track .knob::after { content: attr(data-t); position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font: 600 11px var(--num); background: #fff; color: var(--bg); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+  .tlabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 2px 0 0 48px; }
+
+  /* detail */
+  .detail { background: var(--panel); border-radius: var(--r-lg); padding: 16px; display: grid; gap: 14px; }
+  .dh { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .dh h2 { margin: 0; font-size: 20px; font-weight: 650; }
+  .dh .seen { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(111,224,176,.18); }
+  .tiles { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
+  .tile { background: var(--panel2); border-radius: var(--r-md); padding: 12px; position: relative; min-height: 104px; }
+  .tile .lab { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .tile .big { font: 700 40px/1 var(--num); letter-spacing: -.03em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .tile .big small { font-size: 20px; color: var(--muted); font-weight: 600; }
+  .tile .delta { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 4px; align-items: center; }
+  .ring { position: absolute; right: 10px; bottom: 10px; width: 74px; height: 74px; }
+  .ring text { font: 700 17px var(--num); fill: var(--ink); }
+  .ring .s { font: 600 8px system-ui; fill: var(--muted); }
+  .minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .mini { background: var(--panel2); border-radius: var(--r-md); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .mini .lab { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .mini .v { font: 700 16px var(--num); display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .bat { width: 26px; height: 13px; border: 2px solid currentColor; border-radius: 3px; position: relative; padding: 1px; }
+  .bat::after { content: ""; position: absolute; right: -5px; top: 2px; width: 2px; height: 5px; background: currentColor; border-radius: 0 1px 1px 0; }
+  .bat i { display: block; height: 100%; border-radius: 1px; background: currentColor; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .bars i { width: 4px; border-radius: 1px; background: var(--dim); }
+  .bars i.on { background: currentColor; }
+  .chart { background: var(--panel2); border-radius: var(--r-md); padding: 12px 12px 6px; }
+  .chart .lab { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .chart svg { width: 100%; height: 110px; display: block; margin-top: 4px; }
+  .chart .axes { display: flex; justify-content: space-between; font: 600 11px var(--num); color: var(--dim); padding: 2px 0 4px; }
+
+  /* AC */
+  .acp { background: linear-gradient(160deg, #1f3247, #1a283a); border-radius: var(--r-md); padding: 14px; display: grid; gap: 12px; position: relative; overflow: hidden; }
+  .acp.off { background: var(--panel2); }
+  .acp .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .acp h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .pwr { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); cursor: pointer; }
+  .acp:not(.off) .pwr { background: var(--warm); color: #fff; box-shadow: 0 0 0 6px rgba(255,138,76,.18); }
+  .acp.cool:not(.off) .pwr { background: var(--cool); box-shadow: 0 0 0 6px rgba(92,200,255,.18); }
+  .dial { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
+  .dial button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); cursor: pointer; font-size: 22px; }
+  .dial svg { width: 100%; max-width: 210px; margin: 0 auto; display: block; }
+  .dial .tv { font: 700 34px var(--num); fill: var(--ink); }
+  .dial .ts { font: 600 10px system-ui; fill: var(--muted); }
+  .modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .modes button { border: 0; background: var(--bg); border-radius: var(--r-sm); padding: 9px 0 7px; display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+  .modes button[aria-pressed="true"] { background: #fff; color: var(--bg); }
+  .fan { display: flex; align-items: center; gap: 10px; }
+  .fan .lvl { display: flex; gap: 4px; align-items: flex-end; flex: 1; }
+  .fan .lvl button { flex: 1; border: 0; border-radius: 4px; background: var(--bg); cursor: pointer; padding: 0; }
+  .fan .lvl button.on { background: var(--cool); }
+  .acp.heat .fan .lvl button.on { background: var(--warm); }
+  .lock { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .lock a { color: var(--ink); font-weight: 600; }
+  .locked .modes, .locked .dial button, .locked .fan, .locked .pwr { opacity: .55; pointer-events: none; }
+  .empty { color: var(--muted); font-size: 14px; }
+
+  /* Wide and tall enough: the page fits the window, nothing scrolls. */
+  @media (min-width: 900px) and (min-height: 620px) {
+    html, body { height: 100%; overflow: hidden; }
+    body { padding: 14px; }
+    .app { height: 100%; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+    .map { display: flex; flex-direction: column; min-height: 0; }
+    .stagebox { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
+    .stage { width: min(100cqw, 100cqh * var(--ar)); }
+    .detail { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); }
+    .chart { flex: 1 1 0; min-height: 76px; display: flex; flex-direction: column; }
+    .chart svg { flex: 1 1 0; height: auto; min-height: 30px; }
+    .tile { min-height: clamp(84px, 11vh, 110px); }
+    .tile .big { font-size: clamp(30px, 4.2vh, 42px); margin-top: clamp(4px, 1vh, 10px); }
+    .ring { width: clamp(58px, 8vh, 76px); height: clamp(58px, 8vh, 76px); }
+    .dial svg { max-width: clamp(120px, 19vh, 220px); }
+    .acp, .tiles, .minis, .dh { flex: none; }
+    .acp { gap: clamp(8px, 1.3vh, 12px); padding: clamp(10px, 1.5vh, 14px); }
+  }
+  /* Short windows: icon-only modes, one-line mini tiles. */
+  @media (min-width: 900px) and (min-height: 620px) and (max-height: 860px) {
+    .modes button { font-size: 0; gap: 0; padding: 9px 0; }
+    .mini { padding: 8px 10px; flex-direction: row; justify-content: space-between; align-items: center; }
+    .dial { grid-template-columns: 38px 1fr 38px; }
+    .dial button, .pwr { width: 38px; height: 38px; }
+    .dh h2 { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .flow path { animation: none; } }
+  .dot.off { background: var(--dim); box-shadow: none; }
+  #status { font-size: 12px; color: var(--ok); margin-left: 8px; font-weight: 600; }
+  #status.bad { color: var(--warn); }
+  .chart .ranges { display: inline-flex; gap: 2px; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .chart .ranges button { border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 6px; cursor: pointer; }
+  .chart .ranges button[aria-pressed="true"] { background: var(--panel2); color: var(--ink); }
+  .acp.busy { opacity: .6; pointer-events: none; }
+  .fan .lvl button.auto { height: 18px; font: 700 10px var(--num); color: var(--muted); }
+  .fan .lvl button.auto.on { color: var(--bg); }
+  .kwh { font: 600 12px var(--num); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 20; max-width: 90vw; }
+  #toast[hidden] { display: none; }
+  .pin.stale rect { fill: rgba(40,48,60,.86); }
+  @media (max-width: 560px) { #edit .lbl { display: none; } .maphead h1 { font-size: 16px; } }
+</style>
+
+</head>
+<body>
+<div class="app">
+  <div class="top" id="top"></div>
+  <section class="map">
+    <div class="maphead">
+      <h1><span id="title">Thermometers</span><span id="status"></span></h1>
+      <div class="tools">
+        <button class="btn" id="edit" aria-pressed="false"><svg class="i"><use href="#i-move"/></svg><span class="lbl">Edit layout</span></button>
+        <div class="seg" role="group" aria-label="Layer">
+          <button data-layer="t" aria-pressed="true"><svg class="i"><use href="#i-therm"/></svg>Temperature</button>
+          <button data-layer="h"><svg class="i"><use href="#i-drop"/></svg>Humidity</button>
+        </div>
+      </div>
+    </div>
+    <div class="editbar"><span>Drag the sensors and the air conditioners. An air conditioner sticks to the nearest wall. Changes stay in this browser until you put them in the config file.</span>
+      <button class="btn" id="copy">Copy config</button><button class="btn" id="reset">Reset</button><button class="btn" id="done">Done</button></div>
+    <textarea id="layoutOut" readonly aria-label="Config"></textarea>
+    <div class="stagebox"><div class="stage" id="stage">
+      <canvas id="heat"></canvas>
+      <svg class="plan" id="plan"></svg>
+    </div></div>
+    <div class="time">
+      <button class="play" id="play" aria-label="Play the last 24 hours"><svg class="i"><use href="#i-play"/></svg></button>
+      <div class="track"><canvas id="spark"></canvas><div class="knob" id="knob"></div><input id="scrub" type="range" min="0" max="95" value="95" aria-label="Time"></div>
+    </div>
+    <div class="tlabels"><span>24 h ago</span><span>12 h</span><span>now</span></div>
+    <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
+  </section>
+  <aside class="detail" id="detail"></aside>
+</div>
+<div id="toast" role="status" hidden></div>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-therm" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 4l3 2 3-2M9 20l3-2 3 2"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 20l6-16h4l6 16M7 13h10"/></symbol>
+  <symbol id="i-dry" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/><path d="M8 14h8"/></symbol>
+  <symbol id="i-fan" viewBox="0 0 24 24"><path d="M12 12c0-3 1-7 4-7s3 4 0 6l-4 1zM12 12c3 0 7 1 7 4s-4 3-6 0l-1-4zM12 12c0 3-1 7-4 7s-3-4 0-6l4-1zM12 12c-3 0-7-1-7-4s4-3 6 0l1 4z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-ac" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="8" rx="2"/><path d="M6 17c0 2 1 3 2 3M12 17v3M18 17c0 2-1 3-2 3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></symbol>
+  <symbol id="i-bat" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h0"/></symbol>
+</svg>
+
+<script>
+"use strict";
+// thermopro-monitor page. Data: /api/config (plan, places, control),
+// /api/sensors (latest readings), /api/timeline (all sensors, last 24 h),
+// /api/history (one sensor, any range), /api/ac (air conditioners).
+
+const NS = "http://www.w3.org/2000/svg";
+const $ = (q) => document.querySelector(q);
+const STALE = 600; // seconds without a reading before a sensor counts as silent
+const state = {
+  cfg: null, plan: null, sensors: [], acs: [], acEnabled: false, acConnected: false,
+  timeline: null, idx: null, layer: localStorage.getItem("layer") || "t",
+  sel: localStorage.getItem("room"), range: localStorage.getItem("range") || "86400",
+  signedIn: false, now: Date.now() / 1000, editing: false,
+};
+
+// ---------- helpers ----------
+function svgEl(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.append(e);
+  return e;
+}
+function el(tag, attrs = {}, html) {
+  const e = document.createElement(tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const icon = (id, cls = "i") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+const fmt = (v, d = 1) => (v == null || Number.isNaN(v) ? "–" : Number(v).toFixed(d));
+const pts = (a) => a.map((p) => p.join(",")).join(" ");
+function inside(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+const centroid = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+function ago(s) {
+  if (s < 90) return "now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 172800) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(url + ": " + r.status);
+  return r.json();
+}
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 4000);
+}
+
+// ---------- color scales ----------
+const SCALES = {
+  t: { min: 0, max: 28, unit: "°", stops: [[0, "#5a3fb0"], [8, "#3f6fd8"], [16, "#4fb3e8"], [20, "#6fe0c0"], [22, "#c8e86a"], [24, "#ffd25a"], [26, "#ff8a4c"], [28, "#ff4f6a"]] },
+  h: { min: 20, max: 80, unit: "%", stops: [[20, "#f2b56b"], [35, "#f6e08a"], [45, "#8fe3b0"], [55, "#5cc8ff"], [65, "#4c8cf0"], [80, "#6a4ff0"]] },
+};
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function color(v, layer, alpha = 1) {
+  const st = SCALES[layer].stops;
+  if (v <= st[0][0]) return [...hex(st[0][1]), alpha];
+  for (let i = 1; i < st.length; i++) if (v <= st[i][0]) {
+    const k = (v - st[i - 1][0]) / (st[i][0] - st[i - 1][0]), a = hex(st[i - 1][1]), b = hex(st[i][1]);
+    return [...a.map((c, j) => Math.round(c + (b[j] - c) * k)), alpha];
+  }
+  return [...hex(st.at(-1)[1]), alpha];
+}
+const css = (c) => `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;
+
+// ---------- the plan ----------
+// With a plan in the config, its rooms; without one, a tile per sensor.
+function buildPlan() {
+  const cfg = state.cfg;
+  if (cfg.plan) {
+    const rooms = cfg.plan.rooms.map((r) => ({ ...r, label: r.label || centroid(r.points) }));
+    return { viewBox: cfg.plan.view_box, outline: cfg.plan.outline || [], rooms, auto: false };
+  }
+  const ids = state.sensors.map((s) => s.sensor);
+  const n = Math.max(1, ids.length), cols = Math.ceil(Math.sqrt(n)), W = 120, H = 100;
+  const rooms = ids.map((id, i) => {
+    const x = (i % cols) * W, y = Math.floor(i / cols) * H;
+    return { id: "s-" + id, name: sensorName(id), points: [[x, y], [x + W, y], [x + W, y + H], [x, y + H]], label: [x + W / 2, y + 18] };
+  });
+  return { viewBox: [0, 0, cols * W, Math.ceil(n / cols) * H], outline: [], rooms, auto: true };
+}
+function sensorName(id) {
+  const c = state.cfg.sensors[id];
+  return (c && c.name) || state.sensors.find((s) => s.sensor === id)?.name || id;
+}
+// Where a sensor sits and in which room, from the config or a saved edit.
+function sensorPlace(id) {
+  const saved = savedLayout().sensors?.[id];
+  const c = saved || state.cfg.sensors[id] || {};
+  let room = c.room, at = c.x != null && c.y != null ? [c.x, c.y] : null;
+  if (state.plan.auto) room = "s-" + id;
+  const r = state.plan.rooms.find((x) => x.id === room);
+  if (!at && r) at = [r.label[0], r.label[1] + 30];
+  if (at && !r) room = state.plan.rooms.find((x) => inside(at, x.points))?.id;
+  return { room, at };
+}
+function acPlace(name) {
+  const saved = savedLayout().air_conditioners?.[name];
+  const c = saved || state.cfg.air_conditioners[name] || {};
+  if (c.x == null || c.y == null) return null;
+  return { room: c.room || state.plan.rooms.find((x) => inside([c.x, c.y], x.points))?.id, at: [c.x, c.y], angle: c.angle || 0 };
+}
+const savedLayout = () => { try { return JSON.parse(localStorage.getItem("layout") || "{}"); } catch { return {}; } };
+
+const planUnit = () => Math.sqrt((state.plan.viewBox[2] * state.plan.viewBox[3]) / (440 * 528));
+// The value of a sensor at the slider position: the live reading at "now",
+// otherwise the timeline bucket (or the nearest earlier one).
+function valueAt(id, layer) {
+  const s = state.sensors.find((x) => x.sensor === id);
+  const tl = state.timeline;
+  if (!tl || state.idx == null || state.idx >= tl.n - 1) {
+    const r = s?.reading;
+    if (!r) return null;
+    return layer === "t" ? r.temperature : r.humidity;
+  }
+  const arr = layer === "t" ? tl.t[id] : tl.h[id];
+  if (!arr) return null;
+  for (let i = state.idx; i >= 0; i--) if (arr[i] != null) return arr[i];
+  return null;
+}
+const isOutside = (roomId) => !!state.plan.rooms.find((r) => r.id === roomId)?.outside;
+
+// ---------- heat field ----------
+let off, cellRoom, grid;
+function prepareHeat() {
+  const [x0, y0, w, h] = state.plan.viewBox;
+  const cv = $("#heat");
+  const scale = Math.max(1, 520 / Math.max(w, h));
+  cv.width = Math.round(w * scale);
+  cv.height = Math.round(h * scale);
+  off = document.createElement("canvas");
+  off.width = cv.width;
+  off.height = cv.height;
+  const C = 4;
+  grid = { C, scale, x0, y0 };
+  cellRoom = [];
+  for (let y = 0; y < cv.height; y += C) for (let x = 0; x < cv.width; x += C) {
+    const p = [x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale];
+    cellRoom.push(state.plan.rooms.find((r) => inside(p, r.points)) || null);
+  }
+}
+function drawHeat() {
+  const cv = $("#heat"), W = cv.width, H = cv.height, { C, scale, x0, y0 } = grid;
+  const ctx = off.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && s.v != null);
+  const indoor = placed.filter((s) => !isOutside(s.room));
+  let k = 0;
+  for (let y = 0; y < H; y += C) for (let x = 0; x < W; x += C) {
+    const room = cellRoom[k++];
+    if (!room) continue;
+    const p = [x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale];
+    const own = placed.filter((s) => s.room === room.id);
+    const pool = room.outside ? own : indoor;
+    if (!pool.length) continue;
+    let num = 0, den = 0;
+    for (const s of pool) { const w = 1 / ((s.at[0] - p[0]) ** 2 + (s.at[1] - p[1]) ** 2 + 400); num += w * s.v; den += w; }
+    const idw = num / den;
+    let v = idw, alpha = 0.3;
+    if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; alpha = 1; }
+    ctx.fillStyle = css(color(v, state.layer, alpha));
+    ctx.fillRect(x - C, y - C, C * 3, C * 3);
+  }
+  const out = cv.getContext("2d");
+  out.clearRect(0, 0, W, H);
+  for (const r of state.plan.rooms) {
+    const p = new Path2D();
+    r.points.forEach(([x, y], i) => (i ? p.lineTo((x - x0) * scale, (y - y0) * scale) : p.moveTo((x - x0) * scale, (y - y0) * scale)));
+    p.closePath();
+    out.save();
+    out.clip(p);
+    out.fillStyle = "#1d2b3e";
+    out.fill(p);
+    if (!placed.some((s) => s.room === r.id)) {
+      out.strokeStyle = "rgba(255,255,255,.06)";
+      out.lineWidth = 1.5;
+      for (let d = -H; d < W + H; d += 7) { out.beginPath(); out.moveTo(d, 0); out.lineTo(d - H, H); out.stroke(); }
+    }
+    out.filter = "blur(5px)";
+    out.drawImage(off, 0, 0);
+    out.filter = "none";
+    out.restore();
+  }
+}
+
+// ---------- plan overlay ----------
+let dragMoved = false;
+function drawPlan() {
+  const svg = $("#plan");
+  const [x0, y0, w, h] = state.plan.viewBox;
+  svg.setAttribute("viewBox", `${x0} ${y0} ${w} ${h}`);
+  $("#stage").style.aspectRatio = `${w} / ${h}`;
+  $("#stage").style.setProperty("--ar", w / h);
+  svg.replaceChildren();
+  const unit = planUnit(); // sizes below were tuned for a 440 x 528 plan
+  svg.style.setProperty("--u", unit);
+  for (const r of state.plan.rooms) {
+    const p = svgEl("polygon", { points: pts(r.points), class: "room" + (state.sel === r.id ? " sel" : "") }, svg);
+    p.addEventListener("click", () => { if (!dragMoved && !state.editing) select(r.id); });
+    svgEl("polygon", { points: pts(r.points), class: "wall", "stroke-width": 2.4 * unit }, svg);
+  }
+  if (state.plan.outline.length) svgEl("polygon", { points: pts(state.plan.outline), class: "outer", "stroke-width": 6 * unit }, svg);
+  for (const r of state.plan.rooms) {
+    const attrs = { x: r.label[0], y: r.label[1], class: "rname" + (r.outside ? " light" : "") + (r.small ? " small" : ""), "text-anchor": "middle", "font-size": (r.small ? 7 : 9) * unit };
+    if (r.label_angle) attrs.transform = `rotate(${r.label_angle} ${r.label[0]} ${r.label[1]})`;
+    svgEl("text", attrs, svg).textContent = r.name;
+  }
+  // Air conditioners.
+  for (const a of state.acs) {
+    const pl = acPlace(a.name);
+    if (!pl) continue;
+    const on = a.status === "ON", cool = a.mode === "COOL";
+    const g = svgEl("g", { class: "ac" + (on ? " on" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
+    if (on) {
+      const f = svgEl("g", { class: "flow" }, g);
+      for (const [dx, len] of [[-9, 24], [0, 30], [9, 24]]) svgEl("path", { d: `M${dx},6 q${dx * 0.6},${len / 2} ${dx * 1.4},${len}`, stroke: cool ? "var(--cool)" : "var(--warm)" }, f);
+    }
+    svgEl("rect", { class: "body", x: -16, y: -5, width: 32, height: 10, rx: 3 }, g);
+    svgEl("circle", { class: "led", cx: 11, cy: 0, r: 1.8 }, g);
+    svgEl("title", {}, g).textContent = `${a.name} air conditioner: ${on ? a.mode.toLowerCase() + " " + a.temperature + "°" : "off"}`;
+    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
+  }
+  // Sensor pins.
+  for (const s of state.sensors) {
+    const pl = sensorPlace(s.sensor);
+    if (!pl.at) continue;
+    const v = valueAt(s.sensor, state.layer), other = valueAt(s.sensor, state.layer === "t" ? "h" : "t");
+    const stale = !s.reading || state.now - s.reading.seen > STALE;
+    const g = svgEl("g", { class: "pin" + (state.sel === pl.room ? " sel" : "") + (stale ? " stale" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) scale(${unit})`, "data-sensor": s.sensor }, svg);
+    svgEl("rect", { x: -28, y: -15, width: 56, height: 28, rx: 9 }, g);
+    svgEl("circle", { cx: -18, cy: -1, r: 3.5, fill: v == null ? "#5b7089" : css(color(v, state.layer)) }, g);
+    svgEl("text", { x: 5, y: 0, "text-anchor": "middle" }, g).textContent = v == null ? "–" : state.layer === "t" ? fmt(v) + "°" : fmt(v, 0) + "%";
+    svgEl("text", { x: 5, y: 9, "text-anchor": "middle", class: "sub" }, g).textContent = other == null ? s.sensor : state.layer === "t" ? fmt(other, 0) + "%" : fmt(other) + "°";
+    if (s.reading?.battery === 1) {
+      const b = svgEl("g", { transform: "translate(24,-13)" }, g);
+      svgEl("circle", { r: 6.5, fill: "#ff5d6c", stroke: "#0e1622", "stroke-width": 1.5 }, b);
+      svgEl("rect", { x: -3.2, y: -1.8, width: 5.6, height: 3.6, rx: 0.8, fill: "none", stroke: "#fff", "stroke-width": 1 }, b);
+      svgEl("rect", { x: 2.6, y: -0.8, width: 1, height: 1.6, fill: "#fff" }, b);
+    }
+    svgEl("title", {}, g).textContent = `${sensorName(s.sensor)} (${s.sensor})${stale ? ", silent" : ""}${s.reading?.battery === 1 ? ", battery low" : ""}`;
+    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
+  }
+}
+
+// ---------- top tiles ----------
+function drawTop() {
+  const vals = (layer, out) => state.sensors.filter((s) => isOutside(sensorPlace(s.sensor).room) === out).map((s) => valueAt(s.sensor, layer)).filter((v) => v != null);
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const tin = avg(vals("t", false)), tout = avg(vals("t", true)), hin = avg(vals("h", false));
+  const on = state.acs.filter((a) => a.status === "ON");
+  const low = state.sensors.filter((s) => s.reading?.battery === 1);
+  const items = [
+    ["i-home", "#2a3f58", "var(--warm)", tin == null ? "–" : fmt(tin) + "°", "Inside, average"],
+    ["i-cloud", "#22385a", "var(--cool)", tout == null ? "–" : fmt(tout) + "°", tout == null ? "No outside sensor" : "Outside"],
+    ["i-drop", "#1f4050", hin == null ? "var(--muted)" : hin >= 40 && hin <= 60 ? "var(--ok)" : "var(--warn)", hin == null ? "–" : fmt(hin, 0) + "%", hin == null ? "Humidity" : hin < 40 ? "Humidity, dry" : hin > 60 ? "Humidity, damp" : "Humidity, comfy"],
+  ];
+  if (state.acEnabled) items.push(["i-ac", "#3a2f3f", on.length ? "var(--warm)" : "var(--muted)", `${on.length} of ${state.acs.length}`,
+    !state.acConnected ? "Air conditioners offline" : on.length ? on.map((a) => a.name).join(", ") + " on" : "Air conditioners off"]);
+  else if (low.length) items.push(["i-bat", "#3f2a30", "var(--bad)", String(low.length), "Battery low"]);
+  else items.push(["i-signal", "#1f3a3a", "var(--ok)", String(state.sensors.filter((s) => s.reading && state.now - s.reading.seen <= STALE).length), "Sensors live"]);
+  $("#top").innerHTML = items.map(([ic, bg, fg, v, k]) =>
+    `<div class="stat"><div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+}
+
+// ---------- legend and slider ----------
+function drawLegend() {
+  const sc = SCALES[state.layer];
+  $("#lmin").textContent = sc.min + sc.unit;
+  $("#lmax").textContent = sc.max + sc.unit;
+  $("#lbar").style.background = `linear-gradient(90deg, ${sc.stops.map(([v, c]) => `${c} ${((v - sc.min) / (sc.max - sc.min)) * 100}%`).join(",")})`;
+}
+function drawSpark() {
+  const tl = state.timeline, cv = $("#spark"), ctx = cv.getContext("2d");
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.max(200, Math.round(r.width * devicePixelRatio));
+  cv.height = Math.round(r.height * devicePixelRatio);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!tl) return;
+  const arrs = Object.entries(state.layer === "t" ? tl.t : tl.h).filter(([id]) => !isOutside(sensorPlace(id).room)).map(([, a]) => a);
+  const series = Array.from({ length: tl.n }, (_, i) => { const v = arrs.map((a) => a[i]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+  const real = series.filter((v) => v != null);
+  const lo = Math.min(...real), hi = Math.max(...real), bw = cv.width / tl.n;
+  series.forEach((v, i) => {
+    if (v == null) return;
+    const h = 6 * devicePixelRatio + ((v - lo) / (hi - lo || 1)) * (cv.height - 10 * devicePixelRatio);
+    ctx.fillStyle = css(color(v, state.layer, i <= state.idx ? 1 : 0.35));
+    ctx.beginPath();
+    ctx.roundRect(i * bw + 1, cv.height - h, Math.max(1, bw - 2), h, 2);
+    ctx.fill();
+  });
+  const knob = $("#knob");
+  knob.style.left = ((state.idx + 0.5) / tl.n) * 100 + "%";
+  const live = state.idx >= tl.n - 1;
+  knob.dataset.t = live ? "now" : new Date((tl.from + state.idx * tl.step) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// ---------- detail panel ----------
+function sparkPath(arr, w, h, lo, hi) {
+  let d = "", pen = false;
+  arr.forEach((v, i) => {
+    if (v == null) { pen = false; return; }
+    d += (pen ? "L" : "M") + ((i / Math.max(1, arr.length - 1)) * w).toFixed(1) + "," + (h - ((v - lo) / (hi - lo || 1)) * h).toFixed(1);
+    pen = true;
+  });
+  return d;
+}
+async function drawDetail() {
+  const box = $("#detail");
+  const room = state.plan.rooms.find((r) => r.id === state.sel);
+  if (!room) { box.innerHTML = `<p class="empty">Tap a room on the plan.</p>`; return; }
+  const sensors = state.sensors.filter((s) => sensorPlace(s.sensor).room === room.id);
+  const acs = state.acs.filter((a) => acPlace(a.name)?.room === room.id);
+  const s = sensors[0];
+  let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${!s.reading || state.now - s.reading.seen > STALE ? "off" : ""}"></span>${esc(s.sensor)} · ${s.reading ? ago(state.now - s.reading.seen) : "never heard"}</span>` : ""}</div>`;
+  if (!s && !acs.length) {
+    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.</p>`;
+    return;
+  }
+  if (s) {
+    const t = valueAt(s.sensor, "t"), h = valueAt(s.sensor, "h");
+    const tl = state.timeline, arr = tl?.t[s.sensor];
+    let d = null;
+    if (arr) { const i = Math.min(state.idx ?? tl.n - 1, tl.n - 1), j = Math.max(0, i - Math.round(3600 / tl.step)); if (arr[j] != null && t != null) d = t - arr[j]; }
+    const comfy = h != null && h >= 40 && h <= 60, R = 30, Cc = 2 * Math.PI * R;
+    html += `<div class="tiles">
+      <div class="tile"><div class="lab">${icon("i-therm")}Temperature</div><div class="big">${fmt(t)}<small>°C</small></div>
+        <div class="delta">${d == null ? "" : icon(d >= 0 ? "i-up" : "i-down") + fmt(Math.abs(d)) + "° in the last hour"}</div></div>
+      <div class="tile"><div class="lab">${icon("i-drop")}Humidity</div>
+        <svg class="ring" viewBox="0 0 74 74"><circle cx="37" cy="37" r="${R}" fill="none" stroke="#263a52" stroke-width="7"/>
+        <circle cx="37" cy="37" r="${R}" fill="none" stroke="rgba(111,224,176,.28)" stroke-width="7" stroke-dasharray="${Cc * 0.2} ${Cc}" stroke-dashoffset="${-Cc * 0.4}" transform="rotate(-90 37 37)"/>
+        ${h == null ? "" : `<circle cx="37" cy="37" r="${R}" fill="none" stroke="${comfy ? "var(--ok)" : "var(--warn)"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(Cc * h) / 100} ${Cc}" transform="rotate(-90 37 37)"/>`}
+        <text x="37" y="39" text-anchor="middle">${h == null ? "–" : fmt(h, 0) + "%"}</text><text x="37" y="50" text-anchor="middle" class="s">${h == null ? "" : comfy ? "comfy" : h < 40 ? "dry" : "damp"}</text></svg></div>
+    </div>`;
+    const r = s.reading || {};
+    const bat = r.battery, batC = bat == null ? "var(--muted)" : bat <= 1 ? "var(--bad)" : bat <= 50 ? "var(--warn)" : "var(--ok)";
+    const bars = r.rssi == null ? 0 : r.rssi > -70 ? 4 : r.rssi > -78 ? 3 : r.rssi > -86 ? 2 : 1;
+    // Magnus formula.
+    const dew = t != null && h ? (243.04 * (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) / (17.625 - (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) : null;
+    html += `<div class="minis">
+      <div class="mini"><span class="lab">Battery</span><span class="v" style="color:${batC}"><span class="bat"><i style="width:${Math.max(8, bat || 0)}%"></i></span>${bat == null ? "–" : bat <= 1 ? "low" : bat + "%"}</span></div>
+      <div class="mini"><span class="lab">Signal</span><span class="v" style="color:var(--cool)"><span class="bars">${[5, 8, 11, 14].map((hh, i) => `<i style="height:${hh}px" class="${i < bars ? "on" : ""}"></i>`).join("")}</span>${r.rssi ?? "–"}</span></div>
+      <div class="mini"><span class="lab">Dew point</span><span class="v">${icon("i-drop")}${dew == null ? "–" : fmt(dew, 0) + "°"}</span></div>
+    </div>
+    <div class="chart" id="chart"><div class="lab"><span class="ranges">${[["86400", "1d"], ["604800", "7d"], ["2592000", "30d"], ["31536000", "1y"], ["all", "All"]].map(([v, l]) => `<button data-r="${v}" aria-pressed="${state.range === v}">${l}</button>`).join("")}</span>
+      <span><span style="color:var(--warm)">● temperature</span> <span style="color:var(--cool)">● humidity</span></span></div>
+      <svg viewBox="0 -6 300 112" preserveAspectRatio="none" id="chartsvg"></svg><div class="axes"><span id="cmin"></span><span id="cmax"></span></div></div>`;
+  }
+  for (const a of acs) html += acPanel(a);
+  box.innerHTML = html;
+  for (const b of box.querySelectorAll(".ranges button")) b.addEventListener("click", () => { state.range = b.dataset.r; localStorage.setItem("range", state.range); drawDetail(); });
+  for (const a of acs) wireAc(a);
+  if (s) drawChart(s.sensor);
+}
+async function drawChart(id) {
+  const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
+  let data;
+  try { data = await getJSON(`api/history?sensor=${encodeURIComponent(id)}&from=${from}&to=${to}&points=300`); } catch { return; }
+  const svg = $("#chartsvg");
+  if (!svg) return;
+  const p = data.points, w = 300, h = 90;
+  if (!p.length) { svg.innerHTML = `<text x="150" y="50" text-anchor="middle" fill="#5b7089" font-size="11">No data yet</text>`; $("#cmin").textContent = ""; $("#cmax").textContent = ""; return; }
+  // One slot per step across the range, so gaps stay gaps.
+  const n = Math.max(2, Math.round((data.to - data.from) / data.step)), tA = new Array(n).fill(null), hA = new Array(n).fill(null);
+  for (const b of p) { const i = Math.min(n - 1, Math.floor((b.ts - data.from) / data.step)); tA[i] = b.temperature; hA[i] = b.humidity; }
+  const lo = Math.min(...p.map((b) => b.temperature_min)), hi = Math.max(...p.map((b) => b.temperature_max));
+  const hl = Math.min(...p.map((b) => b.humidity)), hh = Math.max(...p.map((b) => b.humidity));
+  const tp = sparkPath(tA, w, h, lo - 0.3, hi + 0.3), hp = sparkPath(hA, w, h, hl - 2, hh + 2);
+  svg.innerHTML = `<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a4c" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a4c" stop-opacity="0"/></linearGradient></defs>
+    <path d="${tp}" fill="none" stroke="#ff8a4c" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
+  $("#cmin").textContent = fmt(lo) + "° min";
+  $("#cmax").textContent = fmt(hi) + "° max";
+}
+
+// ---------- air conditioners ----------
+const MODE_ICONS = { HEAT: ["i-sun", "Heat"], COOL: ["i-snow", "Cool"], AUTO: ["i-auto", "Auto"], DRY: ["i-dry", "Dry"], FAN: ["i-fan", "Fan"] };
+const FANS = ["QUIET", "LOW", "MEDIUM_LOW", "MEDIUM", "MEDIUM_HIGH", "HIGH"];
+const canChange = () => state.cfg.control === "open" || (state.cfg.control === "sign-in" && state.signedIn);
+function acPanel(a) {
+  const on = a.status === "ON", set = a.temperature ?? 22, pct = Math.min(1, Math.max(0, (set - 17) / 13)), R = 70, L = Math.PI * R;
+  const col = a.mode === "COOL" ? "#5cc8ff" : "#ff8a4c";
+  const modes = (a.supported?.mode || Object.keys(MODE_ICONS)).filter((m) => MODE_ICONS[m]);
+  const fans = (a.supported?.fan_mode || []).filter((f) => FANS.includes(f)).sort((x, y) => FANS.indexOf(x) - FANS.indexOf(y));
+  const autoFan = (a.supported?.fan_mode || []).includes("AUTO");
+  const lockMsg = state.cfg.control === "off" ? `<div class="lock">${icon("i-lock")}<span>View only.</span></div>`
+    : state.cfg.control === "sign-in" && !state.signedIn ? `<div class="lock">${icon("i-lock")}<span>View only. <a href="${esc(state.cfg.sign_in)}">Sign in to change</a></span></div>` : "";
+  const kwh = a.energy_wh != null ? `<span class="kwh">${icon("i-bolt")} ${fmt(a.energy_wh / 1000)} kWh this year</span>` : "";
+  return `<div class="acp ${on ? "" : "off"} ${a.mode === "COOL" ? "cool" : "heat"} ${canChange() ? "" : "locked"}" data-acp="${esc(a.name)}">
+    <div class="row"><h3>${icon("i-ac")}${esc(a.name)} air conditioner</h3><button class="pwr" data-act="power" aria-label="${on ? "Turn off" : "Turn on"}" title="${on ? "Turn off" : "Turn on"}">${icon("i-power")}</button></div>
+    <div class="dial"><button data-act="down" aria-label="Lower">−</button>
+      <svg viewBox="0 0 180 104"><path d="M20,94 A70,70 0 0 1 160,94" fill="none" stroke="#263a52" stroke-width="12" stroke-linecap="round"/>
+      <path d="M20,94 A70,70 0 0 1 160,94" fill="none" stroke="${on ? col : "#5b7089"}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${L * pct} ${L}"/>
+      <text x="90" y="78" text-anchor="middle" class="tv">${set}°</text><text x="90" y="96" text-anchor="middle" class="ts">${a.indoor_temperature != null ? "room " + a.indoor_temperature + "° · " : ""}${on ? "target" : "off"}</text></svg>
+      <button data-act="up" aria-label="Raise">+</button></div>
+    <div class="modes">${modes.map((m) => `<button data-mode="${m}" aria-pressed="${a.mode === m}" title="${MODE_ICONS[m][1]}">${icon(MODE_ICONS[m][0])}${MODE_ICONS[m][1]}</button>`).join("")}</div>
+    ${fans.length ? `<div class="fan">${icon("i-fan")}<div class="lvl">${autoFan ? `<button data-fan="AUTO" class="auto ${a.fan_mode === "AUTO" ? "on" : ""}" aria-label="Fan auto">A</button>` : ""}${fans.map((f, i) => `<button data-fan="${f}" class="${a.fan_mode !== "AUTO" && FANS.indexOf(a.fan_mode) >= FANS.indexOf(f) ? "on" : ""}" style="height:${6 + i * 3}px" aria-label="Fan ${f.toLowerCase().replace("_", " ")}"></button>`).join("")}</div>${kwh}</div>` : kwh}
+    ${lockMsg}
+  </div>`;
+}
+function wireAc(a) {
+  const p = document.querySelector(`[data-acp="${CSS.escape(a.name)}"]`);
+  if (!p) return;
+  p.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !canChange()) return;
+    const cmd = {};
+    if (b.dataset.act === "power") cmd.status = a.status === "ON" ? "OFF" : "ON";
+    if (b.dataset.act === "up") cmd.temperature = Math.min(30, (a.temperature ?? 22) + 1);
+    if (b.dataset.act === "down") cmd.temperature = Math.max(5, (a.temperature ?? 22) - 1);
+    if (b.dataset.mode) cmd.mode = b.dataset.mode;
+    if (b.dataset.fan) cmd.fan_mode = b.dataset.fan;
+    if (!Object.keys(cmd).length) return;
+    p.classList.add("busy");
+    try {
+      const r = await fetch(`api/ac/${encodeURIComponent(a.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 401) { state.signedIn = false; toast("Sign in to change the air conditioners."); }
+      else if (!r.ok) toast(body.error || `The change failed (${r.status}).`);
+      else Object.assign(a, cmd);
+    } catch { toast("The server did not answer."); }
+    p.classList.remove("busy");
+    await loadAc();
+    drawAll();
+  });
+}
+
+// ---------- layout editing ----------
+function exportConfig() {
+  const cfg = JSON.parse(JSON.stringify(state.cfg));
+  for (const k of ["control", "sign_in", "user_info", "interval"]) delete cfg[k];
+  cfg.sensors = cfg.sensors || {};
+  cfg.air_conditioners = cfg.air_conditioners || {};
+  for (const s of state.sensors) {
+    const pl = sensorPlace(s.sensor);
+    if (!pl.at || state.plan.auto) continue;
+    cfg.sensors[s.sensor] = { ...(cfg.sensors[s.sensor] || {}), room: pl.room, x: Math.round(pl.at[0]), y: Math.round(pl.at[1]) };
+  }
+  for (const a of state.acs) {
+    const pl = acPlace(a.name);
+    if (pl) cfg.air_conditioners[a.name] = { room: pl.room, x: Math.round(pl.at[0]), y: Math.round(pl.at[1]), angle: Math.round(pl.angle) };
+  }
+  return cfg;
+}
+function saveEdit(kind, id, value) {
+  const l = savedLayout();
+  l[kind] = l[kind] || {};
+  l[kind][id] = value;
+  localStorage.setItem("layout", JSON.stringify(l));
+}
+let WALLS = [];
+function buildWalls() {
+  WALLS = [];
+  for (const poly of [...state.plan.rooms.map((r) => r.points), state.plan.outline]) for (let i = 0; i < poly.length; i++) WALLS.push([poly[i], poly[(i + 1) % poly.length]]);
+}
+function snapToWall(p) {
+  const unit = planUnit();
+  let best = null;
+  for (const [a, b] of WALLS) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    if (len2 < 400 * unit * unit) continue;
+    const t = Math.max(0.08, Math.min(0.92, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+    const q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (!best || d < best.d) best = { d, q, dx, dy, a, b };
+  }
+  if (!best) return { at: p, angle: 0, wall: null };
+  const len = Math.hypot(best.dx, best.dy);
+  let nx = -best.dy / len, ny = best.dx / len;
+  if ((p[0] - best.q[0]) * nx + (p[1] - best.q[1]) * ny < 0) { nx = -nx; ny = -ny; }
+  return { at: [best.q[0] + nx * 7 * unit, best.q[1] + ny * 7 * unit], angle: (Math.atan2(ny, nx) * 180) / Math.PI - 90, wall: [best.a, best.b] };
+}
+function setupEditing() {
+  const plan = $("#plan");
+  let drag = null, raf = false;
+  const toSvg = (ev) => { const pt = plan.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const r = pt.matrixTransform(plan.getScreenCTM().inverse()); return [r.x, r.y]; };
+  const setEditing = (on) => {
+    state.editing = on;
+    $(".map").classList.toggle("editing", on);
+    $("#edit").setAttribute("aria-pressed", String(on));
+    if (!on) $("#layoutOut").style.display = "none";
+  };
+  $("#edit").addEventListener("click", () => setEditing(!state.editing));
+  $("#done").addEventListener("click", () => setEditing(false));
+  $("#reset").addEventListener("click", () => { localStorage.removeItem("layout"); drawAll(); });
+  $("#copy").addEventListener("click", async (e) => {
+    const text = JSON.stringify(exportConfig(), null, 2), out = $("#layoutOut");
+    out.value = text; out.style.display = "block"; out.select();
+    try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select and copy below"; }
+    setTimeout(() => (e.target.textContent = "Copy config"), 2000);
+  });
+  plan.addEventListener("pointerdown", (ev) => {
+    dragMoved = false;
+    if (!state.editing || state.plan.auto) return;
+    const g = ev.target.closest("[data-sensor],[data-ac]");
+    if (!g) return;
+    ev.preventDefault();
+    try { plan.setPointerCapture(ev.pointerId); } catch {}
+    const isAc = g.dataset.ac != null, id = isAc ? g.dataset.ac : g.dataset.sensor;
+    const pl = isAc ? acPlace(id) : sensorPlace(id), p = toSvg(ev);
+    drag = { g, id, isAc, at: pl.at, angle: pl.angle || 0, off: [pl.at[0] - p[0], pl.at[1] - p[1]], start: p, scale: g.getAttribute("transform").match(/scale\(([^)]+)\)/)?.[1] || 1 };
+    plan.append(g);
+    document.body.classList.add("dragging");
+  });
+  plan.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const p = toSvg(ev);
+    if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 2) dragMoved = true;
+    const want = [p[0] + drag.off[0], p[1] + drag.off[1]];
+    plan.querySelector(".snap")?.remove();
+    if (drag.isAc) {
+      const sn = snapToWall(want);
+      drag.at = sn.at; drag.angle = sn.angle;
+      drag.g.setAttribute("transform", `translate(${sn.at[0]},${sn.at[1]}) rotate(${sn.angle}) scale(${drag.scale})`);
+      if (sn.wall) plan.insertBefore(svgEl("line", { class: "snap", x1: sn.wall[0][0], y1: sn.wall[0][1], x2: sn.wall[1][0], y2: sn.wall[1][1] }), drag.g);
+    } else {
+      drag.at = want;
+      drag.g.setAttribute("transform", `translate(${want[0]},${want[1]}) scale(${drag.scale})`);
+      const room = state.plan.rooms.find((r) => inside(want, r.points));
+      saveEdit("sensors", drag.id, { room: room?.id, x: want[0], y: want[1] });
+      if (!raf) { raf = true; requestAnimationFrame(() => { raf = false; drawHeat(); }); }
+    }
+  });
+  const end = () => {
+    if (!drag) return;
+    const room = state.plan.rooms.find((r) => inside(drag.at, r.points))?.id;
+    if (drag.isAc) saveEdit("air_conditioners", drag.id, { room, x: drag.at[0], y: drag.at[1], angle: drag.angle });
+    else saveEdit("sensors", drag.id, { room, x: drag.at[0], y: drag.at[1] });
+    drag = null;
+    document.body.classList.remove("dragging");
+    drawAll();
+    setTimeout(() => (dragMoved = false), 0);
+  };
+  plan.addEventListener("pointerup", end);
+  plan.addEventListener("pointercancel", end);
+  plan.addEventListener("lostpointercapture", end);
+}
+
+// ---------- loading ----------
+async function loadSensors() {
+  const d = await getJSON("api/sensors");
+  state.sensors = d.sensors;
+  state.now = d.now;
+  const st = $("#status");
+  st.textContent = d.scanning ? "Live" : "Not scanning";
+  st.classList.toggle("bad", !d.scanning);
+}
+async function loadTimeline() {
+  const d = await getJSON("api/timeline?hours=24&points=96");
+  const n = Math.round((d.to - d.from) / d.step), t = {}, h = {};
+  for (const [id, buckets] of Object.entries(d.sensors)) {
+    t[id] = new Array(n).fill(null);
+    h[id] = new Array(n).fill(null);
+    buckets.forEach((b) => { const i = Math.floor((b.ts - d.from) / d.step); if (i >= 0 && i < n) { t[id][i] = b.temperature; h[id][i] = b.humidity; } });
+  }
+  const wasLive = state.timeline == null || state.idx >= state.timeline.n - 1;
+  state.timeline = { from: d.from, step: d.step, n, t, h };
+  $("#scrub").max = n - 1;
+  if (wasLive) { state.idx = n - 1; $("#scrub").value = n - 1; }
+}
+async function loadAc() {
+  try {
+    const d = await getJSON("api/ac");
+    state.acEnabled = d.enabled;
+    state.acConnected = !!d.connected;
+    state.acs = d.units || [];
+  } catch { state.acConnected = false; }
+}
+async function loadUser() {
+  if (state.cfg.control !== "sign-in") return;
+  try { const r = await fetch(state.cfg.user_info, { cache: "no-store", credentials: "same-origin" }); state.signedIn = r.ok; } catch { state.signedIn = false; }
+}
+
+function select(id) {
+  state.sel = id;
+  localStorage.setItem("room", id);
+  drawPlan();
+  drawDetail();
+}
+function drawAll() {
+  drawHeat(); drawPlan(); drawTop(); drawLegend(); drawSpark(); drawDetail();
+}
+
+async function start() {
+  state.cfg = await getJSON("api/config");
+  document.title = state.cfg.title || "Thermometers";
+  $("#title").textContent = state.cfg.title || "Thermometers";
+  await Promise.all([loadSensors(), loadAc(), loadUser(), loadTimeline().catch(() => {})]);
+  state.plan = buildPlan();
+  if (state.plan.auto) $("#edit").hidden = true;
+  const asked = new URLSearchParams(location.search).get("room");
+  if (asked && state.plan.rooms.some((r) => r.id === asked)) state.sel = asked;
+  if (!state.plan.rooms.some((r) => r.id === state.sel)) {
+    const withSensor = state.sensors.map((s) => sensorPlace(s.sensor).room).find(Boolean);
+    state.sel = withSensor || state.plan.rooms[0]?.id;
+  }
+  prepareHeat();
+  buildWalls();
+  setupEditing();
+  for (const b of document.querySelectorAll("[data-layer]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.layer === state.layer));
+    b.addEventListener("click", () => {
+      state.layer = b.dataset.layer;
+      localStorage.setItem("layer", state.layer);
+      for (const x of document.querySelectorAll("[data-layer]")) x.setAttribute("aria-pressed", String(x === b));
+      drawAll();
+    });
+  }
+  const scrub = $("#scrub");
+  scrub.addEventListener("input", () => { state.idx = +scrub.value; drawHeat(); drawPlan(); drawTop(); drawSpark(); drawDetail(); });
+  let timer = null;
+  $("#play").addEventListener("click", (e) => {
+    const btn = e.currentTarget, n = state.timeline?.n;
+    if (!n) return;
+    if (timer) { clearInterval(timer); timer = null; btn.innerHTML = icon("i-play"); return; }
+    if (state.idx >= n - 1) state.idx = 0;
+    btn.innerHTML = icon("i-pause");
+    timer = setInterval(() => {
+      state.idx++;
+      scrub.value = state.idx;
+      drawHeat(); drawPlan(); drawTop(); drawSpark();
+      if (state.idx >= n - 1) { clearInterval(timer); timer = null; btn.innerHTML = icon("i-play"); drawDetail(); }
+    }, 70);
+  });
+  let rt;
+  addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawSpark, 150); });
+  drawAll();
+  // Live readings every 15 s, the timeline every 5 min, sign-in state on focus.
+  setInterval(async () => {
+    if (document.hidden || state.editing) return;
+    try { await Promise.all([loadSensors(), loadAc()]); } catch { $("#status").textContent = "Offline"; $("#status").classList.add("bad"); return; }
+    drawHeat(); drawPlan(); drawTop();
+    if (!document.querySelector(".acp.busy")) drawDetail();
+  }, 15000);
+  setInterval(async () => { if (!document.hidden) { try { await loadTimeline(); drawSpark(); } catch {} } }, 300000);
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await loadUser(); drawDetail(); } });
+}
+start().catch((e) => { $("#status").textContent = "Cannot load: " + e.message; $("#status").classList.add("bad"); });
+</script>
+</body>
+</html>

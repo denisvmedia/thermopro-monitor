@@ -1,0 +1,166 @@
+use anyhow::Result;
+use sqlx::Row;
+use sqlx::postgres::{PgPool, PgPoolOptions};
+
+use super::{AC_INSERT_PG, LATEST_SQL, SCHEMA, Sensor, history_sql};
+use crate::model::{AcSample, Bucket, Sample};
+
+pub struct Postgres {
+    pool: PgPool,
+}
+
+impl Postgres {
+    pub async fn open(url: &str) -> Result<Self> {
+        let pool = PgPoolOptions::new().max_connections(4).connect(url).await?;
+        for statement in SCHEMA {
+            sqlx::query(*statement).execute(&pool).await?;
+        }
+        Ok(Self { pool })
+    }
+
+    pub async fn put_sensors(&self, sensors: &[Sensor]) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for s in sensors {
+            sqlx::query("INSERT INTO sensors (id, name) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET name = excluded.name")
+                .bind(&s.id)
+                .bind(&s.name)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn sensors(&self) -> Result<Vec<Sensor>> {
+        let rows = sqlx::query("SELECT id, name FROM sensors ORDER BY id")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| Sensor {
+                id: r.get(0),
+                name: r.get(1),
+            })
+            .collect())
+    }
+
+    pub async fn put_samples(&self, samples: &[Sample]) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for s in samples {
+            sqlx::query(
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES ($1, $2, $3, $4, $5, $6) \
+                 ON CONFLICT (sensor, ts) DO UPDATE SET temperature = excluded.temperature, \
+                 humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi",
+            )
+            .bind(&s.sensor)
+            .bind(s.ts)
+            .bind(s.temperature)
+            .bind(s.humidity)
+            .bind(s.battery.map(i16::from))
+            .bind(s.rssi)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn put_ac_samples(&self, samples: &[AcSample]) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for s in samples {
+            sqlx::query(AC_INSERT_PG)
+                .bind(&s.unit)
+                .bind(s.ts)
+                .bind(s.on)
+                .bind(&s.mode)
+                .bind(s.target)
+                .bind(s.indoor)
+                .bind(s.outdoor)
+                .bind(s.energy_wh)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub async fn count_ac(&self) -> i64 {
+        sqlx::query("SELECT count(*) FROM ac_samples")
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+            .get(0)
+    }
+
+    pub async fn latest(&self) -> Result<Vec<Sample>> {
+        let rows = sqlx::query(LATEST_SQL).fetch_all(&self.pool).await?;
+        Ok(rows
+            .iter()
+            .map(|r| Sample {
+                sensor: r.get(0),
+                ts: r.get(1),
+                temperature: r.get(2),
+                humidity: r.get(3),
+                battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
+                rssi: r.get(5),
+            })
+            .collect())
+    }
+
+    pub async fn first_ts(&self, sensor: &str) -> Result<Option<i64>> {
+        let row = sqlx::query("SELECT min(ts) FROM samples WHERE sensor = $1")
+            .bind(sensor)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(row.get(0))
+    }
+
+    pub async fn history(
+        &self,
+        sensor: &str,
+        from: i64,
+        to: i64,
+        step: i64,
+    ) -> Result<Vec<Bucket>> {
+        let rows = sqlx::query(sqlx::AssertSqlSafe(history_sql(true)))
+            .bind(step)
+            .bind(sensor)
+            .bind(from)
+            .bind(to)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| Bucket {
+                ts: r.get(0),
+                temperature: r.get(1),
+                temperature_min: r.get(2),
+                temperature_max: r.get(3),
+                humidity: r.get(4),
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Store, tests::exercise};
+
+    /// Runs when THERMOPRO_TEST_POSTGRES names an empty database, as in CI.
+    #[tokio::test]
+    async fn against_a_real_server() {
+        let Ok(url) = std::env::var("THERMOPRO_TEST_POSTGRES") else {
+            eprintln!("THERMOPRO_TEST_POSTGRES is not set, skipping");
+            return;
+        };
+        let store = Store::open(&url).await.unwrap();
+        if let super::super::Store::Postgres(pg) = &store {
+            sqlx::query("TRUNCATE samples, sensors, ac_samples")
+                .execute(&pg.pool)
+                .await
+                .unwrap();
+        }
+        exercise(&store).await;
+    }
+}

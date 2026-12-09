@@ -1,0 +1,62 @@
+//! Reads the sensors through another instance instead of a local adapter.
+//!
+//! The instance next to the Bluetooth adapter runs with `--scanner local`;
+//! this one runs with `--scanner http://that-instance:9102` and pulls its
+//! /api/live every few seconds. Each reading keeps the time the scanner
+//! heard it, so a pull that brings nothing new changes nothing.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::live::Live;
+use crate::model::Reading;
+
+#[derive(Deserialize)]
+pub struct LiveAnswer {
+    pub scanning: bool,
+    pub readings: Vec<Reading>,
+}
+
+pub async fn run(live: Arc<Live>, base: String) {
+    let url = format!("{}/api/live", base.trim_end_matches('/'));
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("HTTP client");
+    let mut failing = false;
+    loop {
+        match pull(&client, &url).await {
+            Ok(answer) => {
+                live.scanning.store(answer.scanning, Ordering::Relaxed);
+                for r in answer.readings {
+                    live.merge(r);
+                }
+                if failing {
+                    tracing::info!("the scanner at {base} answers again");
+                    failing = false;
+                }
+            }
+            Err(e) => {
+                live.scanning.store(false, Ordering::Relaxed);
+                if !failing {
+                    tracing::warn!("cannot read the scanner at {base}: {e:#}");
+                    failing = true;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+async fn pull(client: &reqwest::Client, url: &str) -> anyhow::Result<LiveAnswer> {
+    Ok(client
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?)
+}

@@ -94,6 +94,8 @@
   svg.plan .mid { fill: rgba(255,207,90,.25); stroke: var(--warn); stroke-width: 1.5px; cursor: copy; }
   svg.plan .draft { fill: rgba(255,207,90,.18); stroke: var(--warn); stroke-width: 1.5px; stroke-dasharray: 5 4; pointer-events: none; }
   .adding svg.plan, .adding svg.plan .room { cursor: crosshair; }
+  .unsaved { border: 0; border-radius: 999px; background: var(--warn); color: #1b1404; font-size: 12px; font-weight: 650; padding: 4px 10px; cursor: pointer; white-space: nowrap; margin-right: auto; }
+  .unsaved[hidden] { display: none; }
   #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
   .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
   .legend .bar { flex: 1; height: 8px; border-radius: 4px; }
@@ -226,6 +228,7 @@
   <section class="map">
     <div class="maphead">
       <h1><span id="title">Thermometers</span><span id="status"></span></h1>
+      <button class="unsaved" id="unsaved" hidden title="The layout drawn in this browser differs from the config file. Copy config, paste it into the file and restart the service."></button>
       <div class="tools">
         <button class="btn" id="edit" aria-pressed="false"><svg class="i"><use href="#i-move"/></svg><span class="lbl">Edit layout</span></button>
         <div class="seg" role="group" aria-label="Layer">
@@ -869,6 +872,13 @@ function setupEditing() {
     setMode(on && !basePlan() ? "rooms" : "place");
   };
   $("#edit").addEventListener("click", () => setEditing(!state.editing));
+  $("#unsaved").addEventListener("click", () => { if (!state.editing) setEditing(true); });
+  // Closing the tab while editing would lose what was not copied.
+  addEventListener("beforeunload", (e) => {
+    if (!state.editing) return;
+    updateUnsaved();
+    if (state.unsaved) { e.preventDefault(); e.returnValue = ""; }
+  });
   $("#done").addEventListener("click", () => setEditing(false));
   for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode));
   $("#reset").addEventListener("click", (e) => {
@@ -892,6 +902,8 @@ function setupEditing() {
   $("#copy").addEventListener("click", async (e) => {
     const text = JSON.stringify(exportConfig(), null, 2), out = $("#layoutOut");
     out.value = text; out.style.display = "block"; out.select();
+    state.copied = localStorage.getItem("layout");
+    updateUnsaved();
     try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select and copy below"; }
     setTimeout(() => (e.target.textContent = "Copy config"), 2000);
   });
@@ -1330,12 +1342,40 @@ function select(id) {
   drawPlan();
   drawDetail();
 }
+// The layout edited in this browser (localStorage "layout") lives nowhere
+// else until it is copied into the config file. Compare it with the config
+// the server runs, the way Copy config would write it.
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === "object") return Object.keys(v).sort().reduce((o, k) => { if (v[k] != null && v[k] !== false) o[k] = canon(v[k]); return o; }, {});
+  return v;
+}
+const sameJSON = (a, b) => JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
+function layoutDiffers() {
+  const l = savedLayout(), cfg = state.cfg;
+  if (l.plan && !sameJSON(l.plan, cfg.plan)) return true;
+  const differs = (a, c, angle) => (a.room ?? null) !== (c?.room ?? null) || Math.round(a.x) !== c?.x || Math.round(a.y) !== c?.y || (angle && Math.round(a.angle || 0) !== (c?.angle || 0));
+  if (Object.entries(l.sensors || {}).some(([id, a]) => differs(a, cfg.sensors[id], false))) return true;
+  return Object.entries(l.air_conditioners || {}).some(([n, a]) => differs(a, cfg.air_conditioners[n], true));
+}
+function updateUnsaved() {
+  const raw = localStorage.getItem("layout");
+  const dirty = raw != null && raw !== "{}" && layoutDiffers();
+  const copied = dirty && raw === state.copied;
+  state.unsaved = dirty && !copied;
+  const b = $("#unsaved");
+  b.hidden = !dirty;
+  b.textContent = copied ? "Copied: paste it into the config file" : "Not in the config file yet";
+}
 function drawAll() {
+  updateUnsaved();
   drawHeat(); drawPlan(); drawTop(); drawLegend(); drawSpark(); drawDetail();
 }
 
 async function start() {
   state.cfg = await getJSON("api/config");
+  // The config file caught up with the layout drawn here: nothing to keep.
+  if (localStorage.getItem("layout") && !layoutDiffers()) localStorage.removeItem("layout");
   document.title = state.cfg.title || "Thermometers";
   $("#title").textContent = state.cfg.title || "Thermometers";
   await Promise.all([loadSensors(), loadAc(), loadUser(), loadTimeline().catch(() => {})]);

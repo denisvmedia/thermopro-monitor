@@ -41,7 +41,12 @@ this session. Delete or Backspace removes the selected corner or room.
 to the config file; it asks you to tap a second time first.
 
 Your drawing is saved in the browser as you go, so a reload keeps it. It is
-not shared with other browsers until you copy it into the config file.
+not shared with other browsers, and clearing the site's data loses it,
+until you copy it into the config file. While the drawing differs from the
+config, the page shows **Not in the config file yet** next to the title, and
+the browser asks before you close the tab in Edit layout. Once the service
+runs with the copied config, the page notices that it matches and drops its
+own copy.
 
 ## Units
 

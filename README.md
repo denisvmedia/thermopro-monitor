@@ -9,6 +9,14 @@ control air conditioners through a small companion service.
 The thermometers send their readings in Bluetooth advertisements, so nothing
 connects to them and their batteries last as long as without this program.
 
+![The page on a laptop: a heat map of the flat, the selected room's readings and chart, and an air conditioner's controls](docs/screenshots/desktop.png)
+
+| On a phone | Humidity | Edit layout |
+|---|---|---|
+| <img src="docs/screenshots/phone.png" alt="The page on a phone, one column" width="240"> | <img src="docs/screenshots/humidity.png" alt="The humidity layer, with a sensor that reports a low battery" width="420"> | <img src="docs/screenshots/edit-layout.png" alt="Edit layout: drag sensors and air conditioners, then copy the config" width="420"> |
+
+The screenshots show `examples/config.json` with made-up readings.
+
 ## How it works
 
 - One binary. It talks to BlueZ over the system D-Bus, so it needs Linux

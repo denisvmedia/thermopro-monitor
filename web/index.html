@@ -111,7 +111,7 @@
   .bars i { width: 4px; border-radius: 1px; background: var(--dim); }
   .bars i.on { background: currentColor; }
   .chart { background: var(--panel2); border-radius: var(--r-md); padding: 12px 12px 6px; }
-  .chart .lab { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .chart .lab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .chart svg { width: 100%; height: 110px; display: block; margin-top: 4px; }
   .chart .axes { display: flex; justify-content: space-between; font: 600 11px var(--num); color: var(--dim); padding: 2px 0 4px; }
 
@@ -187,7 +187,13 @@
            padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 20; max-width: 90vw; }
   #toast[hidden] { display: none; }
   .pin.stale rect { fill: rgba(40,48,60,.86); }
-  @media (max-width: 560px) { #edit .lbl { display: none; } .maphead h1 { font-size: 16px; } }
+  @media (max-width: 560px) {
+    #edit .lbl { display: none; }
+    .maphead { flex-wrap: wrap; }
+    .maphead h1 { font-size: 16px; white-space: nowrap; }
+    .tools { flex: 1 1 100%; justify-content: space-between; }
+    .tools .seg { flex: 1; } .tools .seg button { flex: 1; justify-content: center; }
+  }
 </style>
 
 </head>
@@ -627,7 +633,7 @@ async function drawChart(id) {
   const tp = sparkPath(tA, w, h, lo - 0.3, hi + 0.3), hp = sparkPath(hA, w, h, hl - 2, hh + 2);
   svg.innerHTML = `<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a4c" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a4c" stop-opacity="0"/></linearGradient></defs>
     <path d="${tp}" fill="none" stroke="#ff8a4c" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
+    <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>`;
   $("#cmin").textContent = fmt(lo) + "° min";
   $("#cmax").textContent = fmt(hi) + "° max";
 }

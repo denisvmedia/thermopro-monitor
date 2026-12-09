@@ -55,6 +55,8 @@
   .pin.sel rect { fill: #fff; } .pin.sel text { fill: #0e1622; } .pin.sel .sub { fill: #4b5d73; }
   .pin.stale text { fill: #8ea3bd; }
   .ac rect.body { fill: #f4f7fb; stroke: #0b121b; stroke-width: 1.2; }
+  .ac { cursor: pointer; }
+  .ac.sel rect.body { stroke: var(--accent, #5cc8ff); stroke-width: 2.4; }
   .ac .led { fill: #5b7089; }
   .ac.on .led { fill: var(--ok); }
   .ac.past { opacity: .35; }
@@ -666,7 +668,7 @@ function drawPlan() {
     const av = acView(a);
     if (!av) continue;
     const { pl, past, on, cool } = av;
-    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
+    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : "") + (state.acSel === a.name ? " sel" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
     if (on) {
       const f = svgEl("g", { class: "flow" }, g);
       for (const [dx, len] of [[-9, 24], [0, 30], [9, 24]]) svgEl("path", { d: `M${dx},6 q${dx * 0.6},${len / 2} ${dx * 1.4},${len}`, stroke: cool ? "var(--cool)" : "var(--warm)" }, f);
@@ -674,7 +676,7 @@ function drawPlan() {
     svgEl("rect", { class: "body", x: -16, y: -5, width: 32, height: 10, rx: 3 }, g);
     svgEl("circle", { class: "led", cx: 11, cy: 0, r: 1.8 }, g);
     svgEl("title", {}, g).textContent = av.title;
-    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
+    g.addEventListener("click", (e) => { e.stopPropagation(); if (!dragMoved && !state.editing) selectAc(a.name); });
   }
   // Sensor pins.
   for (const s of state.sensors) {
@@ -797,16 +799,30 @@ function panelView(s) {
     bars: r.rssi == null ? 0 : r.rssi > -70 ? 4 : r.rssi > -78 ? 3 : r.rssi > -86 ? 2 : 1,
   };
 }
+// An air conditioner chosen on the plan: the panel shows only it, and a
+// room shows only its sensor.
+function selectAc(name) {
+  state.acSel = name;
+  drawPlan();
+  drawDetail();
+}
 async function drawDetail() {
   const box = $("#detail");
+  const chosen = state.acs.find((a) => a.name === state.acSel);
+  if (chosen) {
+    const room = state.plan.rooms.find((r) => r.id === acPlace(chosen.name)?.room);
+    box.innerHTML = `<div class="dh"><h2>Air conditioner</h2>${room ? `<span class="seen">${esc(room.name)}</span>` : ""}</div>` + acPanel(chosen);
+    wireAc(chosen);
+    return;
+  }
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   if (!room) { box.innerHTML = `<p class="empty">Tap a room on the plan.</p>`; return; }
   const sensors = state.sensors.filter((s) => sensorPlace(s.sensor).room === room.id);
-  const acs = state.acs.filter((a) => acPlace(a.name)?.room === room.id);
+  const hasAc = state.acs.some((a) => acPlace(a.name)?.room === room.id);
   const s = sensors[0], pv = s ? panelView(s) : null;
   let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
-  if (!s && !acs.length) {
-    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.</p>`;
+  if (!s) {
+    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
     return;
   }
   if (s) {
@@ -832,10 +848,8 @@ async function drawDetail() {
       <span id="clegend"><span id="cwhen"></span> <span style="color:var(--warm)">● <b id="lt">temperature</b></span> <span style="color:var(--cool)">● <b id="lh">humidity</b></span> <span style="color:var(--ok)" title="Absolute humidity, drawn on the same scale as relative humidity at the average temperature: a flat line means the air kept the same water while it warmed and cooled.">● <b id="lw">water in air</b></span></span></div>
       <div class="plot"><div class="yax" id="ytl" style="color:var(--warm)"></div><div class="sbox" id="sbox"><svg viewBox="0 -6 300 112" preserveAspectRatio="none" id="chartsvg"></svg><div class="cross" id="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div></div><div class="yax r" id="yhl" style="color:var(--cool)"></div><div></div><div class="xax" id="xax"></div><div></div></div><div class="axes"><span id="cmin"></span><span id="cah"></span><span id="cmax"></span></div></div>`;
   }
-  for (const a of acs) html += acPanel(a);
   box.innerHTML = html;
   for (const b of box.querySelectorAll(".ranges button")) b.addEventListener("click", () => { state.range = b.dataset.r; localStorage.setItem("range", state.range); drawDetail(); });
-  for (const a of acs) wireAc(a);
   if (s) drawChart(s.sensor);
 }
 // A room chart's series from /api/history: one slot per step across the
@@ -1729,6 +1743,7 @@ async function loadUser() {
 
 function select(id) {
   state.sel = id;
+  state.acSel = null;
   localStorage.setItem("room", id);
   drawPlan();
   drawDetail();

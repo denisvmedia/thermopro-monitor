@@ -1,0 +1,25 @@
+{
+  "title": "My flat",
+  "plan": {
+    "view_box": [-28.8, -168.8, 1017.6, 917.6],
+    "outline": [[0, 0], [960, 0], [960, 720], [0, 720]],
+    "rooms": [
+      { "id": "living", "name": "Living room", "points": [[0, 0], [520, 0], [520, 420], [0, 420]] },
+      { "id": "bedroom", "name": "Bedroom", "points": [[520, 0], [960, 0], [960, 380], [520, 380]] },
+      { "id": "hall", "name": "Hallway", "small": true, "points": [[0, 420], [520, 420], [520, 380], [960, 380], [960, 500], [0, 500]], "label": [740, 440] },
+      { "id": "kitchen", "name": "Kitchen", "points": [[0, 500], [380, 500], [380, 720], [0, 720]] },
+      { "id": "bath", "name": "Bath", "small": true, "points": [[380, 500], [600, 500], [600, 720], [380, 720]] },
+      { "id": "kids", "name": "Kids' room", "points": [[600, 500], [960, 500], [960, 720], [600, 720]] },
+      { "id": "loggia", "name": "Loggia", "outside": true, "points": [[80, -140], [440, -140], [440, 0], [80, 0]] }
+    ]
+  },
+  "sensors": {
+    "A1B2": { "name": "Living room", "room": "living", "x": 260, "y": 315 },
+    "C3D4": { "name": "Bedroom", "room": "bedroom", "x": 740, "y": 285 },
+    "9C0D": { "name": "Kitchen", "room": "kitchen", "x": 190, "y": 665 },
+    "E5F6": { "name": "Loggia", "room": "loggia", "x": 260, "y": -35 }
+  },
+  "air_conditioners": {
+    "Living room": { "room": "living", "x": 520, "y": 210, "angle": 90 }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "title": "Home",
+  "plan": {
+    "view_box": [-24, -144, 848, 688],
+    "outline": [[0, 0], [800, 0], [800, 520], [0, 520]],
+    "rooms": [
+      { "id": "kitchen", "name": "Kitchen", "points": [[0, 0], [300, 0], [300, 400], [0, 400]] },
+      { "id": "living", "name": "Living room", "points": [[300, 0], [800, 0], [800, 200], [600, 200], [600, 400], [300, 400]], "label": [450, 220] },
+      { "id": "bath", "name": "Bathroom", "small": true, "points": [[600, 200], [800, 200], [800, 400], [600, 400]] },
+      { "id": "hall", "name": "Hallway", "small": true, "points": [[0, 400], [800, 400], [800, 520], [0, 520]] },
+      { "id": "balcony", "name": "Balcony", "outside": true, "points": [[400, -120], [700, -120], [700, 0], [400, 0]] }
+    ]
+  },
+  "sensors": {
+    "2F11": { "name": "Kitchen", "room": "kitchen", "x": 150, "y": 300 },
+    "4B20": { "name": "Living room", "room": "living", "x": 550, "y": 50 },
+    "7C3D": { "name": "Balcony", "room": "balcony", "x": 550, "y": -30 }
+  },
+  "air_conditioners": {
+    "Living": { "room": "living", "x": 300, "y": 200, "angle": 270 }
+  }
+}

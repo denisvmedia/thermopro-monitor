@@ -1,0 +1,150 @@
+import Foundation
+
+// The scene the Rust core builds (core/src/view.rs, `Scene`). It is the
+// same scene the parity tests compare with the web page, so drawing it as
+// it is keeps the app and the page alike.
+
+struct PlanScene: Decodable {
+    let title: String
+    let status: String
+    let layer: String
+    let auto: Bool
+    let viewBox: [Double]
+    let outline: [[Double]]
+    let rooms: [Room]
+    let heat: Heat
+    let pins: [Pin]
+    let airConditioners: [AirConditioner]
+    let top: [Tile]
+    let legend: Legend
+    let timeline: Timeline?
+    let panel: Panel?
+    let chart: Chart?
+}
+
+struct Room: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let points: [[Double]]
+    let label: [Double]
+    let labelAngle: Double
+    let small: Bool
+    let outside: Bool
+    let selected: Bool
+}
+
+struct Heat: Decodable {
+    let cols: Int
+    let rows: Int
+    let cells: [HeatCell?]
+}
+
+struct HeatCell: Decodable {
+    let room: String
+    let v: Double
+    let alpha: Double
+    let color: String
+}
+
+struct Pin: Decodable, Identifiable {
+    var id: String { sensor }
+    let sensor: String
+    let room: String?
+    let at: [Double]
+    let text: String
+    let sub: String
+    let dot: String
+    let stale: Bool
+    let lowBattery: Bool
+    let title: String
+}
+
+struct AirConditioner: Decodable, Identifiable {
+    var id: String { name }
+    let name: String
+    let room: String?
+    let at: [Double]
+    let angle: Double
+    let on: Bool
+    let past: Bool
+    let cool: Bool
+    let title: String
+}
+
+struct Tile: Decodable, Identifiable {
+    var id: String { label }
+    let icon: String
+    let background: String
+    let color: String
+    let value: String
+    let label: String
+}
+
+struct Legend: Decodable {
+    let min: String
+    let max: String
+    let stops: [Stop]
+
+    struct Stop: Decodable {
+        let at: Double
+        let color: String
+        init(from decoder: Decoder) throws {
+            var c = try decoder.unkeyedContainer()
+            at = try c.decode(Double.self)
+            color = try c.decode(String.self)
+        }
+    }
+}
+
+struct Timeline: Decodable {
+    let n: Int
+    let idx: Int
+    let live: Bool
+    let series: [Double?]
+    let lo: Double
+    let hi: Double
+}
+
+struct Panel: Decodable {
+    struct Delta: Decodable {
+        let up: Bool
+        let text: String
+    }
+    let room: String
+    let name: String
+    let sensor: String?
+    let airConditioners: [String]
+    let silent: Bool?
+    let seen: String?
+    let temperature: String?
+    let humidity: String?
+    let feel: String?
+    let delta: Delta?
+    let battery: Int?
+    let signalBars: Int?
+    let rssi: Int?
+    let dewPoint: String?
+    let water: String?
+}
+
+struct Chart: Decodable {
+    let n: Int
+    let temperature: [Double?]
+    let humidity: [Double?]
+    let water: [Double?]
+    let lo: Double
+    let hi: Double
+    let hl: Double
+    let hh: Double
+    let min: String
+    let max: String
+    let waterRange: String
+}
+
+extension PlanScene {
+    static func decode(_ json: String) throws -> PlanScene {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return try d.decode(PlanScene.self, from: Data(json.utf8))
+    }
+}

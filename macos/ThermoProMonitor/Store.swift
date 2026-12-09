@@ -1,0 +1,228 @@
+import AppKit
+import CoreBluetooth
+import Foundation
+import Observation
+
+enum Source: String, CaseIterable, Identifiable {
+    case local, server
+    var id: String { rawValue }
+    var title: String { self == .local ? "This Mac's Bluetooth" : "Server" }
+}
+
+/// What the person chose and what the core answered.
+@MainActor
+@Observable
+final class Store {
+    /// The scene of the menu bar panel: now, temperature, nothing selected.
+    var live: PlanScene?
+    /// The scene of the window, with what the person chose there.
+    var scene: PlanScene?
+    /// Whether the window is open: only then is its scene built.
+    var windowOpen = false { didSet { if windowOpen { refresh() } } }
+    var error: String?
+    var loading = false
+    /// A Bluetooth problem to show instead of the map, and whether System
+    /// Settings can fix it.
+    var bluetooth: String?
+    var bluetoothDenied = false
+
+    var layer = "t" { didSet { refresh() } }
+    var idx: Int? { didSet { refresh() } }
+    var sel: String? { didSet { refresh() } }
+    var range = "86400" { didSet { refresh() } }
+
+    var source: Source {
+        didSet {
+            UserDefaults.standard.set(source.rawValue, forKey: "source")
+            restart()
+        }
+    }
+    var serverURL: String {
+        didSet { UserDefaults.standard.set(serverURL, forKey: "serverURL") }
+    }
+
+    private var monitor: Monitor?
+    private let access = BluetoothAccess()
+    private var timer: Timer?
+    private var generation = 0
+
+    init() {
+        source = Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
+        serverURL = UserDefaults.standard.string(forKey: "serverURL") ?? ""
+        menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
+        menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") as? Bool ?? true
+        menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
+        restart()
+        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    /// The folder for the history database and the config, inside the
+    /// app's sandbox container.
+    static var dataFolder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("ThermoPro Monitor", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static var configFile: URL { dataFolder.appendingPathComponent("config.json") }
+
+    /// What the menu bar shows: the sensor ("" for the inside average)
+    /// and which readings.
+    var menuSensor: String {
+        didSet { UserDefaults.standard.set(menuSensor, forKey: "menuSensor") }
+    }
+    var menuTemperature: Bool {
+        didSet {
+            if !menuTemperature && !menuHumidity { menuHumidity = true }
+            UserDefaults.standard.set(menuTemperature, forKey: "menuTemperature")
+        }
+    }
+    var menuHumidity: Bool {
+        didSet {
+            if !menuTemperature && !menuHumidity { menuTemperature = true }
+            UserDefaults.standard.set(menuHumidity, forKey: "menuHumidity")
+        }
+    }
+
+    /// The menu bar text. The panel's scene is on the temperature layer, so
+    /// a pin's text is its temperature and its second line its humidity;
+    /// the average comes from the tiles.
+    var menuTitle: String {
+        guard let s = live else { return "–" }
+        var t: String?, h: String?
+        if menuSensor.isEmpty {
+            t = s.top.first(where: { $0.icon == "i-home" })?.value
+            h = s.top.first(where: { $0.icon == "i-drop" })?.value
+        } else if let pin = s.pins.first(where: { $0.sensor == menuSensor }) {
+            t = pin.text
+            h = pin.sub.hasSuffix("%") ? pin.sub : nil
+        } else {
+            return "–"
+        }
+        let parts = [menuTemperature ? t : nil, menuHumidity ? h : nil].compactMap { $0 }
+        return parts.isEmpty ? "–" : parts.joined(separator: " ")
+    }
+
+    var menuIcon: String { menuTemperature ? "thermometer.medium" : "drop" }
+
+    /// The sensors to choose from, by the names the plan gives them.
+    var sensors: [(id: String, title: String)] {
+        (live?.pins ?? []).map { ($0.sensor, $0.title) }
+    }
+
+    func restart() {
+        monitor = nil
+        live = nil
+        scene = nil
+        error = nil
+        bluetooth = nil
+        bluetoothDenied = false
+        generation += 1
+        switch source {
+        case .local:
+            access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
+        case .server:
+            let url = serverURL.trimmingCharacters(in: .whitespaces)
+            guard !url.isEmpty else {
+                error = "Enter the address of your thermopro-monitor in Settings."
+                return
+            }
+            open { try Monitor.server(url: url) }
+        }
+    }
+
+    private func bluetoothChanged(_ auth: CBManagerAuthorization, _ state: CBManagerState) {
+        guard source == .local else { return }
+        bluetoothDenied = false
+        switch auth {
+        case .denied, .restricted:
+            bluetooth = "Bluetooth access is off for this app. Allow it in System Settings, then come back."
+            bluetoothDenied = true
+            return
+        case .notDetermined:
+            bluetooth = "Waiting for you to allow Bluetooth…"
+            return
+        default:
+            break
+        }
+        switch state {
+        case .poweredOff:
+            bluetooth = "Bluetooth is off. Turn it on to hear the thermometers."
+        case .unsupported:
+            bluetooth = "This Mac has no Bluetooth Low Energy."
+        default:
+            bluetooth = nil
+        }
+        if monitor == nil, state == .poweredOn {
+            let config = FileManager.default.fileExists(atPath: Self.configFile.path) ? Self.configFile.path : nil
+            let db = Self.dataFolder.appendingPathComponent("history.db").path
+            open { try Monitor.local(configPath: config, databasePath: db) }
+        }
+    }
+
+    private func open(_ make: @escaping @Sendable () throws -> Monitor) {
+        let gen = generation
+        loading = true
+        Task.detached {
+            let result = Result { try make() }
+            await MainActor.run {
+                guard gen == self.generation else { return }
+                self.loading = false
+                switch result {
+                case .success(let m):
+                    self.monitor = m
+                    self.refresh()
+                case .failure(let e):
+                    self.error = "\(e)"
+                }
+            }
+        }
+    }
+
+    func refresh() {
+        guard monitor != nil else { return }
+        build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
+        guard windowOpen else { return }
+        var view: [String: Any] = ["layer": layer, "heat_cols": 72, "range": range]
+        if let idx { view["idx"] = idx }
+        if let sel { view["sel"] = sel }
+        build(view) { self.scene = $0 }
+    }
+
+    private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
+        guard let monitor,
+              let data = try? JSONSerialization.data(withJSONObject: view),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let gen = generation
+        Task.detached {
+            let result = Result { try PlanScene.decode(monitor.scene(viewJson: json)) }
+            await MainActor.run {
+                guard gen == self.generation else { return }
+                switch result {
+                case .success(let s):
+                    done(s)
+                    self.error = nil
+                case .failure(let e):
+                    self.error = "\(e)"
+                }
+            }
+        }
+    }
+
+    /// Copies a config file into the app's folder and restarts with it.
+    func useConfig(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            _ = try JSONSerialization.jsonObject(with: data)
+            try data.write(to: Self.configFile, options: .atomic)
+            restart()
+        } catch {
+            self.error = "Could not use \(url.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+}

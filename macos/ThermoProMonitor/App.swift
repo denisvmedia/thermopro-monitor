@@ -1,0 +1,89 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+struct ThermoProMonitorApp: App {
+    @State private var store = Store()
+
+    var body: some Scene {
+        MenuBarExtra {
+            Popover().environment(store)
+        } label: {
+            // The menu bar shows the inside average, like the first tile.
+            Label(store.menuTitle, systemImage: store.menuIcon)
+                .labelStyle(.titleAndIcon)
+        }
+        .menuBarExtraStyle(.window)
+
+        Window("ThermoPro Monitor", id: MainWindow.id) {
+            MainWindow().environment(store)
+        }
+        .defaultSize(width: 1040, height: 720)
+
+        Settings {
+            SettingsView().environment(store)
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(Store.self) private var store
+    @State private var url = ""
+    @State private var choosing = false
+
+    var body: some View {
+        @Bindable var store = store
+        Form {
+            Picker("Readings from", selection: $store.source) {
+                ForEach(Source.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.radioGroup)
+
+            if store.source == .server {
+                TextField("Server address", text: $url, prompt: Text("http://climate:8080"))
+                    .onSubmit { apply() }
+                HStack {
+                    Spacer()
+                    Button("Connect") { apply() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            } else {
+                LabeledContent("Floor plan and names") {
+                    VStack(alignment: .trailing) {
+                        Button("Choose config file…") { choosing = true }
+                        Text("The same config.json the server uses. Without one, every thermometer gets a square of its own.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            }
+            Section("Menu bar") {
+                Picker("Show", selection: $store.menuSensor) {
+                    Text("Inside, average").tag("")
+                    ForEach(store.sensors, id: \.id) { Text($0.title).tag($0.id) }
+                    if !store.menuSensor.isEmpty, !store.sensors.contains(where: { $0.id == store.menuSensor }) {
+                        Text("\(store.menuSensor) (not heard yet)").tag(store.menuSensor)
+                    }
+                }
+                Toggle("Temperature", isOn: $store.menuTemperature)
+                Toggle("Humidity", isOn: $store.menuHumidity)
+            }
+
+            if let error = store.error {
+                Text(error).foregroundStyle(.red).font(.callout)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .onAppear { url = store.serverURL }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
+            if case .success(let file) = result { store.useConfig(file) }
+        }
+    }
+
+    private func apply() {
+        store.serverURL = url
+        store.restart()
+    }
+}

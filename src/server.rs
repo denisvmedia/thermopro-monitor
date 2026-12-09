@@ -53,6 +53,7 @@ pub fn router(app: App) -> Router {
         .route("/", get(index))
         .route("/api/config", get(config))
         .route("/api/sensors", get(sensors))
+        .route("/api/discover", get(discover))
         .route("/api/history", get(history))
         .route("/api/timeline", get(timeline))
         .route("/api/ac", get(ac_list))
@@ -121,12 +122,35 @@ async fn config(State(app): State<App>) -> Json<ConfigAnswer> {
 struct LiveAnswer {
     scanning: bool,
     readings: Vec<Reading>,
+    heard: Vec<Reading>,
 }
 
 async fn live(State(app): State<App>) -> Json<LiveAnswer> {
     Json(LiveAnswer {
         scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
         readings: app.live.readings(),
+        heard: app.live.heard(crate::live::now()),
+    })
+}
+
+#[derive(Serialize)]
+struct DiscoverAnswer {
+    now: f64,
+    scanning: bool,
+    /// Whether this instance records only the sensors in its config file.
+    known_only: bool,
+    /// Every thermometer heard in the last ten minutes.
+    sensors: Vec<Reading>,
+}
+
+/// For finding new sensors: every thermometer in range, recorded or not.
+async fn discover(State(app): State<App>) -> Json<DiscoverAnswer> {
+    let now = crate::live::now();
+    Json(DiscoverAnswer {
+        now,
+        scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
+        known_only: app.live.known_only(),
+        sensors: app.live.heard(now),
     })
 }
 

@@ -57,7 +57,9 @@ async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
         let device = adapter.device(address)?;
         let name = device.name().await.ok().flatten().unwrap_or_default();
         let text = address.to_string();
-        if !live.wants(&text, &name) {
+        // Every thermometer is decoded, so new ones can be found even with
+        // --known-only; Live decides what to record.
+        if !crate::frame::is_thermometer(&name) {
             continue;
         }
         let data = device
@@ -68,7 +70,7 @@ async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
             .unwrap_or_default();
         let rssi = device.rssi().await.ok().flatten();
         if let Some(f) = crate::frame::decode(&data) {
-            live.record(&text, f, rssi, crate::live::now());
+            live.hear(&text, f, rssi, crate::live::now());
         }
         if !device.is_paired().await.unwrap_or(true)
             && let Err(e) = adapter.remove_device(address).await

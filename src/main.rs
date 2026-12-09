@@ -3,8 +3,8 @@
 //! JSON API and Prometheus metrics. Optionally shows and controls air
 //! conditioners through a separate service.
 
-// Without BlueZ (not Linux) the decoder and the scanner side of Live go unused.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Without a Bluetooth backend the decoder and the scanner side of Live go unused.
+#![cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 
 mod aircon;
 mod config;

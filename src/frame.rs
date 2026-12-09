@@ -66,6 +66,18 @@ pub fn decode(manufacturer_data: &HashMap<u16, Vec<u8>>) -> Option<Frame> {
     })
 }
 
+/// The ID in an advertised name: `TP358S (A1B2)` -> `A1B2`.
+///
+/// macOS does not show programs the address of a Bluetooth device, only an
+/// ID of its own, so there the sensor is known by the ID in its name. The
+/// thermometers put the last two bytes of their address there, the same
+/// four characters as on the display.
+pub fn id_from_name(name: &str) -> Option<String> {
+    let inner = name.trim_end().strip_suffix(')')?.rsplit_once('(')?.1;
+    (inner.len() == 4 && inner.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| inner.to_ascii_uppercase())
+}
+
 /// The last two bytes of an address, as the thermometer shows them:
 /// `02:00:00:00:A1:B2` -> `A1B2`.
 pub fn short_id(address: &str) -> String {
@@ -120,5 +132,10 @@ mod tests {
         assert!(!is_thermometer("iPhone"));
         assert_eq!(short_id("02:00:00:00:A1:B2"), "A1B2");
         assert_eq!(short_id("02:00:00:00:e5:f6"), "E5F6");
+        assert_eq!(id_from_name("TP358S (a1b2)").as_deref(), Some("A1B2"));
+        assert_eq!(id_from_name("TP357 (C3D4) ").as_deref(), Some("C3D4"));
+        assert_eq!(id_from_name("TP358S"), None);
+        assert_eq!(id_from_name("TP358S (G7H8)"), None);
+        assert_eq!(id_from_name("TP358S (A1B2C)"), None);
     }
 }

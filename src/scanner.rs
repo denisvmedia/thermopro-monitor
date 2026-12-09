@@ -1,4 +1,7 @@
-//! Listens to the thermometers through BlueZ (Linux only).
+//! Listens to the thermometers: through BlueZ on Linux, through
+//! CoreBluetooth (with btleplug) on macOS.
+//!
+//! On Linux:
 //!
 //! The scanner starts an LE discovery with duplicate reports on, reads each
 //! thermometer's manufacturer data when BlueZ reports the device, and then
@@ -81,9 +84,83 @@ async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
     anyhow::bail!("discovery stopped")
 }
 
-#[cfg(not(target_os = "linux"))]
+// On macOS a program sees no device addresses, so a sensor is known by the
+// ID in its advertised name (see `frame::id_from_name`). CoreBluetooth
+// delivers every advertisement with its own manufacturer data, so there is
+// no cache to clear. The first scan asks for Bluetooth access: allow it for
+// the terminal or the app that runs this program.
+#[cfg(target_os = "macos")]
+pub async fn run(live: Arc<Live>, adapter: Option<String>) {
+    if adapter.is_some() {
+        tracing::warn!("--adapter is ignored on macOS");
+    }
+    loop {
+        if let Err(e) = scan(&live).await {
+            tracing::error!("scanner: {e:#}");
+        }
+        live.scanning.store(false, Ordering::Relaxed);
+        tokio::time::sleep(Duration::from_secs(15)).await;
+    }
+}
+
+#[cfg(target_os = "macos")]
+async fn scan(live: &Live) -> anyhow::Result<()> {
+    use btleplug::api::{
+        Central, CentralEvent, CentralState, Manager as _, Peripheral, ScanFilter,
+    };
+    use btleplug::platform::Manager;
+    use futures::StreamExt;
+
+    let manager = Manager::new().await?;
+    let central = manager
+        .adapters()
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no Bluetooth adapter"))?;
+    let mut events = central.events().await?;
+    central.start_scan(ScanFilter::default()).await?;
+    tracing::info!("scanning with CoreBluetooth");
+    while let Some(event) = events.next().await {
+        let id = match event {
+            CentralEvent::StateUpdate(state) => {
+                let on = state == CentralState::PoweredOn;
+                live.scanning.store(on, Ordering::Relaxed);
+                if !on {
+                    tracing::warn!("Bluetooth is {state:?}");
+                }
+                continue;
+            }
+            CentralEvent::DeviceDiscovered(id)
+            | CentralEvent::DeviceUpdated(id)
+            | CentralEvent::ManufacturerDataAdvertisement { id, .. } => id,
+            _ => continue,
+        };
+        live.scanning.store(true, Ordering::Relaxed);
+        let Ok(p) = central.peripheral(&id).await else {
+            continue;
+        };
+        let Ok(Some(props)) = p.properties().await else {
+            continue;
+        };
+        let name = props.local_name.unwrap_or_default();
+        if !crate::frame::is_thermometer(&name) {
+            continue;
+        }
+        let Some(sensor) = crate::frame::id_from_name(&name) else {
+            tracing::debug!("no ID in the name {name:?}");
+            continue;
+        };
+        if let Some(f) = crate::frame::decode(&props.manufacturer_data) {
+            live.hear(&sensor, f, props.rssi, crate::live::now());
+        }
+    }
+    anyhow::bail!("Bluetooth events stopped")
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub async fn run(_live: Arc<Live>, _adapter: Option<String>) {
     let _ = (Ordering::Relaxed, Duration::ZERO);
-    tracing::warn!("Bluetooth scanning needs Linux with BlueZ; serving stored data only");
+    tracing::warn!("Bluetooth scanning needs Linux with BlueZ or macOS; serving stored data only");
     std::future::pending::<()>().await;
 }

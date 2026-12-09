@@ -80,6 +80,13 @@ named by the four hex digits on its display.
 
 ## Name the sensors and draw your home
 
+**The easiest way: ask an AI.** Give ChatGPT, Claude or another assistant a
+picture or a description of your floor plan with one of the tested prompts
+in [prompts/](prompts/), and it writes the whole config file. A coding agent
+on the machine with thermopro-monitor can also find your sensors, ask you
+where each one is, and check the file before you restart the service. Then
+fine-tune on the page with **Edit layout**.
+
 Give a JSON file with `--config`. The smallest one only names the sensors:
 
 ```json

@@ -5,7 +5,7 @@
 **Your ThermoPro thermometers on a live floor plan of your home, with their whole history.**
 
 [![CI](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20BlueZ-informational)](#how-it-works)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-informational)](#how-it-works)
 [![Container](https://img.shields.io/badge/container-ghcr.io-blue)](https://github.com/denisvmedia/thermopro-monitor/pkgs/container/thermopro-monitor)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -56,9 +56,12 @@ All animations and screenshots use made-up readings.
 
 ## How it works
 
-- One binary. It talks to BlueZ over the system D-Bus, so it needs Linux
-  with `bluetoothd`. It does not need root: the default D-Bus policy lets any
-  user start a discovery.
+- One binary. On Linux it talks to BlueZ over the system D-Bus, so it needs
+  `bluetoothd`. It does not need root: the default D-Bus policy lets any
+  user start a discovery. On macOS it uses CoreBluetooth; the first run asks
+  for Bluetooth access for the terminal (or the app) that starts it. macOS
+  does not show device addresses, so there the sensor ID comes from the
+  name the sensor sends, such as `TP358S (A1B2)`: the same four characters.
 - History goes to SQLite, PostgreSQL or DuckDB, one row per sensor and
   minute (about 525,000 rows a year per sensor).
 - The page, a JSON API and Prometheus metrics come from the same process.
@@ -161,8 +164,9 @@ THERMOPRO_TEST_POSTGRES=postgres://... cargo test   # also PostgreSQL (an empty 
 docker build -t thermopro-monitor .
 ```
 
-Linux builds need `libdbus-1-dev` and `pkg-config`. On other systems the
-program builds and serves stored data, without scanning.
+Linux builds need `libdbus-1-dev` and `pkg-config`. macOS builds need
+nothing extra. On other systems the program builds and serves stored data,
+without scanning.
 
 ## Credits
 

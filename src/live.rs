@@ -9,6 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::frame::{self, Frame};
 use crate::model::{Reading, Sample};
 
+/// How long a thermometer stays in the discovery list after its last
+/// advertisement.
+pub const HEARD_FOR: f64 = 600.0;
+
 pub fn now() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -23,6 +27,9 @@ pub struct Live {
     /// Record only the sensors in the file.
     known_only: bool,
     latest: RwLock<HashMap<String, Reading>>,
+    /// Every thermometer heard, recorded or not, for finding new sensors.
+    /// Kept in memory only, for HEARD_FOR seconds.
+    heard: RwLock<HashMap<String, Reading>>,
     counts: RwLock<HashMap<String, u64>>,
     pub scanning: AtomicBool,
     pub write_errors: AtomicU64,
@@ -37,14 +44,58 @@ impl Live {
         })
     }
 
+    pub fn known_only(&self) -> bool {
+        self.known_only
+    }
+
     pub fn names(&self) -> &BTreeMap<String, String> {
         &self.names
     }
 
-    /// Whether to read a device with this address and name.
-    pub fn wants(&self, address: &str, name: &str) -> bool {
-        frame::is_thermometer(name)
-            && (!self.known_only || self.names.contains_key(&frame::short_id(address)))
+    /// Takes one decoded advertisement of any thermometer: remembers it for
+    /// discovery, and records it when this instance records that sensor.
+    pub fn hear(&self, address: &str, f: Frame, rssi: Option<i16>, seen: f64) {
+        let sensor = frame::short_id(address);
+        self.note_heard(Reading {
+            name: sensor.clone(),
+            sensor: sensor.clone(),
+            temperature: f.temperature,
+            humidity: f.humidity,
+            battery: f.battery,
+            rssi,
+            seen,
+        });
+        if !self.known_only || self.names.contains_key(&sensor) {
+            self.record(address, f, rssi, seen);
+        }
+    }
+
+    /// Takes a thermometer that another instance heard, recorded or not.
+    pub fn note_heard(&self, mut r: Reading) {
+        if let Some(name) = self.names.get(&r.sensor) {
+            r.name = name.clone();
+        }
+        let mut heard = self.heard.write().unwrap();
+        if heard.get(&r.sensor).is_some_and(|old| old.seen >= r.seen) {
+            return;
+        }
+        heard.retain(|_, old| r.seen - old.seen < HEARD_FOR);
+        heard.insert(r.sensor.clone(), r);
+    }
+
+    /// The thermometers heard in the last HEARD_FOR seconds, strongest
+    /// signal first.
+    pub fn heard(&self, now: f64) -> Vec<Reading> {
+        let mut out: Vec<Reading> = self
+            .heard
+            .read()
+            .unwrap()
+            .values()
+            .filter(|r| now - r.seen < HEARD_FOR)
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| b.rssi.cmp(&a.rssi).then(a.sensor.cmp(&b.sensor)));
+        out
     }
 
     /// Takes one decoded advertisement.
@@ -71,6 +122,7 @@ impl Live {
     /// Takes a reading that another instance decoded. Older or repeated
     /// readings are ignored; the name comes from this instance's config.
     pub fn merge(&self, mut r: Reading) {
+        self.note_heard(r.clone());
         if self.known_only && !self.names.contains_key(&r.sensor) {
             return;
         }
@@ -250,13 +302,34 @@ mod tests {
     #[test]
     fn known_only_and_names() {
         let live = Live::new(BTreeMap::from([("A1B2".into(), "Balcony".into())]), true);
-        assert!(live.wants("02:00:00:00:A1:B2", "TP358S (A1B2)"));
-        assert!(!live.wants("02:00:00:00:00:01", "TP358S (0001)"));
-        assert!(!live.wants("02:00:00:00:A1:B2", "Phone"));
+        live.hear("02:00:00:00:A1:B2", frame(4.0), None, 1.0);
+        live.hear("02:00:00:00:00:01", frame(20.0), None, 1.0);
+        assert_eq!(live.readings().len(), 1);
+        assert_eq!(live.readings()[0].name, "Balcony");
         let open = Live::new(BTreeMap::new(), false);
-        assert!(open.wants("02:00:00:00:00:01", "TP357 (0001)"));
-        open.record("02:00:00:00:00:01", frame(20.0), None, 1.0);
+        open.hear("02:00:00:00:00:01", frame(20.0), None, 1.0);
         assert_eq!(open.readings()[0].name, "0001");
+    }
+
+    #[test]
+    fn hear_lists_sensors_that_are_not_recorded() {
+        let live = Live::new(BTreeMap::from([("A1B2".into(), "Balcony".into())]), true);
+        live.hear("02:00:00:00:A1:B2", frame(4.0), Some(-80), 100.0);
+        live.hear("02:00:00:00:C3:D4", frame(21.0), Some(-60), 100.0);
+        // Only the known sensor is recorded ...
+        assert_eq!(live.readings().len(), 1);
+        // ... but both are heard, the stronger first, with config names.
+        let heard = live.heard(101.0);
+        assert_eq!(
+            heard.iter().map(|r| r.sensor.as_str()).collect::<Vec<_>>(),
+            ["C3D4", "A1B2"]
+        );
+        assert_eq!(heard[1].name, "Balcony");
+        // An older advertisement does not replace a newer one, and old
+        // ones drop out of the list.
+        live.hear("02:00:00:00:C3:D4", frame(30.0), Some(-60), 50.0);
+        assert_eq!(live.heard(101.0)[0].temperature, 21.0);
+        assert!(live.heard(100.0 + HEARD_FOR + 1.0).is_empty());
     }
 
     #[test]

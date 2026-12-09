@@ -18,6 +18,10 @@ use crate::model::Reading;
 pub struct LiveAnswer {
     pub scanning: bool,
     pub readings: Vec<Reading>,
+    /// Every thermometer the scanner hears, recorded or not. Missing from
+    /// older versions.
+    #[serde(default)]
+    pub heard: Vec<Reading>,
 }
 
 pub async fn run(live: Arc<Live>, base: String) {
@@ -31,6 +35,9 @@ pub async fn run(live: Arc<Live>, base: String) {
         match pull(&client, &url).await {
             Ok(answer) => {
                 live.scanning.store(answer.scanning, Ordering::Relaxed);
+                for r in answer.heard {
+                    live.note_heard(r);
+                }
                 for r in answer.readings {
                     live.merge(r);
                 }

@@ -98,6 +98,18 @@
   .editing:not(.rooms-mode) .devlist { display: flex; }
   .dev { display: grid; grid-template-columns: 22px minmax(110px, 190px) 1fr auto; gap: 8px; align-items: center; background: rgba(0,0,0,.22); border-radius: 10px; padding: 5px 6px 5px 8px; }
   .editbar .dev span { flex: none; min-width: 0; }
+  .devhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #ffe7a6; padding: 2px 2px 4px; }
+  .devhead .live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(111,224,176,.6); animation: ping 1.8s ease-out infinite; flex: none; }
+  .devhead .live.off { background: var(--bad); animation: none; }
+  @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(111,224,176,0); } 100% { box-shadow: 0 0 0 0 rgba(111,224,176,0); } }
+  @media (prefers-reduced-motion: reduce) { .devhead .live { animation: none; } }
+  .editbar .devhead span { flex: none; min-width: 0; }
+  .editbar .devhead .msg { flex: 1 1 260px; }
+  .devadd { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .devadd input { background: rgba(0,0,0,.3); border: 1px solid rgba(255,207,90,.35); color: var(--ink); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; }
+  .devadd #addid { width: 70px; text-transform: uppercase; font-family: ui-monospace, monospace; }
+  .devadd #addname { width: 140px; }
+  .dev .new { background: var(--ok); color: #0e1622; border-radius: 6px; padding: 0 5px; font-weight: 700; font-size: 11px; }
   .dev:hover, .dev:focus-within { background: rgba(0,0,0,.38); }
   .dev .mark { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgba(10,16,26,.86); }
   .dev .mark i { width: 8px; height: 8px; border-radius: 50%; }
@@ -113,6 +125,38 @@
   .pin.hl, .ac.hl { animation: hl 1s ease-in-out infinite; }
   @keyframes hl { 50% { opacity: .55; } }
   @media (prefers-reduced-motion: reduce) { .pin.hl, .ac.hl { animation: none; } }
+  dialog.find { width: min(640px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 24px)); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--ink); padding: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  dialog.find::backdrop { background: rgba(5,9,15,.65); backdrop-filter: blur(3px); }
+  .find h2 { margin: 0; font-size: 18px; font-weight: 650; }
+  .find .top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .find .close { margin-left: auto; }
+  .radar { width: 40px; height: 40px; border-radius: 50%; flex: none; position: relative; background: radial-gradient(circle, rgba(111,224,176,.25) 0 18%, transparent 19% 44%, rgba(111,224,176,.18) 45% 47%, transparent 48% 72%, rgba(111,224,176,.14) 73% 75%, transparent 76%); overflow: hidden; }
+  .radar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(111,224,176,.55), transparent 30%); animation: sweep 2.2s linear infinite; }
+  .radar.off::after { display: none; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .radar::after { animation: none; } }
+  .find .lead { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
+  .find .tip { background: var(--panel2); border-radius: 12px; padding: 9px 12px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .find .tip b { color: var(--ink); }
+  .finds { display: flex; flex-direction: column; gap: 6px; }
+  .fnd { display: grid; grid-template-columns: 46px 1fr auto; gap: 4px 12px; align-items: center; background: var(--bg); border-radius: 12px; padding: 9px 10px; border: 1px solid transparent; transition: border-color .3s, background .3s; }
+  .fnd.warm { border-color: var(--warm); background: rgba(255,138,76,.08); }
+  .fnd .id { font: 700 14px ui-monospace, monospace; letter-spacing: .04em; }
+  .fnd .rd { font: 700 17px/1.1 var(--num); font-variant-numeric: tabular-nums; }
+  .fnd .rd small { font: 600 12px var(--num); color: var(--muted); margin-left: 6px; }
+  .fnd .rd .up { color: var(--warm); font-size: 12px; margin-left: 6px; }
+  .fnd .st { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
+  .fnd .st b { color: var(--ink); font-weight: 600; }
+  .fnd .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; vertical-align: -2px; margin-right: 6px; }
+  .fnd .bars i { width: 3px; border-radius: 1px; background: var(--line); }
+  .fnd .bars i.on { background: var(--cool); }
+  .fnd .act { display: inline-flex; gap: 6px; }
+  .fnd .act input { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; width: 150px; }
+  .fnd .act .btn { background: var(--warn); color: #1b1404; }
+  .fnd .act .btn.done { background: var(--panel2); color: var(--ok); }
+  .fnd .tag { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 700; background: var(--ok); color: #0e1622; margin-right: 6px; }
+  .find .empty { text-align: center; color: var(--muted); padding: 24px 8px; font-size: 14px; }
+  @media (max-width: 560px) { .fnd { grid-template-columns: 46px 1fr; } .fnd .act { grid-column: 1 / -1; } .fnd .act input { flex: 1; width: auto; } }
   .unsaved { border: 0; border-radius: 999px; background: var(--warn); color: #1b1404; font-size: 12px; font-weight: 650; padding: 4px 10px; cursor: pointer; white-space: nowrap; margin-right: auto; }
   .unsaved[hidden] { display: none; }
   #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
@@ -290,6 +334,12 @@
   <aside class="detail" id="detail"></aside>
 </div>
 <div id="toast" role="status" hidden></div>
+<dialog class="find" id="finder" aria-labelledby="findtitle">
+  <div class="top"><div class="radar" id="radar"></div><div><h2 id="findtitle">Find sensors</h2></div><button class="btn close" id="findclose">Close</button></div>
+  <p class="lead" id="findlead"></p>
+  <div class="tip">Not sure which sensor is which? <b>Hold one in your hand.</b> Its temperature starts to climb within a minute, and its row lights up here.</div>
+  <div class="finds" id="finds" aria-live="polite"></div>
+</dialog>
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-therm" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
   <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/></symbol>
@@ -1127,17 +1177,41 @@ function renderDevices() {
   const box = $("#devlist");
   if (!state.editing || roomsMode()) { box.replaceChildren(); return; }
   const roomName = (id) => state.plan.rooms.find((r) => r.id === id)?.name;
-  const ids = [...new Set([...state.sensors.map((s) => s.sensor), ...Object.keys(state.cfg.sensors)])].sort();
+  const saved = savedLayout().sensors || {};
+  const ids = [...new Set([...state.sensors.map((s) => s.sensor), ...Object.keys(state.cfg.sensors), ...Object.keys(saved)])].sort();
   const rows = [];
+  // How devices get here: sensors are found by the running scan, or added
+  // by the ID on their display; air conditioners come from their service.
+  const heard = state.sensors.filter((s) => s.reading && state.now - s.reading.seen <= STALE).length;
+  const head = el("div", { class: "devhead" }, `
+    <span class="live${state.scanning ? "" : " off"}"></span>
+    <span class="msg">${state.scanning
+      ? `Listening for sensors: ${heard} heard now. A new one shows up here within a minute of being switched on near the receiver, marked <b>new</b>.`
+      : "Not scanning for sensors, so new ones cannot be found. You can still add one by its ID."}
+      ${state.acEnabled ? "Air conditioners come from the air conditioner service." : "No air conditioner service is set (--aircon-url)."}</span>
+    <span class="devadd"><input id="addid" maxlength="4" placeholder="ID" aria-label="ID of a sensor to add, the four characters on its display"><input id="addname" maxlength="40" placeholder="Name" aria-label="Name of the sensor to add"><button class="btn" id="addsensor">Add sensor</button><button class="btn" id="findbtn" aria-pressed="false">Find sensors</button></span>`);
+  const add = () => {
+    const id = head.querySelector("#addid").value.trim().toUpperCase(), name = head.querySelector("#addname").value.trim();
+    if (!/^[0-9A-F]{4}$/.test(id)) { toast("A sensor ID is the four characters on its display, 0-9 and A-F, such as A1B2."); return; }
+    if (ids.includes(id)) { toast(`Sensor ${id} is already in the list.`); return; }
+    editDevice("sensors", id, { name: name || "Sensor " + id });
+    updateUnsaved();
+    renderDevices();
+    toast(`Added ${id}. Drag it from the top row onto the plan once it is heard.`);
+  };
+  head.querySelector("#addsensor").addEventListener("click", add);
+  head.querySelector("#findbtn").addEventListener("click", openFinder);
+  for (const i of head.querySelectorAll("input")) i.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  rows.push(head);
   for (const id of ids) {
     const s = state.sensors.find((x) => x.sensor === id), pl = sensorPlace(id), r = s?.reading;
     const v = r ? r.temperature : null, silent = !r || state.now - r.seen > STALE;
-    const where = pl.tray ? `<span class="warn">not on the plan yet: drag it in from the top row</span>` : pl.at ? `in <b>${esc(roomName(pl.room) || "no room")}</b>` : "not on the plan";
+    const where = !s ? (state.heardIds?.has(id) ? "heard nearby; recording starts once the config is copied and the service restarted" : "waiting for its first reading") : pl.tray ? `<span class="warn">not on the plan yet: drag it in from the top row</span>` : pl.at ? `in <b>${esc(roomName(pl.room) || "no room")}</b>` : "not on the plan";
     const reading = r ? `${fmt(r.temperature)}°, ${fmt(r.humidity, 0)}%` : "";
     const row = el("div", { class: "dev", "data-dev": "s:" + id }, `
       <span class="mark"><i style="background:${v == null ? "#5b7089" : css(color(v, "t"))}"></i></span>
       <input type="text" value="${esc(sensorName(id) === id ? "" : sensorName(id))}" placeholder="Name for ${esc(id)}" aria-label="Name of sensor ${esc(id)}" maxlength="40">
-      <span class="meta">${esc(id)}${reading ? " · " + reading : ""}${silent ? ` · <span class="warn">${s ? "silent" : "not heard"}</span>` : ""} · ${where}</span>
+      <span class="meta">${!state.cfg.sensors[id] && !saved[id] ? `<span class="new">new</span> ` : ""}${esc(id)}${reading ? " · " + reading : ""}${silent && !state.heardIds?.has(id) ? ` · <span class="warn">${s ? "silent" : "not heard"}</span>` : ""} · ${where}</span>
       ${pl.at && !pl.tray ? `<button class="btn" data-off>Take off the plan</button>` : "<span></span>"}`);
     row.querySelector("input").addEventListener("input", (e) => { editDevice("sensors", id, { name: e.target.value.trim() }); drawPlan(); drawDetail(); updateUnsaved(); });
     rows.push(row);
@@ -1154,6 +1228,7 @@ function renderDevices() {
   }
   for (const row of rows) {
     const key = row.dataset.dev;
+    if (!key) continue;
     const hl = (on) => { state.hl = on ? key : null; drawPlan(); };
     row.addEventListener("pointerenter", () => hl(true));
     row.addEventListener("pointerleave", () => hl(false));
@@ -1168,7 +1243,81 @@ function renderDevices() {
     });
   }
   box.replaceChildren(...rows);
-  if (!rows.length) box.innerHTML = `<div class="dev"><span></span><span class="meta">No sensors heard yet and none in the config file.</span></div>`;
+}
+// ---------- finding sensors ----------
+// Lists every thermometer in range, recorded or not (/api/discover), every
+// two seconds while open. The temperature each one had when the window
+// opened is kept, so a sensor warmed in the hand stands out.
+const finder = { timer: null, first: {} };
+function openFinder() {
+  finder.first = {};
+  $("#finds").innerHTML = "";
+  $("#finder").showModal();
+  pollFinder();
+  finder.timer = setInterval(pollFinder, 2000);
+}
+function closeFinder() {
+  clearInterval(finder.timer);
+  finder.timer = null;
+  if ($("#finder").open) $("#finder").close();
+  renderDevices();
+}
+async function pollFinder() {
+  let d;
+  try { d = await getJSON("api/discover"); } catch { $("#findlead").textContent = "Cannot reach the service. Trying again..."; return; }
+  state.now = d.now;
+  state.heardIds = new Set(d.sensors.map((r) => r.sensor));
+  $("#radar").classList.toggle("off", !d.scanning);
+  $("#findlead").textContent = d.scanning
+    ? `Listening. Every ThermoPro in range shows up within a minute of being switched on. ${d.sensors.length} heard${d.known_only ? ". The service records only the sensors in its config file, so new ones start recording after you copy the config and restart it." : "."}`
+    : "The service is not scanning for sensors right now, so nothing new can be found. Check the Bluetooth adapter or the scanner it reads from.";
+  const box = $("#finds"), active = document.activeElement;
+  if (box.contains(active) && active.tagName === "INPUT") { updateFinds(d); return; }
+  const roomName = (id) => state.plan?.rooms.find((r) => r.id === id)?.name;
+  const rows = d.sensors.map((r) => {
+    finder.first[r.sensor] ??= r.temperature;
+    const known = state.cfg.sensors[r.sensor] || savedLayout().sensors?.[r.sensor];
+    const pl = known ? sensorPlace(r.sensor) : null;
+    const status = !known ? `<span class="tag">new</span>Not in the config yet. Give it a name to add it.`
+      : pl?.at && !pl.tray ? `<b>${esc(sensorName(r.sensor))}</b>, on the plan in ${esc(roomName(pl.room) || "no room")}`
+      : `<b>${esc(sensorName(r.sensor))}</b>, not on the plan yet`;
+    const row = el("div", { class: "fnd", "data-id": r.sensor }, `
+      <span class="id">${esc(r.sensor)}</span>
+      <span class="rd"></span>
+      <span class="act">${known ? "" : `<input placeholder="Name" maxlength="40" aria-label="Name for sensor ${esc(r.sensor)}"><button class="btn">Add</button>`}</span>
+      <span class="st"><span class="bars"></span>${status}</span>`);
+    if (!known) {
+      const input = row.querySelector("input"), btn = row.querySelector("button");
+      const addIt = () => {
+        editDevice("sensors", r.sensor, { name: input.value.trim() || "Sensor " + r.sensor });
+        updateUnsaved();
+        drawAll();
+        btn.textContent = "Added"; btn.classList.add("done"); btn.disabled = true; input.disabled = true;
+        toast(d.known_only ? `Added ${r.sensor}. Copy config and restart the service to start recording it.` : `Added ${r.sensor}. Drag it from the top row onto the plan.`);
+      };
+      btn.addEventListener("click", addIt);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") addIt(); });
+    }
+    return row;
+  });
+  box.replaceChildren(...rows);
+  if (!rows.length) box.innerHTML = `<div class="empty">No thermometers heard yet. Switch one on, or bring it closer to the receiver.</div>`;
+  updateFinds(d);
+}
+// Refreshes readings, signal and the warm-hand highlight in place.
+function updateFinds(d) {
+  const rises = d.sensors.map((r) => r.temperature - (finder.first[r.sensor] ?? r.temperature));
+  const top = Math.max(0, ...rises);
+  d.sensors.forEach((r, i) => {
+    const row = $("#finds").querySelector(`[data-id="${r.sensor}"]`);
+    if (!row) return;
+    const rise = rises[i], warm = rise >= 0.4 && rise === top;
+    row.classList.toggle("warm", warm);
+    row.querySelector(".rd").innerHTML = `${fmt(r.temperature)}°<small>${fmt(r.humidity, 0)}%</small>${rise >= 0.2 ? `<span class="up">+${fmt(rise)}° since you opened this${warm ? ": this is the one in your hand" : ""}</span>` : ""}`;
+    const lv = r.rssi == null ? 0 : r.rssi > -65 ? 4 : r.rssi > -75 ? 3 : r.rssi > -85 ? 2 : 1;
+    row.querySelector(".bars").innerHTML = [5, 8, 11, 14].map((h, k) => `<i class="${k < lv ? "on" : ""}" style="height:${h}px"></i>`).join("");
+    row.querySelector(".bars").title = r.rssi == null ? "" : `Signal ${r.rssi} dBm`;
+  });
 }
 const unitsPerPx = () => state.plan.viewBox[2] / ($("#plan").clientWidth || 600);
 function drawGrid(svg) {
@@ -1365,6 +1514,8 @@ function setupDrawing(plan, toSvg) {
   plan.addEventListener("pointerup", end);
   plan.addEventListener("pointercancel", end);
   plan.addEventListener("lostpointercapture", end);
+  $("#findclose").addEventListener("click", closeFinder);
+  $("#finder").addEventListener("close", closeFinder);
   $("#addroom").addEventListener("click", () => { R.adding = !R.adding; R.sel = R.corner = null; syncTools(); drawPlan(); });
   $("#undo").addEventListener("click", undo);
   $("#delroom").addEventListener("click", deleteRoom);
@@ -1391,6 +1542,7 @@ async function loadSensors() {
   state.sensors = d.sensors;
   state.now = d.now;
   const st = $("#status");
+  state.scanning = d.scanning;
   st.textContent = d.scanning ? "Live" : "Not scanning";
   st.classList.toggle("bad", !d.scanning);
 }
@@ -1506,7 +1658,15 @@ async function start() {
   drawAll();
   // Live readings every 15 s, the timeline every 5 min, sign-in state on focus.
   setInterval(async () => {
-    if (document.hidden || state.editing) return;
+    if (document.hidden) return;
+    if (state.editing) {
+      // While placing devices, keep finding new sensors; never redraw under
+      // a drag, a drawing or a field being typed in.
+      if (roomsMode() || document.body.classList.contains("dragging") || $("#devlist").contains(document.activeElement)) return;
+      try { await loadSensors(); } catch { return; }
+      drawHeat(); drawPlan(); renderDevices();
+      return;
+    }
     try { await Promise.all([loadSensors(), loadAc()]); } catch { $("#status").textContent = "Offline"; $("#status").classList.add("bad"); return; }
     drawHeat(); drawPlan(); drawTop();
     if (Object.keys(acLocal).length || pendingTimer) redrawAc(); else drawDetail();

@@ -844,6 +844,8 @@ const historyURL = (id) => {
   const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
   return `api/history?sensor=${encodeURIComponent(id)}&from=${from}&to=${to}&points=300`;
 };
+// A light grid behind a chart: four rows and four columns.
+const chartGrid = (w, h) => '<g stroke="rgba(255,255,255,.07)" stroke-width="1">' + [1, 2, 3].map((i) => `<line x1="0" x2="${w}" y1="${(h * i) / 4}" y2="${(h * i) / 4}" vector-effect="non-scaling-stroke"/><line y1="0" y2="${h}" x1="${(w * i) / 4}" x2="${(w * i) / 4}" vector-effect="non-scaling-stroke"/>`).join("") + "</g>";
 async function drawChart(id) {
   let data;
   try { data = await getJSON(historyURL(id)); } catch { return; }
@@ -854,6 +856,7 @@ async function drawChart(id) {
   const { tA, hA, eA, lo, hi, hl, hh } = c;
   const tp = sparkPath(tA, w, h, lo - 0.3, hi + 0.3), hp = sparkPath(hA, w, h, hl - 2, hh + 2), ap = sparkPath(eA, w, h, hl - 2, hh + 2);
   svg.innerHTML = `<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a4c" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a4c" stop-opacity="0"/></linearGradient></defs>
+    ${chartGrid(w, h)}
     <path d="${tp}" fill="none" stroke="#ff8a4c" stroke-width="2" vector-effect="non-scaling-stroke"/>
     <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>
     <path d="${ap}" fill="none" stroke="#6fe0b0" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;

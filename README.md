@@ -69,17 +69,15 @@ Give a JSON file with `--config`. The smallest one only names the sensors:
 { "sensors": { "A1B2": { "name": "Living room" }, "C3D4": { "name": "Balcony" } } }
 ```
 
-With a `plan` the page draws your rooms instead of tiles. See
-[examples/config.json](examples/config.json). Rooms are polygons in any
-coordinate system you like; `view_box` says which part to show. A room with
-`"outside": true` (a balcony) is colored only by its own sensor and counts as
-outside.
+With a `plan` the page draws your rooms instead of tiles. You draw it on
+the page: press **Edit layout**, then **Draw rooms**. Add rooms as
+rectangles and drag their corners, optionally over a picture of your floor
+plan. Then switch to **Place devices**, drag the sensors and air
+conditioners where they are, and press **Copy config**: you get the whole
+file with the rooms and positions filled in.
 
-You do not have to measure where each sensor sits. Open the page, press
-**Edit layout**, drag the sensors and air conditioners where they are, and
-press **Copy config**: you get the whole file with the positions filled in.
-
-[docs/floor-plan.md](docs/floor-plan.md) walks through drawing a plan step by step.
+[docs/floor-plan.md](docs/floor-plan.md) walks through it step by step and
+describes every field, if you prefer to write the plan by hand.
 
 ## Options
 

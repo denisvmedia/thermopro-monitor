@@ -1,54 +1,59 @@
 # Draw your floor plan
 
 The page can show your home as a map, colored by temperature or humidity.
-You describe the map in the config file (`--config`). This guide walks
-through it from an empty file. The finished example is
-[examples/config.json](../examples/config.json).
+You draw the map on the page itself, then copy the result into the config
+file (`--config`). Nothing on the server changes until you do.
 
-You draw the rooms by hand, as numbers in the file. You do not need to
-measure where the sensors and air conditioners are: you drag them on the
-page and copy the result.
+![Drawing a flat over a picture of its floor plan: four rooms, a corner moved, then the sensors dragged into place](screenshots/draw-rooms.gif)
 
-## 1. Name the sensors
+## Draw it on the page
 
-Each ThermoPro shows a four-character ID, such as `A1B2`. It is the end of
-the Bluetooth address, and the page lists every sensor it hears by this ID.
-Start with names only:
+1. Open the page and press **Edit layout** (the button with the arrows).
+   Without a plan in the config, the editor opens on **Draw rooms**.
+2. Optional: press **Trace a picture** and pick an image of your floor plan,
+   for example a photo or a screenshot from the listing. It shows under a
+   grid, and you draw over it. The picture stays in this browser only.
+3. Press **Add room** and drag across the plan to draw a rectangle. Type the
+   room's name in the field that appears.
+4. Change the shape:
+   - drag a corner to move it. Corners snap to the grid and to the corners
+     of other rooms. Hold Alt to place a corner off the grid;
+   - drag the **+** in the middle of a wall to add a corner there, for an
+     L-shaped room or a hallway;
+   - tap a corner and press **Delete corner** to remove it.
 
-```json
-{
-  "title": "Home",
-  "sensors": {
-    "A1B2": { "name": "Living room" },
-    "C3D4": { "name": "Balcony" }
-  }
-}
-```
+   Corners that sit at the same spot belong to every room that meets there
+   and move together, so neighbors stay joined. Draw the rooms edge to
+   edge: a gap or an overlap shows on the map.
+5. Select a room to rename it, mark it **Outside** (a balcony or loggia), or
+   give it a **Small name** (a hallway or a closet). Drag a room's name to
+   move it. Drag a selected room to move it whole.
+6. Switch to **Place devices**. Sensors and air conditioners that have no
+   place yet wait in a row at the top of the plan. Drag each one where it
+   really is. An air conditioner sticks to the nearest wall and turns to
+   blow into the room.
+7. Press **Copy config**. You get the whole config file, with the rooms and
+   every position. Replace your file with it and restart the service.
 
-Restart the service and open the page. You see one tile per sensor. This
-already works; the plan is optional.
+**Undo** (or Ctrl+Z, Cmd+Z on a Mac) steps back through your changes in
+this session. Delete or Backspace removes the selected corner or room.
+**Reset** throws away everything you changed in this browser and goes back
+to the config file; it asks you to tap a second time first.
 
-## 2. Pick a coordinate system
+Your drawing is saved in the browser as you go, so a reload keeps it. It is
+not shared with other browsers until you copy it into the config file.
 
-Rooms are polygons: lists of `[x, y]` corners. Any unit works, as long as
-you use the same one everywhere. Two easy choices:
+## Units
 
-- **Centimeters** from a floor plan with dimensions. A 4.2 m wall is 420.
-- **Pixels** of a floor plan picture. Open the picture in any editor that
-  shows the cursor position (GIMP, Figma, Inkscape, even Paint) and read
-  the corners off it.
+The plan has no fixed unit. A new empty plan is 1000 by 750, which works
+well as centimeters: a 10 by 7.5 m flat. With a traced picture, one unit is
+one pixel of the picture (scaled down to at most 2000 pixels). The grid
+step adapts to the size of the plan.
 
-`x` grows to the right and `y` grows **down**, as on a screen. The top-left
-corner of the flat is a good `[0, 0]`.
+## What the file looks like
 
-`view_box` is the part of that space the page shows: `[x, y, width, height]`.
-Leave a small margin around the flat so the outer walls are not cut off.
-
-## 3. Draw the rooms
-
-Go around each room and write down its corners in order, clockwise or
-counter-clockwise, without repeating the first one at the end. A
-rectangle needs four corners; an L-shaped hallway needs six.
+You can also write the plan by hand, or fix details in the copied file.
+The finished example is [examples/config.json](../examples/config.json).
 
 ```json
 {
@@ -66,72 +71,42 @@ rectangle needs four corners; an L-shaped hallway needs six.
     ]
   },
   "sensors": {
-    "A1B2": { "name": "Living room", "room": "living" },
-    "C3D4": { "name": "Balcony", "room": "balcony" }
+    "A1B2": { "name": "Living room", "room": "living", "x": 120, "y": 110 },
+    "C3D4": { "name": "Balcony", "room": "balcony", "x": 305, "y": 265 }
+  },
+  "air_conditioners": {
+    "Living room": { "room": "living", "x": 45, "y": 17, "angle": 0 }
   }
 }
 ```
 
-Each room has:
+`x` grows to the right and `y` grows **down**, as on a screen.
 
 | Field | Meaning |
 |---|---|
-| `id` | A short name of your choice. Sensors and air conditioners refer to it. |
-| `name` | The text drawn in the room. |
-| `points` | The corners. At least three. |
-| `label` | Optional. Where the name goes, as `[x, y]`. Default: the middle of the corners. |
-| `label_angle` | Optional. Turns the name, in degrees. Useful for a long narrow corridor. |
-| `small` | Optional. A smaller name, for a hallway or a closet. |
-| `outside` | Optional. A balcony or loggia. It is colored by its own sensor only, and its reading is shown as "Outside". |
-
-`outline` is optional. It is drawn as a thicker line, for the outer walls.
-
-Neighboring rooms share corners: the wall between the living room and the
-hallway above is `[10, 200]` to `[250, 200]` in both. If two rooms overlap
-or leave a gap, the map shows it, so it is easy to spot and fix.
+| `view_box` | The part of the plan to show: `[x, y, width, height]`. The editor sets it to the rooms plus a small margin. |
+| `outline` | Optional. Drawn as a thicker line, for the outer walls. The editor moves its corners together with the rooms' corners, but does not draw a new one. |
+| `rooms[].id` | A short name. Sensors and air conditioners refer to it. The editor names new rooms `room-1`, `room-2` and so on; the ID stays when you rename the room. |
+| `rooms[].name` | The text drawn in the room. |
+| `rooms[].points` | The corners, in order around the room, at least three. |
+| `rooms[].label` | Optional. Where the name goes. Default: the middle of the corners. |
+| `rooms[].label_angle` | Optional. Turns the name, in degrees. Useful for a long narrow corridor. |
+| `rooms[].small` | Optional. A smaller name. |
+| `rooms[].outside` | Optional. A balcony or loggia: colored by its own sensor only, and shown as "Outside" at the top of the page. |
+| `sensors` | Keyed by the four-character ID on the sensor's display. `name`, `room`, `x`, `y` are all optional. |
+| `air_conditioners` | Keyed by the name the air conditioner service reports. `angle` is the way the unit blows, in degrees; 0 is down the plan. |
 
 A room without a sensor is still colored: the page blends the readings of
-the sensors around it. Indoor rooms never take color from an `outside`
-room, so a cold balcony does not paint the living room blue.
+the sensors around it. Indoor rooms never take color from an outside room,
+so a cold balcony does not paint the living room blue.
 
-## 4. Put the sensors in their rooms
-
-Give each sensor the `room` it is in, as in the example above. Restart the
-service. The page now draws your plan, with each sensor just below the
-room's name.
-
-The service checks the file at start. A room `id` used twice, a sensor in
-a room that does not exist, or a room with fewer than three corners stops
-it with a message that says which one.
-
-## 5. Add the air conditioners
-
-Air conditioners are listed by the name the air conditioner service
-reports. Give each one a rough position, anywhere in its room; you will
-drag it to the wall in the next step. One without `x` and `y` is not drawn.
-
-```json
-"air_conditioners": {
-  "Living room": { "room": "living", "x": 100, "y": 20 }
-}
-```
-
-## 6. Place everything on the page
-
-Open the page and press **Edit layout**. Drag each sensor to where it
-really stands. Drag each air conditioner near its wall: it sticks to the
-nearest wall and turns to blow into the room.
-
-Your moves are saved in this browser only, so nothing changes for other
-people yet. When it looks right, press **Copy config**. You get the whole
-config file with every position filled in. Replace your file with it and
-restart the service. **Reset** drops the moves saved in the browser and
-goes back to the file.
+The service checks the file at start. A room ID used twice, a sensor in a
+room that does not exist, or a room with fewer than three corners stops it
+with a message that says which one.
 
 ## Tips
 
-- Start with a few rough rectangles to check the idea, then refine the
-  shapes. The colors already make sense with rough rooms.
-- A name is in the wrong place or overlaps a sensor: set `label`.
-- After you edit the file by hand, press **Reset** in the browser, or the
-  positions saved there keep winning over the file.
+- After you edit the file by hand, press **Reset** in the browser where you
+  drew, or the drawing saved there keeps winning over the file.
+- A traced picture over an existing plan is stretched to the plan's width.
+  It lines up best when you start an empty plan from the picture.

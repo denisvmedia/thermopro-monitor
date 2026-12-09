@@ -32,6 +32,12 @@ file (`--config`). Nothing on the server changes until you do.
    place yet wait in a row at the top of the plan. Drag each one where it
    really is. An air conditioner sticks to the nearest wall and turns to
    blow into the room.
+
+   Under the buttons, a list shows every device: each sensor the service
+   hears or the config names, with its ID, reading and room, and each air
+   conditioner. Point at a row (or tab to it) and its device blinks on the
+   plan. Type a sensor's name there. **Take off the plan** removes a
+   device's place; it goes back to the top row.
 7. Press **Copy config**. You get the whole config file, with the rooms and
    every position. Replace your file with it and restart the service.
 

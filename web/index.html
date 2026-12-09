@@ -1070,18 +1070,28 @@ function wireChart(root, c) {
     loadCharts();
   };
   // The wheel widens the span (more general) or narrows it (more detail)
-  // around the time under the pointer. The drawing glides there at once
+  // around the time under the pointer; sideways scrolling, or Shift with
+  // the wheel, moves the span in time. The drawing glides there at once
   // from the data already loaded; when the span runs past it, or the
   // wheel stops, the history for the new span loads.
   if (big) box.onwheel = (e) => {
     e.preventDefault();
     const now = Math.ceil(Date.now() / 1000), [sf, st] = root._span;
     const v = root._view || (root._view = { from: sf, to: st, tf: sf, tt: st });
-    const f = frac(e), span = v.tt - v.tf, dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    const next = Math.min(Math.max(span * Math.exp(dy * 0.002), 600), now);
-    let a = v.tf + span * f - next * f, b = a + next;
-    if (b > now) { b = now; a = b - next; }
-    if (a < 0) { a = 0; b = next; }
+    const f = frac(e), span = v.tt - v.tf, px = e.deltaMode === 1 ? 16 : 1;
+    let dx = e.deltaX * px, dy = e.deltaY * px;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    let a, b;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      // Sideways: move the span in time, at the same scale.
+      a = v.tf + (dx / box.getBoundingClientRect().width) * span; b = a + span;
+    } else {
+      const next = Math.min(Math.max(span * Math.exp(dy * 0.002), 600), now);
+      a = v.tf + span * f - next * f; b = a + next;
+    }
+    const w2 = b - a;
+    if (b > now) { b = now; a = b - w2; }
+    if (a < 0) { a = 0; b = w2; }
     v.tf = a; v.tt = b;
     reset();
     if (!v.raf) v.raf = requestAnimationFrame(() => { v.raf = 0; glide(root); });
@@ -1137,7 +1147,7 @@ function openChart() {
   closeChart();
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   const full = el("div", { class: "chartfull", role: "dialog", "aria-label": "Chart" });
-  full.innerHTML = `<h2>${esc(room?.name || "")} <small>${esc(chartSensor)}</small></h2><div class="chart big">${chartHTML(true)}</div><p class="chint">Drag over the chart to zoom into a span, scroll to see more or less around the pointer, double-click to step back. Pick any span above. Click a series to hide it.</p>`;
+  full.innerHTML = `<h2>${esc(room?.name || "")} <small>${esc(chartSensor)}</small></h2><div class="chart big">${chartHTML(true)}</div><p class="chint">Drag over the chart to zoom into a span, scroll to see more or less around the pointer, scroll sideways or with Shift to move in time, double-click to step back. Pick any span above. Click a series to hide it.</p>`;
   document.body.append(full);
   document.body.classList.add("noscroll");
   loadCharts();

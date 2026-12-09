@@ -32,8 +32,16 @@ long as without this program.
 |---|---|---|
 | <img src="docs/screenshots/phone.png" alt="The page on a phone, one column" width="240"> | <img src="docs/screenshots/humidity.png" alt="The humidity layer, with a sensor that reports a low battery" width="420"> | <img src="docs/screenshots/edit-layout.png" alt="Edit layout: drag sensors and air conditioners, then copy the config" width="420"> |
 
-The animation and screenshots show `examples/config.json` with made-up
-readings.
+You draw your home on the page itself: add rooms, drag their corners,
+optionally over a picture of the floor plan, then drag the sensors into
+place and copy the result into the config file. See
+[docs/floor-plan.md](docs/floor-plan.md).
+
+<div align="center">
+<img src="docs/screenshots/draw-rooms.gif" width="880" alt="Drawing a flat over a picture of its floor plan: five rooms added as rectangles, the hallway made L-shaped by moving and adding corners, its name moved, then the sensors and the air conditioner dragged into place">
+</div>
+
+All animations and screenshots use made-up readings.
 
 ## How it works
 

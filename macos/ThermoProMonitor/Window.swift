@@ -115,14 +115,20 @@ struct DetailView: View {
     var body: some View {
         @Bindable var store = store
         GeometryReader { geo in
+        let columns = geo.size.width > 760 ? 4 : 2
+        // Everything but the plan has a fixed height: the tiles, the legend,
+        // the timeline and the spacing. The plan gets the rest, so the
+        // column scrolls only when the plan would get smaller than 240 pt.
+        let fixed = 330.0 + (columns == 4 ? 60 : 128)
+        let planHeight = max(geo.size.height - fixed, 240)
         ScrollView {
-            VStack(spacing: 16) {
-                TilesView(tiles: scene.top, columns: geo.size.width > 760 ? 4 : 2)
+            VStack(spacing: 14) {
+                TilesView(tiles: scene.top, columns: columns)
                 GroupBox {
                     VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.
-                        PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760), maxHeight: 620) { room in
+                        PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight) { room in
                             store.sel = room == store.sel ? nil : room
                         }
                         .frame(maxWidth: .infinity)
@@ -189,7 +195,7 @@ struct TimelineView: View {
                 get: { nil as Int? },
                 set: { v in if let v { select(v) } }
             ))
-            .frame(height: 90)
+            .frame(height: 64)
             .animation(.snappy, value: position)
             Slider(value: Binding(
                 get: { Double(position) },

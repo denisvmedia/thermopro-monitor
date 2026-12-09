@@ -6,6 +6,7 @@ struct Popover: View {
     @Environment(Store.self) private var store
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -16,6 +17,9 @@ struct Popover: View {
         }
         .padding(14)
         .frame(width: 360)
+        // A little of the window color over the system material: the panel
+        // stays translucent, but less of the desktop shows through.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.35))
     }
 
     @ViewBuilder private var content: some View {
@@ -71,11 +75,22 @@ struct Popover: View {
     /// A menu bar app is not active, so its windows open behind the others:
     /// bring the app forward first.
     private func showSettings() {
+        close()
         NSApp.activate()
         openSettings()
     }
 
+    /// Closes this panel. `dismiss` does it for a menu bar extra window; the
+    /// panel's own window is closed too, in case it did not.
+    private func close() {
+        dismiss()
+        for w in NSApp.windows where String(describing: type(of: w)).contains("MenuBarExtra") {
+            w.close()
+        }
+    }
+
     private func showWindow() {
+        close()
         openWindow(id: MainWindow.id)
         NSApp.activate()
     }

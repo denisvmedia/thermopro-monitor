@@ -203,7 +203,13 @@ struct HistoryChart: View {
                 "Water in air": Palette.water,
             ])
             .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
+            .chartYAxis {
+                // The series are scaled to one height, so only the grid
+                // lines are drawn, without values.
+                AxisMarks(values: [0, 0.5, 1]) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                }
+            }
             .chartYScale(domain: -0.05...1.08)
             .chartLegend(position: .top, alignment: .leading)
             .frame(height: 180)

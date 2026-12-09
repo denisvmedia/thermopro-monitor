@@ -146,9 +146,9 @@ struct DetailView: View {
 }
 
 extension View {
-    /// A slate card for the plan and the charts: the heat colors and the
-    /// lines read best on a neutral gray. In the light appearance it is a
-    /// mid gray, in the dark one a little lighter than the window.
+    /// A card for the plan and the charts. In the light appearance it is a
+    /// white sheet with a hairline border and light grid lines, in the
+    /// dark one a slate a little lighter than the window.
     func graphite() -> some View { modifier(Slate()) }
 }
 
@@ -156,16 +156,18 @@ struct Slate: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let colors: [Color] = scheme == .dark
-            ? [Color(red: 0.20, green: 0.21, blue: 0.235), Color(red: 0.165, green: 0.175, blue: 0.195)]
-            : [Color(red: 0.42, green: 0.455, blue: 0.51), Color(red: 0.36, green: 0.395, blue: 0.45)]
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         content
             .padding(14)
-            .environment(\.colorScheme, .dark)
-            .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.1), lineWidth: 1))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.12), radius: 8, y: 3)
+            .background(
+                dark
+                    ? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.235), Color(red: 0.165, green: 0.175, blue: 0.195)], startPoint: .top, endPoint: .bottom))
+                    : AnyShapeStyle(Color.white),
+                in: shape
+            )
+            .overlay(shape.stroke(dark ? .white.opacity(0.1) : .black.opacity(0.08), lineWidth: 1))
+            .shadow(color: .black.opacity(dark ? 0 : 0.05), radius: 6, y: 2)
     }
 }
 
@@ -228,7 +230,7 @@ struct TimelineView: View {
                     .contentTransition(.numericText())
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(.white.opacity(0.1), in: Capsule())
+                    .background(.quaternary.opacity(0.6), in: Capsule())
             }
             Chart {
                 ForEach(steps) { st in
@@ -246,18 +248,32 @@ struct TimelineView: View {
                         .symbolSize(st.id == position ? 90 : 14)
                 }
                 RuleMark(x: .value("Now", position))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             .chartXScale(domain: -0.5...Double(timeline.n) - 0.5)
             .chartYScale(domain: (timeline.lo - pad)...(timeline.hi + pad))
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks(values: ticks) { v in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                    AxisValueLabel {
+                        if let i = v.as(Int.self) { Text(tick(i)) }
+                    }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                    AxisValueLabel {
+                        if let d = v.as(Double.self) { Text("\(Int(d.rounded()))\(legend.max.hasSuffix("%") ? "%" : "°")") }
+                    }
+                }
+            }
             .chartXSelection(value: Binding(
                 get: { nil as Int? },
                 set: { v in if let v { stop(); select(v) } }
             ))
-            .frame(height: 70)
+            .frame(height: 96)
             .animation(.snappy, value: position)
             Slider(value: Binding(
                 get: { Double(position) },
@@ -288,6 +304,16 @@ struct TimelineView: View {
         if long { return date(position).formatted(.dateTime.month(.abbreviated).day().hour().minute()) }
         let minutes = Int(Double(timeline.n - 1 - position) * timeline.step / 60)
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min ago" : "\(minutes) min ago"
+    }
+
+    /// Five evenly spaced steps for the time axis.
+    private var ticks: [Int] {
+        let n = max(timeline.n - 1, 1)
+        return (0...4).map { $0 * n / 4 }
+    }
+
+    private func tick(_ i: Int) -> String {
+        long ? date(i).formatted(.dateTime.month(.abbreviated).day()) : date(i).formatted(.dateTime.hour().minute())
     }
 
     /// The start of the period, under the slider.

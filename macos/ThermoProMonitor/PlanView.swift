@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
-/// rooms, the blurred heat map clipped to each room, walls, names, air
+/// rooms, the blurred heat map clipped to each room (the blur lets a
+/// neighbor's warmth flow a little past the wall, as on the page), walls,
+/// names, air
 /// conditioners. Sizes are in plan units, tuned on the page for a 440 x 528
 /// plan and scaled by `unit`. The sensor pins are views over the drawing, so
 /// they get the system's material, shadow and tooltip.
@@ -56,6 +58,8 @@ struct PlanView: View {
         // Rooms with the heat map, clipped to each room.
         for room in scene.rooms {
             let path = m.path(room.points)
+            // The page's dark room color under the heat: the colors keep
+            // their strength in both appearances.
             ctx.fill(path, with: .color(Palette.roomFill))
             ctx.drawLayer { layer in
                 layer.clip(to: path)
@@ -68,11 +72,13 @@ struct PlanView: View {
                         hatch.addLine(to: CGPoint(x: d - r.height, y: r.maxY))
                         d += 7
                     }
-                    layer.stroke(hatch, with: .color(.gray.opacity(0.25)), lineWidth: 1.5)
+                    layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
                 }
                 layer.addFilter(.blur(radius: 5))
                 for (k, cell) in scene.heat.cells.enumerated() {
-                    guard let cell, cell.room == room.id else { continue }
+                    // Every cell, not only this room's: the page blurs the
+                    // whole map and then clips it to each room.
+                    guard let cell else { continue }
                     let i = Double(k % scene.heat.cols), j = Double(k / scene.heat.cols)
                     // As on the page: each sample paints a square three
                     // cells wide around it, and the blur joins them.
@@ -141,17 +147,17 @@ struct PinView: View {
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(pin.stale ? .secondary : .primary)
+                    .foregroundStyle(selected ? Color(hex: "#0e1622") : pin.stale ? Color(hex: "#8ea3bd") : .white)
                 Text(pin.sub)
                     .font(.system(size: 8, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(selected ? Color(hex: "#4b5d73") : Color(hex: "#9fb3cb"))
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+        // As on the page: a dark pin, and a white one for the chosen room.
+        .background(selected ? Color.white : pin.stale ? Color(css: "rgba(40,48,60,.86)") : Color(css: "rgba(10,16,26,.86)"), in: Capsule())
         .overlay(alignment: .topTrailing) {
             if pin.lowBattery {
                 Image(systemName: "battery.0percent")

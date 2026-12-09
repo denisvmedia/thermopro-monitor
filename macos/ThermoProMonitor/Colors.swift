@@ -14,7 +14,7 @@ enum Palette {
     /// Walls and the outline: dark in both appearances, as on a paper plan.
     static let wall = Color(hex: "#0b121b")
     /// A room without readings.
-    static let roomFill = Color(.sRGB, red: 0.5, green: 0.55, blue: 0.62, opacity: 0.25)
+    static let roomFill = Color(hex: "#1d2b3e")
 }
 
 extension Color {

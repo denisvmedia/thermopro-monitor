@@ -3023,14 +3023,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "thermopro-monitor"
+name = "thermopro-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "axum",
  "bluer",
  "btleplug",
- "clap",
  "duckdb",
  "futures",
  "reqwest",
@@ -3038,7 +3036,20 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tempfile",
- "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "thermopro-monitor"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "serde",
+ "serde_json",
+ "thermopro-core",
  "tokio",
  "tower",
  "tracing",

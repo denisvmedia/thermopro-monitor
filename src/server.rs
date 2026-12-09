@@ -11,11 +11,11 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::aircon::Aircon;
-use crate::config::Config;
-use crate::live::{Live, now};
-use crate::model::{Bucket, Reading};
-use crate::store::Store;
+use thermopro_core::aircon::Aircon;
+use thermopro_core::config::Config;
+use thermopro_core::live::{Live, now};
+use thermopro_core::model::{Bucket, Reading};
+use thermopro_core::store::Store;
 
 const INDEX: &str = include_str!("../web/index.html");
 
@@ -129,7 +129,7 @@ async fn live(State(app): State<App>) -> Json<LiveAnswer> {
     Json(LiveAnswer {
         scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
         readings: app.live.readings(),
-        heard: app.live.heard(crate::live::now()),
+        heard: app.live.heard(thermopro_core::live::now()),
     })
 }
 
@@ -145,7 +145,7 @@ struct DiscoverAnswer {
 
 /// For finding new sensors: every thermometer in range, recorded or not.
 async fn discover(State(app): State<App>) -> Json<DiscoverAnswer> {
-    let now = crate::live::now();
+    let now = thermopro_core::live::now();
     Json(DiscoverAnswer {
         now,
         scanning: app.live.scanning.load(std::sync::atomic::Ordering::Relaxed),
@@ -471,9 +471,9 @@ mod tests {
 
     #[tokio::test]
     async fn api_end_to_end() {
-        use crate::frame::Frame;
         use axum::body::Body;
         use axum::http::Request;
+        use thermopro_core::frame::Frame;
         use tower::ServiceExt;
 
         let live = Live::new(

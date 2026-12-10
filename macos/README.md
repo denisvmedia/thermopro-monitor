@@ -17,8 +17,9 @@ the app shows what the page shows.
 
 `scripts/screenshots.sh` takes `docs/screenshots/mac-window.png` and
 `mac-popover.png` from the screen, against a local server with made-up
-readings (`scripts/demo/`). It needs screen recording for the shell, so CI's
-`screenshots` job runs it and keeps the pictures as an artifact.
+readings (`scripts/demo/`). It needs screen recording for the shell, so CI
+runs it: put the `ci-screenshots` label on a pull request, and the
+`screenshots` workflow keeps the pictures as an artifact of the run.
 
 ## Build and run
 

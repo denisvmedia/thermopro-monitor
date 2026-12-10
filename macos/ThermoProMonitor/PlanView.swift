@@ -28,7 +28,17 @@ struct PlanView: View {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in draw(&ctx, m) }
                     .contentShape(Rectangle())
-                    .onTapGesture { p in if let ac = acAt(p, m) { select(.ac(ac)) } }
+                    .onTapGesture { p in
+                        // An air conditioner, or else the room's thermometer,
+                        // as a click on a room does on the page. The room
+                        // itself is not marked.
+                        if let ac = acAt(p, m) {
+                            select(.ac(ac))
+                        } else if let room = scene.rooms.last(where: { inside(m.toPlan(p), $0.points) }),
+                                  let pin = scene.pins.first(where: { $0.room == room.id }) {
+                            select(.sensor(pin.sensor))
+                        }
+                    }
                 ForEach(scene.pins) { pin in
                     PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
@@ -45,22 +55,32 @@ struct PlanView: View {
         .frame(width: width, height: min(width / aspect, maxHeight))
     }
 
-    /// The heat samples as an image, one pixel per sample, transparent
-    /// where there is none.
+    /// The heat map as an image, one pixel per sample. The samples are
+    /// smoothed as values, counting only the cells that have one, and each
+    /// pixel gets the scale's color for its value: where a cold room meets
+    /// a warm one, the border is a gradient through the colors in between,
+    /// as on the page, and nothing fades along the outer walls.
     private func heatImage() -> Image? {
-        let cols = scene.heat.cols, rows = scene.heat.rows
-        guard cols > 0, rows > 0, scene.heat.cells.count >= cols * rows else { return nil }
-        var px = [UInt8](repeating: 0, count: cols * rows * 4)
-        for (k, cell) in scene.heat.cells.prefix(cols * rows).enumerated() {
-            guard let cell, let c = rgba(cell.color) else { continue }
-            // The page paints each sample as a square three cells wide, so
-            // nine of them overlap at every point: a faint sample (a room
-            // without a sensor) adds up to almost full color.
-            let a = 1 - pow(1 - c.a, 9)
+        let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
+        guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
+        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw
+        for (k, cell) in scene.heat.cells.prefix(n).enumerated() {
+            guard let cell else { continue }
+            w[k] = 1
+            vw[k] = cell.v
+            // A faint guess (a room without a sensor) shows as the page
+            // shows it.
+            aw[k] = 1 - pow(1 - cell.alpha, 9)
+        }
+        let sigma = Double(cols) / 40
+        let den = smooth(w, cols, rows, sigma), vs = smooth(vw, cols, rows, sigma), avs = smooth(aw, cols, rows, sigma)
+        var px = [UInt8](repeating: 0, count: n * 4)
+        for k in 0..<n where den[k] > 0.02 {
+            let c = scene.legend.rgb(vs[k] / den[k]), a = min(avs[k] / den[k], 1)
             // Premultiplied, as the bitmap below says.
-            px[k * 4] = UInt8(c.r * a * 255)
-            px[k * 4 + 1] = UInt8(c.g * a * 255)
-            px[k * 4 + 2] = UInt8(c.b * a * 255)
+            px[k * 4] = UInt8(c.0 * a * 255)
+            px[k * 4 + 1] = UInt8(c.1 * a * 255)
+            px[k * 4 + 2] = UInt8(c.2 * a * 255)
             px[k * 4 + 3] = UInt8(a * 255)
         }
         guard let provider = CGDataProvider(data: Data(px) as CFData),
@@ -70,6 +90,29 @@ struct PlanView: View {
                                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
+    }
+
+    /// A Gaussian over the grid, rows then columns, not normalized: divide
+    /// by the same smoothing of the weights.
+    private func smooth(_ src: [Double], _ cols: Int, _ rows: Int, _ sigma: Double) -> [Double] {
+        let r = Int((sigma * 3).rounded(.up))
+        let g = (-r...r).map { exp(-Double($0 * $0) / (2 * sigma * sigma)) }
+        func pass(_ a: [Double], _ horiz: Bool) -> [Double] {
+            var out = [Double](repeating: 0, count: a.count)
+            for y in 0..<rows {
+                for x in 0..<cols {
+                    var acc = 0.0
+                    for i in -r...r {
+                        let xx = horiz ? x + i : x, yy = horiz ? y : y + i
+                        guard xx >= 0, yy >= 0, xx < cols, yy < rows else { continue }
+                        acc += g[i + r] * a[yy * cols + xx]
+                    }
+                    out[y * cols + x] = acc
+                }
+            }
+            return out
+        }
+        return pass(pass(src, true), false)
     }
 
     /// The air conditioner under a point of the view, with some room
@@ -105,20 +148,10 @@ struct PlanView: View {
                     }
                     layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
                 }
-                // The samples as a small picture, scaled up smoothly: the
-                // colors flow from one sample to the next, and a little past
-                // the walls into the next room, as on the page.
-                // The sharp picture goes under the blurred one: at the outer
-                // walls the blur would fade into the dark room color and
-                // leave a shadow along them.
+                // The samples as a small picture, scaled up smoothly.
                 if let heat {
-                    let r = m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3])
                     layer.addFilter(.saturation(1.2))
-                    layer.draw(heat, in: r)
-                    layer.drawLayer { soft in
-                        soft.addFilter(.blur(radius: 8))
-                        soft.draw(heat, in: r)
-                    }
+                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
                 }
             }
         }

@@ -104,7 +104,13 @@ struct StatusBadge: View {
         Label {
             Text(text)
         } icon: {
-            if live { LiveWaves() } else { Image(systemName: "clock.arrow.circlepath") }
+            if live {
+                // The hidden symbol gives the size and the text baseline,
+                // which an AppKit view does not have.
+                Image(systemName: "dot.radiowaves.up.forward").hidden().overlay { LiveWaves() }
+            } else {
+                Image(systemName: "clock.arrow.circlepath")
+            }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(live ? Palette.ok : .secondary)
@@ -118,7 +124,6 @@ struct StatusBadge: View {
 struct LiveWaves: NSViewRepresentable {
     func makeNSView(context _: Context) -> WavesView { WavesView() }
     func updateNSView(_: WavesView, context _: Context) {}
-    func sizeThatFits(_: ProposedViewSize, nsView: WavesView, context _: Context) -> CGSize? { nsView.intrinsicContentSize }
 
     final class WavesView: NSView {
         private let waves = CALayer()
@@ -138,7 +143,6 @@ struct LiveWaves: NSViewRepresentable {
         }
         required init?(coder: NSCoder) { nil }
 
-        override var intrinsicContentSize: NSSize { Self.symbol(1)?.size ?? .zero }
         override func hitTest(_: NSPoint) -> NSView? { nil }
 
         override func layout() {

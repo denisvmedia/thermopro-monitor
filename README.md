@@ -52,6 +52,16 @@ to find it on the plan, name it, drag it, or take it off the plan.
 <img src="docs/screenshots/edit-devices.gif" width="880" alt="Editing devices: Find sensors lists every thermometer in range and lights up the one warming in a hand, which gets a name and is dragged onto the plan. Then a sensor is found from its row and renamed, a sensor and the air conditioner are moved, the kitchen sensor is taken off the plan and put back, and Copy config produces the file">
 </div>
 
+There is also a native app for macOS, in the menu bar. It listens to the
+thermometers over this Mac's Bluetooth by itself, or reads a server. The
+icon shows the temperature and the humidity; a click opens the summary and
+the plan, and the window has the history, each device and the air
+conditioner's controls. See [macos/README.md](macos/README.md).
+
+| Menu bar | Window |
+|---|---|
+| <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
+
 All animations and screenshots use made-up readings.
 
 ## How it works

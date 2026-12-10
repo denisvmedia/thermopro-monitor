@@ -165,9 +165,9 @@ struct HistoryChart: View {
                 .fixedSize()
             }
             Series(title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
-                   values: chart.temperature, lo: chart.lo, hi: chart.hi, pad: 0.5)
+                   values: chart.temperature, line: chart.temperatureLine, lo: chart.lo, hi: chart.hi, pad: 0.5)
             Series(title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
-                   values: chart.humidity, lo: chart.hl, hi: chart.hh, pad: 3, dashed: chart.water)
+                   values: chart.humidity, line: chart.humidityLine, lo: chart.hl, hi: chart.hh, pad: 3, dashed: chart.waterLine)
             HStack(spacing: 6) {
                 Rectangle().fill(Palette.water).frame(width: 14, height: 2)
                     .mask(HStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle() } })
@@ -186,7 +186,10 @@ private struct Series: View {
     let symbol: String
     let color: Color
     let unit: String
+    /// The readings, for the number above the chart.
     let values: [Double?]
+    /// The smoothed series the chart draws.
+    let line: [Double?]
     let lo: Double
     let hi: Double
     let pad: Double
@@ -199,7 +202,7 @@ private struct Series: View {
 
     private func points(_ a: [Double?]) -> [P] { a.enumerated().compactMap { i, v in v.map { P(id: i, v: $0) } } }
     private var domain: ClosedRange<Double> {
-        let all = (values + dashed).compactMap { $0 }
+        let all = (values + line + dashed).compactMap { $0 }
         let a = Swift.min(lo, all.min() ?? lo), b = Swift.max(hi, all.max() ?? hi)
         return (a - pad)...(b + pad)
     }
@@ -218,7 +221,7 @@ private struct Series: View {
                 }
             }
             Chart {
-                ForEach(points(values)) { p in
+                ForEach(points(line)) { p in
                     AreaMark(x: .value("Time", p.id), yStart: .value("Base", domain.lowerBound), yEnd: .value(title, p.v))
                         .foregroundStyle(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.catmullRom)

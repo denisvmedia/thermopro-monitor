@@ -3,6 +3,7 @@ import AppKit
 import CoreBluetooth
 import Foundation
 import Observation
+import WebKit
 
 /// The app's appearance: the system's, or one the person chose.
 enum Appearance: String, CaseIterable, Identifiable {
@@ -31,6 +32,11 @@ enum Source: String, CaseIterable, Identifiable {
 }
 
 /// What the person chose and what the core answered.
+enum Device: Hashable {
+    case sensor(String)
+    case ac(String)
+}
+
 @MainActor
 @Observable
 final class Store {
@@ -51,7 +57,15 @@ final class Store {
 
     var layer = "t" { didSet { refresh() } }
     var idx: Int? { didSet { refresh() } }
-    var sel: String? { didSet { refresh() } }
+    /// The chosen device: a thermometer or an air conditioner. The core
+    /// gets a thermometer's ID as its selection; an air conditioner's panel
+    /// is built from the scene here.
+    var device: Device? {
+        didSet {
+            if case .sensor(let id) = device { sel = id } else { sel = nil }
+        }
+    }
+    private var sel: String? { didSet { if sel != oldValue { refresh() } } }
     var range = UserDefaults.standard.string(forKey: "range") ?? "86400" {
         didSet {
             UserDefaults.standard.set(range, forKey: "range")
@@ -84,6 +98,23 @@ final class Store {
     }
 
     private var monitor: Monitor?
+    /// The air conditioners, live, with the person's changes shown at once
+    /// (see `changeAc`). Nil until the core answers.
+    var acs: AcState?
+    /// A failed change, shown in the air conditioner's panel.
+    var acError: String?
+    /// Whether the sign-in sheet is open.
+    var signingIn = false
+    private var acLocal: [String: AcLocal] = [:]
+    private var acPoll: Timer?
+    private var acBusy = false
+
+    private struct AcLocal {
+        var cmd = AcCommand()
+        var timer: Timer?
+        var inFlight = false
+    }
+
     private let access = BluetoothAccess()
     private var timer: Timer?
     private var generation = 0
@@ -97,7 +128,14 @@ final class Store {
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
         NSApplication.shared.appearance = appearance.appearance
         restart()
-        if UserDefaults.standard.string(forKey: "snapshot") != nil { windowOpen = true }
+        if UserDefaults.standard.string(forKey: "snapshot") != nil {
+            windowOpen = true
+            // `-snapshotDevice sensor:<id>` or `ac:<name>` chooses a device.
+            if let d = UserDefaults.standard.string(forKey: "snapshotDevice"), let colon = d.firstIndex(of: ":") {
+                let v = String(d[d.index(after: colon)...])
+                device = d.hasPrefix("ac:") ? .ac(v) : .sensor(v)
+            }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -162,6 +200,9 @@ final class Store {
         monitor = nil
         live = nil
         scene = nil
+        acs = nil
+        acError = nil
+        acLocal = [:]
         error = nil
         bluetooth = nil
         bluetoothDenied = false
@@ -219,7 +260,8 @@ final class Store {
                 switch result {
                 case .success(let m):
                     self.monitor = m
-                    self.refresh()
+                    // A sign-in from before: WebKit keeps its cookies.
+                    self.restoreSession()
                 case .failure(let e):
                     self.error = "\(e)"
                 }
@@ -229,8 +271,12 @@ final class Store {
 
     func refresh() {
         guard monitor != nil else { return }
+        loadAcs()
+        FileHandle.standardError.write("REFRESH \(Date().timeIntervalSince1970)\n".data(using: .utf8)!)
         build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
-        guard windowOpen else { return }
+        // The window's scene is built ahead once, so the window opens with
+        // its plan; after that only while it is open.
+        guard windowOpen || scene == nil else { return }
         var view: [String: Any] = ["layer": layer, "heat_cols": 96, "range": range, "span": span]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
@@ -258,13 +304,166 @@ final class Store {
     private var windowBusy = false
     private var windowPending: [String: Any]?
 
+    /// The server's host, whose cookies are the session.
+    private var serverHost: String? {
+        source == .server ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
+    }
+
+    private func cookies(_ all: [HTTPCookie]) -> String? {
+        guard let host = serverHost else { return nil }
+        let mine = all.filter { c in
+            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+            return host == d || host.hasSuffix("." + d)
+        }
+        return mine.isEmpty ? nil : mine.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    private func restoreSession() {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
+            MainActor.assumeIsolated {
+                self.monitor?.setSession(cookies: self.cookies(all))
+                self.refresh()
+            }
+        }
+    }
+
+    /// The sign-in sheet reached the server again: its cookies are the
+    /// session.
+    func finishSignIn() {
+        signingIn = false
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
+            MainActor.assumeIsolated {
+                self.monitor?.setSession(cookies: self.cookies(all))
+                self.acError = nil
+                self.loadAcs()
+            }
+        }
+    }
+
+    func signOut() {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        store.getAllCookies { all in
+            MainActor.assumeIsolated {
+                let host = self.serverHost ?? ""
+                for c in all where host.hasSuffix(c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain) {
+                    store.delete(c)
+                }
+                self.monitor?.setSession(cookies: nil)
+                self.loadAcs()
+            }
+        }
+    }
+
+    /// The air conditioners as shown: the core's answer with the changes
+    /// not yet sent on top.
+    func ac(_ name: String) -> AcUnit? {
+        guard let u = acs?.units.first(where: { $0.name == name }) else { return nil }
+        return acLocal[name].map { $0.cmd.applied(to: u) } ?? u
+    }
+
+    func acSending(_ name: String) -> Bool {
+        acLocal[name] != nil || !(acs?.units.first { $0.name == name }?.pending ?? []).isEmpty
+    }
+
+    private func loadAcs(then: (@MainActor () -> Void)? = nil) {
+        guard let monitor, !acBusy else { return }
+        acBusy = true
+        let gen = generation
+        Task.detached {
+            let state = try? JSONDecoder().decode(AcState.self, from: Data(monitor.airConditioners().utf8))
+            await MainActor.run {
+                self.acBusy = false
+                guard gen == self.generation else { return }
+                self.acs = state
+                then?()
+            }
+        }
+    }
+
+    /// A change shows at once and goes to the server after a short pause,
+    /// as on the page: a few taps on + or − make one command. The server
+    /// keeps it as pending until the unit confirms it through its cloud,
+    /// from 2 seconds to a minute; until then the app asks every 2 seconds.
+    func changeAc(_ name: String, _ cmd: AcCommand) {
+        guard acs?.canChange == true, !cmd.isEmpty else { return }
+        acError = nil
+        var l = acLocal[name] ?? AcLocal()
+        l.cmd.merge(cmd)
+        l.timer?.invalidate()
+        l.timer = nil
+        if !l.inFlight {
+            let wait = cmd.temperature != nil ? 0.7 : 0.15
+            l.timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sendAc(name) }
+            }
+        }
+        acLocal[name] = l
+    }
+
+    private func sendAc(_ name: String) {
+        guard let monitor, var l = acLocal[name],
+              let body = try? JSONEncoder().encode(l.cmd), let json = String(data: body, encoding: .utf8) else { return }
+        let sent = l.cmd
+        l.timer = nil
+        l.inFlight = true
+        acLocal[name] = l
+        Task.detached {
+            let result = Result { try monitor.changeAirConditioner(name: name, commandJson: json) }
+            await MainActor.run {
+                guard var l = self.acLocal[name] else { return }
+                l.inFlight = false
+                let rest = l.cmd.minus(sent)
+                if case .failure(let e) = result {
+                    self.acError = "\(e)"
+                    self.acLocal[name] = nil
+                    // A session that ran out shows as signed out.
+                    self.loadAcs()
+                } else if !rest.isEmpty {
+                    l.cmd = rest
+                    self.acLocal[name] = l
+                    self.sendAc(name)
+                    return
+                } else {
+                    self.acLocal[name] = nil
+                }
+                // Keep the sent values shown until the server's answer has them.
+                if case .success = result { self.acLocal[name] = AcLocal(cmd: sent) }
+                self.loadAcs { if self.acLocal[name]?.inFlight == false, self.acLocal[name]?.timer == nil { self.acLocal[name] = nil } }
+                self.refresh()
+                self.pollAcs()
+            }
+        }
+    }
+
+    private func pollAcs() {
+        guard acPoll == nil else { return }
+        acPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.loadAcs {
+                    let pending = self.acs?.units.contains { !($0.pending ?? []).isEmpty } ?? false
+                    if !pending && self.acLocal.isEmpty {
+                        self.acPoll?.invalidate()
+                        self.acPoll = nil
+                        self.refresh()
+                    }
+                }
+            }
+        }
+    }
+
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
         guard let monitor,
               let data = try? JSONSerialization.data(withJSONObject: view),
               let json = String(data: data, encoding: .utf8) else { return }
         let gen = generation
         Task.detached {
-            let result = Result { try PlanScene.decode(monitor.scene(viewJson: json)) }
+            let result = Result {
+                let scene = try PlanScene.decode(monitor.scene(viewJson: json))
+                // The heat picture is made here, so drawing does not wait.
+                _ = HeatPicture.image(for: scene)
+                return scene
+            }
             await MainActor.run {
                 guard gen == self.generation else { return }
                 switch result {
@@ -296,13 +495,53 @@ final class Store {
     /// For a look at the window without a screen: `-snapshot <name.png>`
     /// (and `-snapshotDark YES`) renders the window's content into a
     /// picture once its scene is ready, then quits.
-    private func snapshot(_ scene: PlanScene, to path: String) {
+    /// `-snapshotLive YES`: the plan in a real window off the screen,
+    /// taken from its layers as the screen would show them, so AppKit views
+    /// such as the airflow are in it (ImageRenderer leaves them out).
+    private func liveSnapshot(_ scene: PlanScene, to path: String, dark: Bool) {
+        let host = NSHostingView(rootView: PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
+            .padding(20)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
+        let size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard let layer = host.layer, let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                let ctx = NSGraphicsContext(bitmapImageRep: rep)
+            else { return NSApp.terminate(nil) }
+            ctx.cgContext.scaleBy(x: 2, y: 2)
+            // Core Animation draws upside down into a bitmap context.
+            ctx.cgContext.translateBy(x: 0, y: size.height)
+            ctx.cgContext.scaleBy(x: 1, y: -1)
+            layer.presentation()?.render(in: ctx.cgContext) ?? layer.render(in: ctx.cgContext)
+            if let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func snapshot(_ scene: PlanScene, to path: String, tries: Int = 0) {
+        // An air conditioner's panel needs the units, which come apart.
+        if case .ac = device, acs == nil, tries < 20 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(scene, to: path, tries: tries + 1) }
+            return
+        }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
+        if UserDefaults.standard.bool(forKey: "snapshotLive") {
+            return liveSnapshot(scene, to: path, dark: dark)
+        }
         // ImageRenderer draws no scroll views: the plan and the timeline
         // are rendered on their own.
         let view = VStack(spacing: 14) {
             VStack(spacing: 12) {
-                PlanView(scene: scene, width: 900, maxHeight: 640) { _ in }
+                PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
                 LegendView(legend: scene.legend)
             }
             .graphite()
@@ -312,10 +551,20 @@ final class Store {
         }
         .padding(20)
         .frame(width: 980)
+        let shot = HStack(alignment: .top, spacing: 0) {
+            view
+            if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+                AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
+            } else if let chart = scene.chart {
+                HistoryChart(chart: chart, range: .constant(range)).padding(20).frame(width: 400)
+            }
+        }
         .environment(self)
         .environment(\.colorScheme, dark ? .dark : .light)
         .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white))
-        let r = ImageRenderer(content: view)
+        let r = ImageRenderer(content: shot
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
         r.scale = 2
         if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
            let png = rep.representation(using: .png, properties: [:]) {

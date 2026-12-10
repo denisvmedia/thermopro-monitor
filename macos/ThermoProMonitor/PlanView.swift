@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
 /// rooms, the blurred heat map clipped to each room (the blur lets a
@@ -11,9 +12,11 @@ struct PlanView: View {
     let scene: PlanScene
     var width: Double = 392
     var maxHeight: Double = 460
-    /// Whether to mark the selected room; the summary in the menu bar panel does not.
-    var showSelection = true
-    var select: (String?) -> Void
+    /// The chosen device, marked on the plan; the summary in the menu bar
+    /// panel marks none.
+    var device: Device?
+    var select: (Device) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var aspect: Double {
         let vb = scene.viewBox
@@ -27,59 +30,48 @@ struct PlanView: View {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in draw(&ctx, m) }
                     .contentShape(Rectangle())
-                    .onTapGesture { p in select(roomAt(m.toPlan(p))) }
+                    .onTapGesture { p in
+                        // An air conditioner, or else the room's thermometer,
+                        // as a click on a room does on the page. The room
+                        // itself is not marked.
+                        if let ac = acAt(p, m) {
+                            select(.ac(ac))
+                        } else if let room = scene.rooms.last(where: { inside(m.toPlan(p), $0.points) }),
+                                  let pin = scene.pins.first(where: { $0.room == room.id }) {
+                            select(.sensor(pin.sensor))
+                        }
+                    }
+                acLayer(m)
                 ForEach(scene.pins) { pin in
-                    PinView(pin: pin, selected: showSelection && pin.room != nil && scene.panel?.room == pin.room)
+                    PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
                         .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
-                        .onTapGesture { select(pin.room) }
+                        .onTapGesture { select(.sensor(pin.sensor)) }
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Floor plan")
             .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
         }
         // A GeometryReader in a stack gets no height of its own: give the
         // plan the height its proportions need for the panel's width.
         .frame(width: width, height: min(width / aspect, maxHeight))
     }
 
-    /// The heat samples as an image, one pixel per sample, transparent
-    /// where there is none.
-    private func heatImage() -> Image? {
-        let cols = scene.heat.cols, rows = scene.heat.rows
-        guard cols > 0, rows > 0, scene.heat.cells.count >= cols * rows else { return nil }
-        var px = [UInt8](repeating: 0, count: cols * rows * 4)
-        for (k, cell) in scene.heat.cells.prefix(cols * rows).enumerated() {
-            guard let cell, let c = rgba(cell.color) else { continue }
-            // The page paints each sample as a square three cells wide, so
-            // nine of them overlap at every point: a faint sample (a room
-            // without a sensor) adds up to almost full color.
-            let a = 1 - pow(1 - c.a, 9)
-            // Premultiplied, as the bitmap below says.
-            px[k * 4] = UInt8(c.r * a * 255)
-            px[k * 4 + 1] = UInt8(c.g * a * 255)
-            px[k * 4 + 2] = UInt8(c.b * a * 255)
-            px[k * 4 + 3] = UInt8(a * 255)
-        }
-        guard let provider = CGDataProvider(data: Data(px) as CFData),
-              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
-                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        else { return nil }
-        return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
-    }
 
-    private func roomAt(_ p: CGPoint) -> String? {
-        scene.rooms.last(where: { inside(p, $0.points) })?.id
+    /// The air conditioner under a point of the view, with some room
+    /// around its small body.
+    private func acAt(_ p: CGPoint, _ m: Mapping) -> String? {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale
+        return scene.airConditioners.first { ac in
+            hypot(p.x - m.x(ac.at[0]), p.y - m.y(ac.at[1])) < max(22 * unit, 14)
+        }?.name
     }
 
     private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
         let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
         let placed = Set(scene.pins.compactMap(\.room))
-        let heat = heatImage()
+        let heat = HeatPicture.image(for: scene).map { Image(decorative: $0, scale: 1).resizable().interpolation(.high) }
 
         // Rooms with the heat map, clipped to each room.
         for room in scene.rooms {
@@ -89,6 +81,15 @@ struct PlanView: View {
             ctx.fill(path, with: .color(Palette.roomFill))
             ctx.drawLayer { layer in
                 layer.clip(to: path)
+                // The samples as a small picture, scaled up smoothly.
+                if let heat {
+                    layer.drawLayer { h in
+                        h.addFilter(.saturation(1.2))
+                        h.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
+                    }
+                }
+                // A room without a sensor: its colors are a guess, so it is
+                // hatched.
                 if !placed.contains(room.id) {
                     let r = path.boundingRect
                     var hatch = Path()
@@ -98,19 +99,8 @@ struct PlanView: View {
                         hatch.addLine(to: CGPoint(x: d - r.height, y: r.maxY))
                         d += 7
                     }
-                    layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
+                    layer.stroke(hatch, with: .color(.white.opacity(0.12)), lineWidth: 1.5)
                 }
-                // The samples as a small picture, scaled up smoothly: the
-                // colors flow from one sample to the next, and a little past
-                // the walls into the next room, as on the page.
-                if let heat {
-                    layer.addFilter(.blur(radius: 8))
-                    layer.addFilter(.saturation(1.2))
-                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
-                }
-            }
-            if showSelection, room.selected {
-                ctx.stroke(path, with: .color(.accentColor), style: StrokeStyle(lineWidth: 5 * unit * m.scale, lineJoin: .round))
             }
         }
         for room in scene.rooms {
@@ -130,8 +120,30 @@ struct PlanView: View {
             c.draw(text, at: .zero, anchor: UnitPoint(x: 0.5, y: 0.75))
         }
 
-        for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) }
     }
+
+    /// The air conditioners, over the drawing: the airflow of one that is
+    /// on moves, as on the page (1.2 s per 20 units of dash). It is an
+    /// animated shape, so only these lines redraw.
+    private func acLayer(_ m: Mapping) -> some View {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
+        // As on the page, at an earlier moment an air conditioner shows
+        // faded and without airflow.
+        return ZStack {
+            ForEach(scene.airConditioners.filter { $0.on && !$0.past && !Self.stillLife }) { ac in
+                AirFlow(ac: ac, transform: CGAffineTransform(translationX: m.x(ac.at[0]), y: m.y(ac.at[1]))
+                    .rotated(by: ac.angle * .pi / 180)
+                    .scaledBy(x: unit * m.scale, y: unit * m.scale), scale: unit * m.scale,
+                    moving: !reduceMotion)
+            }
+            Canvas { ctx, _ in for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) } }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// A snapshot is drawn by ImageRenderer, which leaves out AppKit views:
+    /// there the airflow is drawn still, into the canvas.
+    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
         var c = ctx
@@ -139,17 +151,13 @@ struct PlanView: View {
         c.rotate(by: .degrees(ac.angle))
         c.scaleBy(x: unit * m.scale, y: unit * m.scale)
         if ac.past { c.opacity = 0.35 }
-        if ac.on {
-            for (dx, len) in [(-9.0, 24.0), (0, 30), (9, 24)] {
-                var p = Path()
-                p.move(to: CGPoint(x: dx, y: 6))
-                p.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
-                c.stroke(p, with: .color(ac.cool ? Palette.cool : Palette.warm), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
-            }
+        if ac.on, !ac.past, Self.stillLife {
+            c.stroke(AirFlow.lines(), with: .color(ac.cool ? Palette.cool : Palette.warm),
+                     style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
         }
         let body = Path(roundedRect: CGRect(x: -16, y: -5, width: 32, height: 10), cornerRadius: 3)
         c.fill(body, with: .color(Color(hex: "#f4f7fb")))
-        c.stroke(body, with: .color(Palette.wall), lineWidth: 1.2)
+        c.stroke(body, with: .color(device == .ac(ac.name) ? Color.accentColor : Palette.wall), lineWidth: device == .ac(ac.name) ? 2.6 : 1.2)
         c.fill(Path(ellipseIn: CGRect(x: 11 - 1.8, y: -1.8, width: 3.6, height: 3.6)), with: .color(ac.on ? Palette.ok : .gray))
     }
 }
@@ -241,4 +249,174 @@ func inside(_ p: CGPoint, _ poly: [[Double]]) -> Bool {
         j = i
     }
     return c
+}
+
+/// The heat map as a picture, made off the main thread (see Store.build).
+enum HeatPicture {
+    private static let cache = HeatCache()
+
+    /// The heat map as an image, one pixel per sample. The samples are
+    /// smoothed as values, counting only the cells that have one, and each
+    /// pixel gets the scale's color for its value: where a cold room meets
+    /// a warm one, the border is a gradient through the colors in between,
+    /// as on the page, and nothing fades along the outer walls.
+    static func image(for scene: PlanScene) -> CGImage? {
+        let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
+        guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
+        // The smoothing costs more than a frame: the store makes the picture
+        // off the main thread when a scene arrives, and it is kept until the
+        // samples or the scale change.
+        var h = Hasher()
+        h.combine(cols)
+        h.combine(rows)
+        h.combine(scene.legend.min)
+        h.combine(scene.legend.max)
+        for cell in scene.heat.cells.prefix(n) {
+            h.combine(cell?.v)
+            h.combine(cell?.alpha)
+            h.combine(cell?.room)
+        }
+        let key = h.finalize()
+        if let cached = cache.image(for: key) { return cached }
+        let outsideRooms = Set(scene.rooms.filter(\.outside).map(\.id))
+        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw, wo = vw
+        var isOut = [Bool](repeating: false, count: n)
+        for (k, cell) in scene.heat.cells.prefix(n).enumerated() {
+            guard let cell else { continue }
+            isOut[k] = outsideRooms.contains(cell.room)
+            if isOut[k] { wo[k] = 1 } else { w[k] = 1 }
+            vw[k] = cell.v
+            // A faint guess (a room without a sensor) shows as the page
+            // shows it.
+            aw[k] = 1 - pow(1 - cell.alpha, 9)
+        }
+        // Inside and outside are smoothed apart: the outside reaches in only
+        // through the outside walls, in the scene's values.
+        let sigma = Double(cols) / 40
+        func masked(_ a: [Double], _ m: [Double]) -> [Double] { zip(a, m).map { $0 * $1 } }
+        let den = smooth(w, cols, rows, sigma), vs = smooth(masked(vw, w), cols, rows, sigma), avs = smooth(masked(aw, w), cols, rows, sigma)
+        let deno = smooth(wo, cols, rows, sigma), vso = smooth(masked(vw, wo), cols, rows, sigma), aso = smooth(masked(aw, wo), cols, rows, sigma)
+        var px = [UInt8](repeating: 0, count: n * 4)
+        for k in 0..<n {
+            let out = scene.heat.cells[k] != nil ? isOut[k] : deno[k] > den[k]
+            let d = out ? deno[k] : den[k]
+            guard d > 0.02 else { continue }
+            let c = scene.legend.rgb((out ? vso[k] : vs[k]) / d), a = min((out ? aso[k] : avs[k]) / d, 1)
+            // Premultiplied, as the bitmap below says.
+            px[k * 4] = UInt8(c.0 * a * 255)
+            px[k * 4 + 1] = UInt8(c.1 * a * 255)
+            px[k * 4 + 2] = UInt8(c.2 * a * 255)
+            px[k * 4 + 3] = UInt8(a * 255)
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData),
+              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        cache.store(cg, for: key)
+        return cg
+    }
+
+    /// A Gaussian over the grid, rows then columns, not normalized: divide
+    /// by the same smoothing of the weights.
+    private static func smooth(_ src: [Double], _ cols: Int, _ rows: Int, _ sigma: Double) -> [Double] {
+        let r = Int((sigma * 3).rounded(.up))
+        let g = (-r...r).map { exp(-Double($0 * $0) / (2 * sigma * sigma)) }
+        func pass(_ a: [Double], _ horiz: Bool) -> [Double] {
+            var out = [Double](repeating: 0, count: a.count)
+            for y in 0..<rows {
+                for x in 0..<cols {
+                    var acc = 0.0
+                    for i in -r...r {
+                        let xx = horiz ? x + i : x, yy = horiz ? y : y + i
+                        guard xx >= 0, yy >= 0, xx < cols, yy < rows else { continue }
+                        acc += g[i + r] * a[yy * cols + xx]
+                    }
+                    out[y * cols + x] = acc
+                }
+            }
+            return out
+        }
+        return pass(pass(src, true), false)
+    }
+}
+
+/// The last few heat pictures, by their samples: the popover and the
+/// window each draw one.
+private final class HeatCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [(Int, CGImage)] = []
+
+    func image(for key: Int) -> CGImage? {
+        lock.withLock { items.first { $0.0 == key }?.1 }
+    }
+
+    func store(_ image: CGImage, for key: Int) {
+        lock.withLock {
+            items.removeAll { $0.0 == key }
+            items.insert((key, image), at: 0)
+            if items.count > 4 { items.removeLast() }
+        }
+    }
+}
+
+/// An air conditioner's airflow: three dashed curves under its body, the
+/// dashes running away from it. Core Animation moves the dashes, so the app
+/// does no work per frame.
+struct AirFlow: NSViewRepresentable {
+    let ac: AirConditioner
+    let transform: CGAffineTransform
+    let scale: Double
+    let moving: Bool
+
+    /// The three curves, in the air conditioner's own units.
+    static func lines() -> Path {
+        var lines = Path()
+        for (dx, len) in [(-9.0, 24.0), (0, 30), (9, 24)] {
+            lines.move(to: CGPoint(x: dx, y: 6))
+            lines.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
+        }
+        return lines
+    }
+
+    /// A view whose own layer is the shape, so it always has the view's
+    /// size. Flipped, as SwiftUI's coordinates are.
+    final class FlowView: NSView {
+        var shape: CAShapeLayer { layer as! CAShapeLayer }
+        override var isFlipped: Bool { true }
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            shape.fillColor = nil
+            shape.lineCap = .round
+        }
+        required init?(coder: NSCoder) { nil }
+        override func makeBackingLayer() -> CALayer { CAShapeLayer() }
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context _: Context) -> FlowView { FlowView() }
+
+    func updateNSView(_ v: FlowView, context _: Context) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        v.shape.path = Self.lines().applying(transform).cgPath
+        v.shape.strokeColor = NSColor(ac.cool ? Palette.cool : Palette.warm).cgColor
+        v.shape.lineWidth = 2.2 * scale
+        v.shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
+        CATransaction.commit()
+        // As on the page: 20 units of dash in 1.2 s.
+        let run = v.shape.animation(forKey: "flow") as? CABasicAnimation
+        if moving, (run?.toValue as? Double) != -20 * scale {
+            let flow = CABasicAnimation(keyPath: "lineDashPhase")
+            flow.fromValue = 0
+            flow.toValue = -20 * scale
+            flow.duration = 1.2
+            flow.repeatCount = .infinity
+            v.shape.add(flow, forKey: "flow")
+        } else if !moving {
+            v.shape.removeAnimation(forKey: "flow")
+        }
+    }
 }

@@ -144,33 +144,16 @@ struct Fact: View {
 /// Temperature, humidity and water in the air over the chosen range. Each
 /// has its own scale, as on the page's chart, so the chart shows their
 /// shapes: the values are under the chart.
+/// The sensor's history as two charts on their own scales: temperature in
+/// degrees, humidity in percent with the water in the air as a dashed line
+/// on the same scale. A smooth line with a soft fill, as weather apps draw
+/// a day.
 struct HistoryChart: View {
     let chart: HistoryData
     @Binding var range: String
 
-    private struct Point: Identifiable {
-        let id: String
-        let series: String
-        let i: Int
-        let y: Double
-    }
-
-    private var points: [Point] {
-        func scaled(_ name: String, _ values: [Double?], _ lo: Double, _ hi: Double) -> [Point] {
-            let span = max(hi - lo, 0.0001)
-            return values.enumerated().compactMap { i, v in
-                v.map { Point(id: "\(name)\(i)", series: name, i: i, y: ($0 - lo) / span) }
-            }
-        }
-        let water = chart.water.compactMap { $0 }
-        let (wl, wh) = (water.min() ?? 0, water.max() ?? 1)
-        return scaled("Humidity", chart.humidity, chart.hl, chart.hh)
-            + scaled("Water in air", chart.water, wh - wl < 0.5 ? wl - 0.25 : wl, wh - wl < 0.5 ? wh + 0.25 : wh)
-            + scaled("Temperature", chart.temperature, chart.lo, chart.hi)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("History").font(.headline)
                 Spacer()
@@ -181,48 +164,98 @@ struct HistoryChart: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            Chart(points) { p in
-                if p.series == "Temperature" {
-                    AreaMark(x: .value("Time", p.i), yStart: .value("Base", 0), yEnd: .value("Level", p.y))
-                        .foregroundStyle(LinearGradient(colors: [Palette.warm.opacity(0.35), Palette.warm.opacity(0)],
-                                                        startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.catmullRom)
-                }
-                LineMark(x: .value("Time", p.i), y: .value("Level", p.y), series: .value("Series", p.series))
-                    .foregroundStyle(by: .value("Series", p.series))
-                    .lineStyle(StrokeStyle(lineWidth: p.series == "Temperature" ? 2.2 : 1.6, lineCap: .round,
-                                           dash: p.series == "Water in air" ? [4, 3] : []))
-                    .interpolationMethod(.catmullRom)
-                PointMark(x: .value("Time", p.i), y: .value("Level", p.y))
-                    .foregroundStyle(by: .value("Series", p.series))
-                    .symbolSize(p.series == "Temperature" ? 9 : 5)
-            }
-            .chartForegroundStyleScale([
-                "Temperature": Palette.warm,
-                "Humidity": Palette.cool,
-                "Water in air": Palette.water,
-            ])
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                // The series are scaled to one height, so only the grid
-                // lines are drawn, without values.
-                AxisMarks(values: [0, 0.5, 1]) { _ in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
-                }
-            }
-            .chartYScale(domain: -0.05...1.08)
-            .chartLegend(position: .top, alignment: .leading)
-            .frame(height: 180)
-            HStack {
-                Label(chart.min, systemImage: "arrow.down").foregroundStyle(.secondary)
-                Spacer()
-                Text(chart.waterRange).foregroundStyle(Palette.water)
-                Spacer()
-                Label(chart.max, systemImage: "arrow.up").foregroundStyle(.secondary)
+            Series(title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
+                   values: chart.temperature, lo: chart.lo, hi: chart.hi, pad: 0.5)
+            Series(title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
+                   values: chart.humidity, lo: chart.hl, hi: chart.hh, pad: 3, dashed: chart.water)
+            HStack(spacing: 6) {
+                Rectangle().fill(Palette.water).frame(width: 14, height: 2)
+                    .mask(HStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle() } })
+                Text("Water in air \(chart.waterRange.replacingOccurrences(of: "water ", with: ""))")
             }
             .font(.caption)
-            .monospacedDigit()
+            .foregroundStyle(.secondary)
         }
         .graphite()
+    }
+}
+
+/// One chart of the history.
+private struct Series: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let unit: String
+    let values: [Double?]
+    let lo: Double
+    let hi: Double
+    let pad: Double
+    var dashed: [Double?] = []
+
+    private struct P: Identifiable {
+        let id: Int
+        let v: Double
+    }
+
+    private func points(_ a: [Double?]) -> [P] { a.enumerated().compactMap { i, v in v.map { P(id: i, v: $0) } } }
+    private var domain: ClosedRange<Double> {
+        let all = (values + dashed).compactMap { $0 }
+        let a = Swift.min(lo, all.min() ?? lo), b = Swift.max(hi, all.max() ?? hi)
+        return (a - pad)...(b + pad)
+    }
+    private func text(_ v: Double) -> String { unit == "°" ? String(format: "%.1f°", v) : "\(Int(v.rounded()))%" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(title, systemImage: symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .labelStyle(TintedIcon(color: color))
+                Spacer()
+                if let last = values.last(where: { $0 != nil }) ?? nil {
+                    Text(text(last)).font(.subheadline.weight(.bold)).monospacedDigit()
+                }
+            }
+            Chart {
+                ForEach(points(values)) { p in
+                    AreaMark(x: .value("Time", p.id), yStart: .value("Base", domain.lowerBound), yEnd: .value(title, p.v))
+                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.catmullRom)
+                    LineMark(x: .value("Time", p.id), y: .value(title, p.v), series: .value("Series", "main"))
+                        .foregroundStyle(color)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.catmullRom)
+                }
+                ForEach(points(dashed)) { p in
+                    LineMark(x: .value("Time", p.id), y: .value(title, p.v), series: .value("Series", "water"))
+                        .foregroundStyle(Palette.water)
+                        .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [4, 3]))
+                        .interpolationMethod(.catmullRom)
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYScale(domain: domain)
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                    AxisValueLabel {
+                        if let d = v.as(Double.self) { Text(unit == "°" ? "\(Int(d.rounded()))°" : "\(Int(d.rounded()))%") }
+                    }
+                }
+            }
+            .frame(height: 96)
+        }
+    }
+}
+
+/// A label whose icon has its own color.
+private struct TintedIcon: LabelStyle {
+    let color: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon.foregroundStyle(color)
+            configuration.title
+        }
     }
 }

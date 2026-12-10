@@ -89,3 +89,30 @@ fn scenes_match_the_web_page() {
     }
     assert!(failed.is_empty(), "scenes differ: {failed:?}");
 }
+
+/// The desktop app selects a device: a sensor's ID as `sel` gives the panel
+/// of that sensor, in its room, and marks no room.
+#[test]
+fn a_sensor_id_selects_that_sensor() {
+    let api = fixtures().join("example-live/api");
+    let mut view: Value = read(&fixtures().join("example-live/view.json")).unwrap();
+    view["sel"] = "A1B2".into();
+    let input = Input {
+        config: read(&api.join("config.json")).unwrap(),
+        sensors: read(&api.join("sensors.json")).unwrap(),
+        timeline: read(&api.join("timeline.json")),
+        ac: read(&api.join("ac.json")),
+        history: read(&api.join("history.json")),
+        view: serde_json::from_value(view).unwrap(),
+    };
+    let scene = serde_json::to_value(view::scene(&input)).unwrap();
+    assert_eq!(scene["panel"]["sensor"], "A1B2");
+    assert!(scene["panel"]["room"].is_string());
+    assert!(
+        scene["rooms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["selected"] == false)
+    );
+}

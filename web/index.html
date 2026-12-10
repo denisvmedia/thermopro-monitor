@@ -590,13 +590,49 @@ function prepareHeat() {
 }
 // The sensors that color the heat map: placed on the plan and with a value
 // at the slider position.
+// With an outside sensor, the temperature also has the outside walls: the
+// outline and the walls of outside rooms, and the outside average.
 function heatSensors() {
   const placed = state.sensors.map((s) => ({ id: s.sensor, ...sensorPlace(s.sensor), v: valueAt(s.sensor, state.layer) })).filter((s) => s.at && !s.tray && s.v != null);
-  return { placed, indoor: placed.filter((s) => !isOutside(s.room)) };
+  const outdoor = placed.filter((s) => isOutside(s.room)), edges = [], vb = state.plan.viewBox;
+  if (state.layer === "t" && outdoor.length)
+    for (const poly of [state.plan.outline, ...state.plan.rooms.filter((r) => r.outside).map((r) => r.points)])
+      for (let i = 0; i < poly.length; i++) edges.push([poly[i], poly[(i + 1) % poly.length]]);
+  // The air conditioners that heat or cool now, by the point in front of
+  // them where their air goes.
+  const live = !(state.timeline && state.idx != null && state.idx < state.timeline.n - 1), u = planUnit();
+  const acs = state.layer !== "t" || !live ? [] : state.acs.flatMap((a) => {
+    const pl = acPlace(a.name), mode = a.mode;
+    if (!pl || pl.tray || a.status !== "ON" || !["HEAT", "COOL", "AUTO"].includes(mode)) return [];
+    const r = (pl.angle * Math.PI) / 180;
+    return [{ room: pl.room, mode, target: a.temperature ?? null, reach: FAN_REACH[a.fan_mode] ?? 1, at: [pl.at[0] - Math.sin(r) * 20 * u, pl.at[1] + Math.cos(r) * 20 * u] }];
+  });
+  return {
+    placed, indoor: placed.filter((s) => !isOutside(s.room)), edges,
+    out: outdoor.length ? outdoor.reduce((a, s) => a + s.v, 0) / outdoor.length : null,
+    reach: 0.04 * Math.max(vb[2], vb[3]),
+    acs, acReach: 0.08 * Math.max(vb[2], vb[3]),
+  };
+}
+// How far an air conditioner's air goes, by its fan, against medium.
+const FAN_REACH = { QUIET: 0.5, LOW: 0.65, MEDIUM_LOW: 0.8, MEDIUM: 1, MEDIUM_HIGH: 1.2, HIGH: 1.4, AUTO: 1 };
+// The distance from point p to the segment a-b.
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 // The heat map at point p of a room: inverse distance weighting over the
 // indoor sensors, pulled toward the room's own sensors. An outside room
-// only takes its own sensors. A room without a sensor gets a faint guess.
+// only takes its own sensors. A room without a sensor takes the weighted
+// average of the sensors around it, so it passes from one neighbor to the
+// other. Near an outside wall the temperature leans toward the outside
+// average: 10% of the difference at the wall, at most 2 degrees, fading
+// over 4% of the plan's size. In front of an air conditioner that heats,
+// in its room, the air is a degree above its target, when the room is
+// below that; in front of one that cools, a degree below, when the room is
+// above; in auto, either way. It passes to the room's value over 8% of
+// the plan's size, more or less with the fan (FAN_REACH).
 // Returns null where nothing is known.
 function heatAt(p, room, hs) {
   const own = hs.placed.filter((s) => s.room === room.id);
@@ -605,24 +641,86 @@ function heatAt(p, room, hs) {
   let num = 0, den = 0;
   for (const s of pool) { const w = 1 / ((s.at[0] - p[0]) ** 2 + (s.at[1] - p[1]) ** 2 + 400); num += w * s.v; den += w; }
   const idw = num / den;
-  let v = idw, alpha = 0.3;
-  if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; alpha = 1; }
-  return { v, alpha };
+  let v = idw;
+  if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; }
+  if (!room.outside && hs.out != null && hs.edges.length) {
+    let d = Infinity;
+    for (const [a, b] of hs.edges) d = Math.min(d, segDist(p, a, b));
+    v += Math.max(-2, Math.min(2, (hs.out - v) * 0.1)) * Math.exp(-d / hs.reach);
+  }
+  for (const a of hs.acs) {
+    if (a.room !== room.id) continue;
+    // Without a target the air is 2 degrees off the room's.
+    const heats = a.mode === "HEAT" || (a.mode === "AUTO" && (a.target == null || a.target > v));
+    let air = a.target != null ? a.target + (heats ? 1 : -1) : v + (heats ? 2 : -2);
+    if (a.mode === "HEAT") air = Math.max(v, air);
+    if (a.mode === "COOL") air = Math.min(v, air);
+    v += (air - v) * Math.exp(-Math.hypot(p[0] - a.at[0], p[1] - a.at[1]) / (hs.acReach * a.reach));
+  }
+  return { v, alpha: 1 };
 }
+// Smooths a grid of values with a Gaussian, counting only the cells that
+// have one (w): where rooms meet, the values pass gradually from one to
+// the other, and next to empty cells nothing fades. Two passes, rows then
+// columns.
+function smoothGrid(vals, w, cols, rows, sigma) {
+  const r = Math.ceil(sigma * 3), g = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+  const pass = (src, horiz) => {
+    const out = new Float32Array(src.length);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      let acc = 0;
+      for (let i = -r; i <= r; i++) {
+        const xx = horiz ? x + i : x, yy = horiz ? y : y + i;
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) continue;
+        acc += g[i + r] * src[yy * cols + xx];
+      }
+      out[y * cols + x] = acc;
+    }
+    return out;
+  };
+  const den = pass(pass(w, true), false);
+  return vals.map((v) => { const p = pass(pass(v, true), false); return p.map((x, i) => (den[i] > 1e-6 ? x / den[i] : 0)); }).concat([den]);
+}
+// The heat map: a value per cell, smoothed as values, then each cell gets
+// the scale's color for its value. A border between a cold and a warm room
+// is a gradient through the scale's colors in between.
 function drawHeat() {
   const cv = $("#heat"), W = cv.width, H = cv.height, { C, scale, x0, y0 } = grid;
-  const ctx = off.getContext("2d");
-  ctx.clearRect(0, 0, W, H);
+  const cols = Math.ceil(W / C), rows = Math.ceil(H / C), n = cols * rows;
   const hs = heatSensors(), placed = hs.placed;
+  const vw = new Float32Array(n), aw = new Float32Array(n), w = new Float32Array(n), wo = new Float32Array(n);
   let k = 0;
   for (let y = 0; y < H; y += C) for (let x = 0; x < W; x += C) {
-    const room = cellRoom[k++];
+    const i = k, room = cellRoom[k++];
     if (!room) continue;
     const c = heatAt([x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale], room, hs);
     if (!c) continue;
-    ctx.fillStyle = css(color(c.v, state.layer, c.alpha));
-    ctx.fillRect(x - C, y - C, C * 3, C * 3);
+    // A faint guess (a room without a sensor) shows as it did when nine
+    // overlapping squares painted each point.
+    const a = 1 - (1 - c.alpha) ** 9;
+    (room.outside ? wo : w)[i] = 1; vw[i] = c.v; aw[i] = a;
   }
+  // Inside and outside are smoothed apart: the outside reaches in only
+  // through the outside walls, in the values above.
+  const mask = (src, m) => src.map((x, i) => x * m[i]);
+  const [vs, as, den] = smoothGrid([mask(vw, w), mask(aw, w)], w, cols, rows, cols / 40);
+  const [vso, aso, deno] = smoothGrid([mask(vw, wo), mask(aw, wo)], wo, cols, rows, cols / 40);
+  const img = new ImageData(cols, rows);
+  for (let i = 0; i < n; i++) {
+    const room = cellRoom[i], out = room ? room.outside : deno[i] > den[i];
+    const d = out ? deno[i] : den[i];
+    if (d < 0.02) continue;
+    const c = color(out ? vso[i] : vs[i], state.layer, 1);
+    img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = Math.round((out ? aso[i] : as[i]) * 255);
+  }
+  const small = document.createElement("canvas");
+  small.width = cols; small.height = rows;
+  small.getContext("2d").putImageData(img, 0, 0);
+  const ctx = off.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small, 0, 0, cols * C, rows * C);
   const out = cv.getContext("2d");
   out.clearRect(0, 0, W, H);
   for (const r of state.plan.rooms) {
@@ -633,14 +731,13 @@ function drawHeat() {
     out.clip(p);
     out.fillStyle = "#1d2b3e";
     out.fill(p);
+    out.drawImage(off, 0, 0);
+    // A room without a sensor: its colors are a guess, so it is hatched.
     if (!placed.some((s) => s.room === r.id)) {
-      out.strokeStyle = "rgba(255,255,255,.06)";
+      out.strokeStyle = "rgba(255,255,255,.12)";
       out.lineWidth = 1.5;
       for (let d = -H; d < W + H; d += 7) { out.beginPath(); out.moveTo(d, 0); out.lineTo(d - H, H); out.stroke(); }
     }
-    out.filter = "blur(5px)";
-    out.drawImage(off, 0, 0);
-    out.filter = "none";
     out.restore();
   }
 }

@@ -113,7 +113,7 @@ struct Panel: Decodable {
         let up: Bool
         let text: String
     }
-    let room: String
+    let room: String?
     let name: String
     let sensor: String?
     let airConditioners: [String]

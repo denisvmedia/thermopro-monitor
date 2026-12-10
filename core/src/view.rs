@@ -142,6 +142,8 @@ pub struct AcIn {
     pub mode: Option<String>,
     #[serde(default)]
     pub temperature: Option<f64>,
+    #[serde(default)]
+    pub fan_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -572,6 +574,50 @@ struct Placed {
     v: f64,
 }
 
+/// The outside walls for the temperature, with an outside sensor: the
+/// outline and the walls of outside rooms, the outside average, and how
+/// far into a room it reaches.
+struct Outside {
+    edges: Vec<([f64; 2], [f64; 2])>,
+    v: f64,
+    reach: f64,
+}
+
+/// An air conditioner that heats or cools now, at the point in front of
+/// it where its air goes.
+struct AcHeat {
+    room: Option<String>,
+    mode: String,
+    target: Option<f64>,
+    /// How far its air goes against a medium fan.
+    reach: f64,
+    at: [f64; 2],
+}
+
+/// As FAN_REACH on the page.
+fn fan_reach(fan: Option<&str>) -> f64 {
+    match fan {
+        Some("QUIET") => 0.5,
+        Some("LOW") => 0.65,
+        Some("MEDIUM_LOW") => 0.8,
+        Some("MEDIUM_HIGH") => 1.2,
+        Some("HIGH") => 1.4,
+        _ => 1.0,
+    }
+}
+
+/// The distance from point p to the segment a-b.
+fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let l = dx * dx + dy * dy;
+    let t = if l != 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+}
+
 impl<'a> Model<'a> {
     pub fn new(input: &'a Input) -> Self {
         let timeline = input.timeline.as_ref().map(|d| {
@@ -617,7 +663,14 @@ impl<'a> Model<'a> {
         if let Some(i) = input.view.idx {
             m.idx = Some(i);
         }
-        if !m.plan.rooms.iter().any(|r| Some(&r.id) == m.sel.as_ref()) {
+        // With no room chosen the first room with a sensor is, as on the
+        // page; a sensor's ID (the desktop app's choice) stays as it is.
+        let names_sensor = input
+            .sensors
+            .sensors
+            .iter()
+            .any(|s| Some(&s.sensor) == m.sel.as_ref());
+        if !names_sensor && !m.plan.rooms.iter().any(|r| Some(&r.id) == m.sel.as_ref()) {
             let with_sensor = input
                 .sensors
                 .sensors
@@ -820,7 +873,79 @@ impl<'a> Model<'a> {
     }
 
     /// The heat map at point p of a room, as `heatAt` on the page.
-    fn heat_at(&self, p: [f64; 2], room: &Room, placed: &[Placed]) -> Option<(f64, f64)> {
+    fn outside(&self, placed: &[Placed]) -> Option<Outside> {
+        let outdoor: Vec<&Placed> = placed
+            .iter()
+            .filter(|s| self.is_outside(s.room.as_deref()))
+            .collect();
+        if self.layer != "t" || outdoor.is_empty() {
+            return None;
+        }
+        let mut edges = Vec::new();
+        let polys = std::iter::once(&self.plan.outline).chain(
+            self.plan
+                .rooms
+                .iter()
+                .filter(|r| r.outside)
+                .map(|r| &r.points),
+        );
+        for poly in polys {
+            for i in 0..poly.len() {
+                edges.push((poly[i], poly[(i + 1) % poly.len()]));
+            }
+        }
+        let vb = self.plan.view_box;
+        Some(Outside {
+            edges,
+            v: outdoor.iter().fold(0.0, |a, s| a + s.v) / outdoor.len() as f64,
+            reach: 0.04 * vb[2].max(vb[3]),
+        })
+    }
+
+    /// As heatSensors on the page: the air conditioners that heat or cool
+    /// now, on the temperature layer.
+    fn ac_heat(&self) -> Vec<AcHeat> {
+        if self.layer != "t" || !self.live() {
+            return Vec::new();
+        }
+        let u = (self.plan.view_box[2] * self.plan.view_box[3] / (440.0 * 528.0)).sqrt();
+        self.input
+            .ac
+            .iter()
+            .flat_map(|a| &a.units)
+            .filter_map(|a| {
+                let pl = self.ac_place(&a.name)?;
+                let mode = a.mode.clone().unwrap_or_default();
+                if a.status.as_deref() != Some("ON")
+                    || !["HEAT", "COOL", "AUTO"].contains(&mode.as_str())
+                {
+                    return None;
+                }
+                let r = pl.angle.to_radians();
+                Some(AcHeat {
+                    room: pl.room,
+                    mode,
+                    target: a.temperature,
+                    reach: fan_reach(a.fan_mode.as_deref()),
+                    at: [pl.at[0] - r.sin() * 20.0 * u, pl.at[1] + r.cos() * 20.0 * u],
+                })
+            })
+            .collect()
+    }
+
+    /// As heatAt on the page: inverse distance weighting over the indoor
+    /// sensors, pulled toward the room's own; a room without a sensor
+    /// takes the weighted average around it; near an outside wall the
+    /// temperature leans toward the outside average; in front of an air
+    /// conditioner that heats or cools, it is near its target.
+    fn heat_at(
+        &self,
+        p: [f64; 2],
+        room: &Room,
+        placed: &[Placed],
+        outside: Option<&Outside>,
+        acs: &[AcHeat],
+    ) -> Option<(f64, f64)> {
         let own: Vec<&Placed> = placed
             .iter()
             .filter(|s| s.room.as_deref() == Some(&room.id))
@@ -840,18 +965,44 @@ impl<'a> Model<'a> {
             den += w;
         }
         let idw = num / den;
-        if own.is_empty() {
-            return Some((idw, 0.3));
-        }
-        let ov = own.iter().fold(0.0, |a, s| a + s.v) / own.len() as f64;
-        Some((
-            if room.outside {
+        let mut v = idw;
+        if !own.is_empty() {
+            let ov = own.iter().fold(0.0, |a, s| a + s.v) / own.len() as f64;
+            v = if room.outside {
                 ov
             } else {
                 0.72 * ov + 0.28 * idw
-            },
-            1.0,
-        ))
+            };
+        }
+        if let Some(o) = outside
+            && !room.outside
+            && !o.edges.is_empty()
+        {
+            let d = o
+                .edges
+                .iter()
+                .fold(f64::INFINITY, |d, (a, b)| d.min(seg_dist(p, *a, *b)));
+            v += ((o.v - v) * 0.1).clamp(-2.0, 2.0) * (-d / o.reach).exp();
+        }
+        let vb = self.plan.view_box;
+        let ac_reach = 0.08 * vb[2].max(vb[3]);
+        for a in acs.iter().filter(|a| a.room.as_deref() == Some(&room.id)) {
+            let heats = a.mode == "HEAT" || (a.mode == "AUTO" && a.target.is_none_or(|t| t > v));
+            let step = if heats { 1.0 } else { -1.0 };
+            let mut air = match a.target {
+                Some(t) => t + step,
+                None => v + 2.0 * step,
+            };
+            if a.mode == "HEAT" {
+                air = air.max(v);
+            }
+            if a.mode == "COOL" {
+                air = air.min(v);
+            }
+            let d = (p[0] - a.at[0]).hypot(p[1] - a.at[1]);
+            v += (air - v) * (-d / (ac_reach * a.reach)).exp();
+        }
+        Some((v, 1.0))
     }
 
     fn top_items(&self) -> Vec<Tile> {
@@ -1011,9 +1162,24 @@ impl<'a> Model<'a> {
         })
     }
 
-    /// The sensor whose readings the selected room's panel shows, and whose
-    /// history its chart needs.
+    /// The selection when it names a sensor. The page selects rooms; the
+    /// desktop app selects devices, so `sel` may also be a sensor ID.
+    fn sel_sensor(&self) -> Option<String> {
+        let sel = self.sel.as_deref()?;
+        self.input
+            .sensors
+            .sensors
+            .iter()
+            .find(|x| x.sensor == sel)
+            .map(|s| s.sensor.clone())
+    }
+
+    /// The sensor whose readings the panel shows, and whose history its
+    /// chart needs: the selected sensor, or the selected room's.
     pub fn panel_sensor(&self) -> Option<String> {
+        if let Some(s) = self.sel_sensor() {
+            return Some(s);
+        }
         let room = self.room(self.sel.as_deref())?;
         self.input
             .sensors
@@ -1024,9 +1190,14 @@ impl<'a> Model<'a> {
     }
 
     fn panel(&self) -> (Option<Value>, Option<Chart>) {
-        let Some(room) = self.room(self.sel.as_deref()) else {
-            return (None, None);
+        let by_sensor = self.sel_sensor();
+        let room = match &by_sensor {
+            Some(s) => self.room(self.sensor_place(s).room.as_deref()),
+            None => self.room(self.sel.as_deref()),
         };
+        if room.is_none() && by_sensor.is_none() {
+            return (None, None);
+        }
         let panel_sensor = self.panel_sensor();
         let s = self
             .input
@@ -1039,10 +1210,15 @@ impl<'a> Model<'a> {
             .ac
             .iter()
             .flat_map(|a| &a.units)
-            .filter(|a| self.ac_place(&a.name).and_then(|p| p.room).as_deref() == Some(&room.id))
+            .filter(|a| {
+                room.is_some_and(|room| {
+                    self.ac_place(&a.name).and_then(|p| p.room).as_deref() == Some(&room.id)
+                })
+            })
             .map(|a| a.name.clone())
             .collect();
-        let mut panel = serde_json::json!({ "room": room.id, "name": room.name, "sensor": s.map(|s| s.sensor.clone()), "air_conditioners": acs });
+        let name = room.map_or_else(|| by_sensor.clone().unwrap_or_default(), |r| r.name.clone());
+        let mut panel = serde_json::json!({ "room": room.map(|r| r.id.clone()), "name": name, "sensor": s.map(|s| s.sensor.clone()), "air_conditioners": acs });
         let Some(s) = s else {
             return (Some(panel), None);
         };
@@ -1133,6 +1309,8 @@ impl<'a> Model<'a> {
         let cols = self.input.view.heat_cols.unwrap_or(HEAT_COLS).max(1);
         let rows = (js_round((cols as f64 * vb[3]) / vb[2]) as usize).max(1);
         let placed = self.heat_sensors();
+        let outside = self.outside(&placed);
+        let acs = self.ac_heat();
         let mut cells = Vec::with_capacity(rows * cols);
         for j in 0..rows {
             for i in 0..cols {
@@ -1141,7 +1319,7 @@ impl<'a> Model<'a> {
                     vb[1] + ((j as f64 + 0.5) * vb[3]) / rows as f64,
                 ];
                 let cell = self.room_at(p).and_then(|room| {
-                    let (v, alpha) = self.heat_at(p, room, &placed)?;
+                    let (v, alpha) = self.heat_at(p, room, &placed, outside.as_ref(), &acs)?;
                     Some(HeatCell {
                         room: room.id.clone(),
                         v: r4(v),

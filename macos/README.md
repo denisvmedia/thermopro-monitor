@@ -23,6 +23,19 @@ the app shows what the page shows.
 - **Server**. The app reads another thermopro-monitor's API, such as
   `http://climate:8080`.
 
+## The floor plan
+
+**Edit Plan** in the window's toolbar opens the web page's plan editor
+(see `docs/floor-plan.md`). With a server, that is the server's own page in
+your browser, and the plan goes into the server's config file as usual.
+Over Bluetooth, the same page opens in a window of the app, fed by the app's own
+readings. **Use This Plan** keeps the config the page would copy as the
+app's config file, and the app restarts with it.
+**Open Config…** and **Paste Config** start the editor from a config you
+already have, such as the server's `config.json` or the text of Copy config.
+That config stays on this Mac. For a server, **Copy Config** copies the
+whole config; put it into the server's config file and restart the service.
+
 ## Build and run
 
 You need Xcode, Rust (`cargo`; the build uses whatever `cargo` comes first in

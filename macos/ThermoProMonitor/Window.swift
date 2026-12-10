@@ -7,6 +7,7 @@ struct MainWindow: View {
     static let id = "main"
     @Environment(Store.self) private var store
     @State private var inspector = true
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
@@ -36,6 +37,18 @@ struct MainWindow: View {
                 }
                 .pickerStyle(.segmented)
                 .help("What the plan colors")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if store.source == .server {
+                        store.openServerPage()
+                    } else {
+                        openWindow(id: PlanEditorWindow.id)
+                    }
+                } label: {
+                    Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                }
+                .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {

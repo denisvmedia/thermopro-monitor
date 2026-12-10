@@ -140,6 +140,29 @@ impl Monitor {
         serde_json::to_string(&scene).map_err(failed)
     }
 
+    /// The JSON answer to a GET of one of the web page's API paths, such as
+    /// `/api/sensors` or `/api/history?sensor=A1B2&from=0&to=10`. The app
+    /// serves the web page's plan editor with it when there is no server.
+    pub fn answer(&self, path: String) -> Result<String, MonitorError> {
+        let v = self.rt.block_on(async {
+            match (&self.source, path.split('?').next().unwrap_or(&path)) {
+                (Source::Local(svc), "/api/history") => {
+                    let q = |k: &str| query(&path, k);
+                    let sensor = q("sensor").ok_or_else(|| failed("no sensor"))?;
+                    let num = |k: &str| q(k).and_then(|v| v.parse::<i64>().ok());
+                    serde_json::to_value(
+                        svc.history(&sensor, num("from"), num("to"), num("points"))
+                            .await
+                            .map_err(failed)?,
+                    )
+                    .map_err(failed)
+                }
+                _ => self.get(&path).await,
+            }
+        })?;
+        serde_json::to_string(&v).map_err(failed)
+    }
+
     /// The air conditioners as the API gives them (`enabled`, `connected`,
     /// `units`), with the config's `control` (`open`, `sign-in` or `off`)
     /// and, with sign-in, the server's `sign_in` page as a full address and
@@ -266,6 +289,40 @@ fn span_of(path: &str) -> Span {
         .unwrap_or(Span::Seconds(86_400))
 }
 
+/// A query parameter of a request path, decoded.
+fn query(path: &str, key: &str) -> Option<String> {
+    let (_, q) = path.split_once('?')?;
+    q.split('&').find_map(|p| {
+        let (k, v) = p.split_once('=')?;
+        (k == key).then(|| {
+            let v = v.replace('+', " ");
+            let b = v.as_bytes();
+            let mut out = Vec::with_capacity(b.len());
+            let mut i = 0;
+            while i < b.len() {
+                let hex = (b[i] == b'%')
+                    .then(|| v.get(i + 1..i + 3))
+                    .flatten()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok());
+                if let Some(n) = hex {
+                    out.push(n);
+                    i += 3;
+                    continue;
+                }
+                out.push(b[i]);
+                i += 1;
+            }
+            String::from_utf8_lossy(&out).into_owned()
+        })
+    })
+}
+
+/// The web page, the same one the server serves, for the plan editor.
+#[uniffi::export]
+pub fn web_page() -> String {
+    include_str!("../../web/index.html").to_string()
+}
+
 fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
     serde_json::from_value(v).map_err(failed)
 }
@@ -319,6 +376,7 @@ impl Monitor {
                             .map_err(failed)?,
                     ),
                     "/api/ac" => Ok(svc.ac()),
+                    "/api/discover" => serde_json::to_value(svc.discover()),
                     other => return Err(failed(format!("no local answer for {other}"))),
                 }
                 .map_err(failed)?;
@@ -405,5 +463,14 @@ mod tests {
     fn a_name_is_one_segment() {
         assert_eq!(encode_segment("Living room"), "Living%20room");
         assert_eq!(encode_segment("a/b"), "a%2Fb");
+    }
+
+    #[test]
+    fn query_decodes() {
+        let p = "/api/history?sensor=A1%20B2&from=10&x=%zz";
+        assert_eq!(super::query(p, "sensor").as_deref(), Some("A1 B2"));
+        assert_eq!(super::query(p, "from").as_deref(), Some("10"));
+        assert_eq!(super::query(p, "x").as_deref(), Some("%zz"));
+        assert_eq!(super::query(p, "to"), None);
     }
 }

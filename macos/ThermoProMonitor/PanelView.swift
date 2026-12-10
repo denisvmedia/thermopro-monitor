@@ -14,7 +14,7 @@ struct PanelView: View {
                 header
                 if panel.sensor == nil {
                     ContentUnavailableView("No thermometer", systemImage: "sensor",
-                                           description: Text("Place a thermometer in this room in the web page's layout editor."))
+                                           description: Text("Place a thermometer in this room with Edit Plan."))
                 } else {
                     readings
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {

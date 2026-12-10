@@ -51,8 +51,9 @@ file (`--config`). Nothing on the server changes until you do.
    ![Editing devices: find a sensor from its row, rename it, drag devices, take one off the plan and put it back](screenshots/edit-devices.gif)
 7. Press **Copy config**. You get the whole config file, with the rooms and
    every position. Replace your file with it and restart the service.
-   In the Mac app over Bluetooth, **Edit Plan** opens this editor in the
-   app, and **Use This Plan** does this step for you.
+   The Mac app over Bluetooth has a plan editor of its own, with the same
+   rooms, outer walls, thermometers and picture to trace; see
+   [The floor plan in the app](../README.md#the-floor-plan-in-the-app).
 
 **Undo** (or Ctrl+Z, Cmd+Z on a Mac) steps back through your changes in
 this session. Delete or Backspace removes the selected corner or room.

@@ -16,13 +16,18 @@ path = "uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
+default = ["server"]
 bindgen = ["uniffi/cli"]
+# Reading another instance's API and its air conditioners. The standalone
+# build (for the Mac App Store) leaves it out: then the app has no HTTP
+# client at all and only listens to the thermometers over Bluetooth.
+server = ["dep:reqwest", "thermopro-core/net"]
 
 [dependencies]
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-thermopro-core = { path = "../core" }
+thermopro-core = { path = "../core", default-features = false }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "time", "sync"] }
 tracing = "0.1.44"
 uniffi = "0.33"

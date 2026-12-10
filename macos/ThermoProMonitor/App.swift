@@ -36,14 +36,17 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @State private var url = ""
     @State private var choosing = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
         Form {
+            #if !STANDALONE
             Picker("Readings from", selection: $store.source) {
                 ForEach(Source.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.radioGroup)
+            #endif
 
             if store.source == .server {
                 TextField("Server address", text: $url, prompt: Text("http://climate:8080"))
@@ -56,8 +59,11 @@ struct SettingsView: View {
             } else {
                 LabeledContent("Floor plan and names") {
                     VStack(alignment: .trailing) {
-                        Button("Choose config file…") { choosing = true }
-                        Text("The same config.json the server uses. Without one, every thermometer gets a square of its own.")
+                        HStack {
+                            Button("Edit Floor Plan…") { openWindow(id: PlanEditorWindow.id) }
+                            Button("Choose config file…") { choosing = true }
+                        }
+                        Text("Draw the rooms and place the thermometers, or use a config.json. Without a plan, every thermometer gets a square of its own.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)

@@ -18,6 +18,7 @@ use crate::model::{AcSample, Bucket, Sample};
 
 #[cfg(feature = "duckdb")]
 mod duck;
+#[cfg(feature = "postgres")]
 mod postgres;
 mod sqlite;
 
@@ -48,6 +49,7 @@ pub(crate) const SCHEMA: &[&str] = &[
 pub(crate) const AC_INSERT_Q: &str = "INSERT INTO ac_samples (unit, ts, power_on, mode, target, indoor, outdoor, energy_wh) \
      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (unit, ts) DO UPDATE SET power_on = excluded.power_on, mode = excluded.mode, \
      target = excluded.target, indoor = excluded.indoor, outdoor = excluded.outdoor, energy_wh = excluded.energy_wh";
+#[cfg(feature = "postgres")]
 pub(crate) const AC_INSERT_PG: &str = "INSERT INTO ac_samples (unit, ts, power_on, mode, target, indoor, outdoor, energy_wh) \
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (unit, ts) DO UPDATE SET power_on = excluded.power_on, mode = excluded.mode, \
      target = excluded.target, indoor = excluded.indoor, outdoor = excluded.outdoor, energy_wh = excluded.energy_wh";
@@ -61,6 +63,7 @@ pub struct Sensor {
 
 pub enum Store {
     Sqlite(sqlite::Sqlite),
+    #[cfg(feature = "postgres")]
     Postgres(postgres::Postgres),
     #[cfg(feature = "duckdb")]
     DuckDb(duck::Duck),
@@ -76,7 +79,14 @@ impl Store {
         if url.starts_with("sqlite:") {
             Ok(Store::Sqlite(sqlite::Sqlite::open(url).await?))
         } else if url.starts_with("postgres://") || url.starts_with("postgresql://") {
-            Ok(Store::Postgres(postgres::Postgres::open(url).await?))
+            #[cfg(feature = "postgres")]
+            {
+                Ok(Store::Postgres(postgres::Postgres::open(url).await?))
+            }
+            #[cfg(not(feature = "postgres"))]
+            {
+                bail!("this build has no PostgreSQL support")
+            }
         } else if let Some(path) = url.strip_prefix("duckdb://") {
             #[cfg(feature = "duckdb")]
             {
@@ -95,6 +105,7 @@ impl Store {
     pub async fn put_sensors(&self, sensors: &[Sensor]) -> Result<()> {
         match self {
             Store::Sqlite(s) => s.put_sensors(sensors).await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.put_sensors(sensors).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.put_sensors(sensors).await,
@@ -104,6 +115,7 @@ impl Store {
     pub async fn sensors(&self) -> Result<Vec<Sensor>> {
         match self {
             Store::Sqlite(s) => s.sensors().await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.sensors().await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.sensors().await,
@@ -118,6 +130,7 @@ impl Store {
         }
         match self {
             Store::Sqlite(s) => s.put_samples(samples).await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.put_samples(samples).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.put_samples(samples).await,
@@ -131,6 +144,7 @@ impl Store {
         }
         match self {
             Store::Sqlite(s) => s.put_ac_samples(samples).await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.put_ac_samples(samples).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.put_ac_samples(samples).await,
@@ -142,6 +156,7 @@ impl Store {
     pub async fn count_ac(&self) -> i64 {
         match self {
             Store::Sqlite(s) => s.count_ac().await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.count_ac().await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.count_ac().await,
@@ -152,6 +167,7 @@ impl Store {
     pub async fn latest(&self) -> Result<Vec<Sample>> {
         match self {
             Store::Sqlite(s) => s.latest().await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.latest().await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.latest().await,
@@ -172,6 +188,7 @@ impl Store {
         }
         match self {
             Store::Sqlite(s) => s.history(sensor, from, to, step).await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.history(sensor, from, to, step).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.history(sensor, from, to, step).await,
@@ -182,6 +199,7 @@ impl Store {
     pub async fn first_ts(&self, sensor: &str) -> Result<Option<i64>> {
         match self {
             Store::Sqlite(s) => s.first_ts(sensor).await,
+            #[cfg(feature = "postgres")]
             Store::Postgres(s) => s.first_ts(sensor).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.first_ts(sensor).await,
@@ -191,6 +209,7 @@ impl Store {
     pub fn kind(&self) -> &'static str {
         match self {
             Store::Sqlite(_) => "sqlite",
+            #[cfg(feature = "postgres")]
             Store::Postgres(_) => "postgres",
             #[cfg(feature = "duckdb")]
             Store::DuckDb(_) => "duckdb",

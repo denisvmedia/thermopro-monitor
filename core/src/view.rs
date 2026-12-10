@@ -314,6 +314,9 @@ pub struct TimelineOut {
 #[derive(Debug, Clone, Serialize)]
 pub struct Chart {
     pub n: usize,
+    /// The span the `n` slots cover, in Unix seconds.
+    pub from: f64,
+    pub to: f64,
     pub temperature: Vec<Option<f64>>,
     pub humidity: Vec<Option<f64>>,
     /// Water in air, as the relative humidity it would give at the average
@@ -1534,6 +1537,8 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
     };
     Some(Chart {
         n,
+        from: r4(data.from),
+        to: r4(data.to),
         temperature: ta.into_iter().map(|v| v.map(r4)).collect(),
         humidity: ha.into_iter().map(|v| v.map(r4)).collect(),
         water: ea.into_iter().map(|v| v.map(r4)).collect(),

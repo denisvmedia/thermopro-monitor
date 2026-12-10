@@ -2179,8 +2179,8 @@ async function scene() {
         delta: pv.d == null ? null : { up: pv.d >= 0, text: fmt(Math.abs(pv.d)) + "° in the last hour" }, battery: pv.bat ?? null, signal_bars: pv.bars,
         rssi: s.reading?.rssi ?? null, dew_point: pv.dew == null ? "–" : fmt(pv.dew, 0) + "°", water: pv.ah == null ? "–" : fmt(pv.ah) + " g/m³",
       });
-      const c = chartView(await getJSON(historyURL(s.sensor)));
-      chart = c && { n: c.tA.length, temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), temperature_line: c.tS.map(r4), humidity_line: c.hS.map(r4), water_line: c.eS.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
+      const hd = await getJSON(historyURL(s.sensor)), c = chartView(hd);
+      chart = c && { n: c.tA.length, from: r4(hd.from), to: r4(hd.to), temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), temperature_line: c.tS.map(r4), humidity_line: c.hS.map(r4), water_line: c.eS.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
     }
   }
   const tl = state.timeline, sp = tl ? sparkSeries() : null, sc = SCALES[state.layer];

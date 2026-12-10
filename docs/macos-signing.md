@@ -4,8 +4,9 @@ The macOS app can be built and run on your own Mac without any of this:
 a local build is signed ad hoc, and macOS runs it after you allow it once.
 This guide is for the two ways of giving the app to other people:
 
-- **Mac App Store**: the app is signed for the store and uploaded to App
-  Store Connect.
+- **Mac App Store**: the standalone build (the `AppStore` configuration:
+  Bluetooth only, no server mode, no air conditioners, no network access)
+  is signed for the store and uploaded to App Store Connect.
 - **Direct download**: the app is signed with Developer ID, notarized by
   Apple, and downloaded as a ZIP from GitHub Actions. You can attach that
   ZIP to a GitHub release.

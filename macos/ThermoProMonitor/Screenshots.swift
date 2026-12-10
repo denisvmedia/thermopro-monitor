@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Shows the window or the menu bar panel for a screenshot:
-/// `-snapshot <any> -snapshotScreen window` (or `popover`) opens it once the
+/// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
+/// the floor plan editor, or `chart` for a room's history) opens it once the
 /// scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials
@@ -18,15 +19,17 @@ enum Screenshots {
         shown = true
         switch kind {
         case "popover": popover(store)
-        default: window()
+        case "editor": window(PlanEditorWindow.id)
+        case "chart": window(ChartWindow.id)
+        default: window(MainWindow.id)
         }
     }
 
-    /// The main window, opened by the menu bar label at launch.
+    /// A window, opened by the menu bar label at launch.
     @MainActor
-    private static func window() {
+    private static func window(_ id: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(MainWindow.id) == true && $0.isVisible })
+            guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible })
             else { return report(nil) }
             w.setFrame(NSRect(x: 80, y: 80, width: 1320, height: 840), display: true)
             NSApp.activate()
@@ -102,6 +105,10 @@ struct ScreenshotOpener: ViewModifier {
         content.task {
             if Screenshots.kind == "window" {
                 openWindow(id: MainWindow.id)
+            } else if Screenshots.kind == "editor" {
+                openWindow(id: PlanEditorWindow.id)
+            } else if Screenshots.kind == "chart" {
+                openWindow(id: ChartWindow.id)
             }
         }
     }

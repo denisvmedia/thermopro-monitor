@@ -32,7 +32,9 @@ struct Pending {
 
 #[derive(Default)]
 pub struct Aircon {
+    #[cfg_attr(not(feature = "net"), allow(dead_code))]
     base: String,
+    #[cfg(feature = "net")]
     client: Option<reqwest::Client>,
     /// The service's last answer, as it came.
     last: RwLock<Option<Value>>,
@@ -51,6 +53,14 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 impl Aircon {
+    /// The air conditioners behind the service at `base`, or none. A build
+    /// without the `net` feature has none.
+    #[cfg(not(feature = "net"))]
+    pub fn new(_base: Option<String>) -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    #[cfg(feature = "net")]
     pub fn new(base: Option<String>) -> Arc<Self> {
         let Some(base) = base else {
             return Arc::new(Self::default());
@@ -67,7 +77,10 @@ impl Aircon {
     }
 
     pub fn enabled(&self) -> bool {
-        self.client.is_some()
+        #[cfg(feature = "net")]
+        return self.client.is_some();
+        #[cfg(not(feature = "net"))]
+        false
     }
 
     pub fn last(&self) -> Option<Value> {
@@ -113,6 +126,12 @@ impl Aircon {
         !self.pending.read().unwrap().is_empty()
     }
 
+    #[cfg(not(feature = "net"))]
+    pub async fn refresh(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    #[cfg(feature = "net")]
     pub async fn refresh(&self) -> anyhow::Result<()> {
         let Some(client) = &self.client else {
             return Ok(());
@@ -128,7 +147,18 @@ impl Aircon {
         Ok(())
     }
 
+    #[cfg(not(feature = "net"))]
+    pub async fn change(
+        &self,
+        _name: &str,
+        _body: Value,
+        _user: Option<&str>,
+    ) -> anyhow::Result<(u16, Value)> {
+        anyhow::bail!("this build has no air conditioner support")
+    }
+
     /// Forwards a change. Returns the service's status and body.
+    #[cfg(feature = "net")]
     pub async fn change(
         &self,
         name: &str,
@@ -219,6 +249,7 @@ pub async fn run(ac: Arc<Aircon>) {
     }
 }
 
+#[cfg_attr(not(feature = "net"), allow(dead_code))]
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {

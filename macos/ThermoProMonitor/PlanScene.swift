@@ -133,6 +133,9 @@ struct Panel: Decodable {
 /// The history of the selected room's sensor, for its chart.
 struct HistoryData: Decodable {
     let n: Int
+    /// The span the slots cover, in Unix seconds.
+    let from: Double
+    let to: Double
     let temperature: [Double?]
     let humidity: [Double?]
     let water: [Double?]

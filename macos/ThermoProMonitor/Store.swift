@@ -3,7 +3,9 @@ import AppKit
 import CoreBluetooth
 import Foundation
 import Observation
+#if !STANDALONE
 import WebKit
+#endif
 
 /// The app's appearance: the system's, or one the person chose.
 enum Appearance: String, CaseIterable, Identifiable {
@@ -25,6 +27,8 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where the readings come from. The standalone build (the AppStore
+/// configuration) has only this Mac's Bluetooth.
 enum Source: String, CaseIterable, Identifiable {
     case local, server
     var id: String { rawValue }
@@ -120,13 +124,22 @@ final class Store {
     private var generation = 0
 
     init() {
+        #if STANDALONE
+        source = .local
+        #else
         source = Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
+        #endif
         serverURL = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
         NSApplication.shared.appearance = appearance.appearance
+        // The editor's picture needs only the config file.
+        if UserDefaults.standard.bool(forKey: "snapshotEditor"), let path = UserDefaults.standard.string(forKey: "snapshot") {
+            DispatchQueue.main.async { PlanEditorWindow.snapshot(store: self, to: path) }
+            return
+        }
         restart()
         if UserDefaults.standard.string(forKey: "snapshot") != nil {
             windowOpen = true
@@ -211,12 +224,16 @@ final class Store {
         case .local:
             access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
         case .server:
+            #if STANDALONE
+            source = .local
+            #else
             let url = serverURL.trimmingCharacters(in: .whitespaces)
             guard !url.isEmpty else {
                 error = "Enter the address of your thermopro-monitor in Settings."
                 return
             }
             open { try Monitor.server(url: url) }
+            #endif
         }
     }
 
@@ -260,8 +277,12 @@ final class Store {
                 switch result {
                 case .success(let m):
                     self.monitor = m
+                    #if STANDALONE
+                    self.refresh()
+                    #else
                     // A sign-in from before: WebKit keeps its cookies.
                     self.restoreSession()
+                    #endif
                 case .failure(let e):
                     self.error = "\(e)"
                 }
@@ -303,6 +324,7 @@ final class Store {
     private var windowBusy = false
     private var windowPending: [String: Any]?
 
+    #if !STANDALONE
     /// The server's host, whose cookies are the session.
     private var serverHost: String? {
         source == .server ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
@@ -352,6 +374,7 @@ final class Store {
             }
         }
     }
+    #endif
 
     /// The air conditioners as shown: the core's answer with the changes
     /// not yet sent on top.
@@ -365,6 +388,10 @@ final class Store {
     }
 
     private func loadAcs(then: (@MainActor () -> Void)? = nil) {
+        #if STANDALONE
+        // No air conditioners in this build.
+        then?()
+        #else
         guard let monitor, !acBusy else { return }
         acBusy = true
         let gen = generation
@@ -377,6 +404,7 @@ final class Store {
                 then?()
             }
         }
+        #endif
     }
 
     /// A change shows at once and goes to the server after a short pause,
@@ -400,6 +428,7 @@ final class Store {
     }
 
     private func sendAc(_ name: String) {
+        #if !STANDALONE
         guard let monitor, var l = acLocal[name],
               let body = try? JSONEncoder().encode(l.cmd), let json = String(data: body, encoding: .utf8) else { return }
         let sent = l.cmd
@@ -432,6 +461,7 @@ final class Store {
                 self.pollAcs()
             }
         }
+        #endif
     }
 
     private func pollAcs() {
@@ -477,14 +507,17 @@ final class Store {
         }
     }
 
+    #if !STANDALONE
     /// The server's page, which is its plan editor, in the browser.
     func openServerPage() {
         if let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)) {
             NSWorkspace.shared.open(url)
         }
     }
+    #endif
 
-    /// The web page's API answer for the plan editor, or nil.
+    /// The service's answer to one of its API paths, such as
+    /// /api/discover for the plan editor, or nil.
     func answer(_ path: String) async -> Data? {
         // Right after a new config the service is still starting.
         for _ in 0..<50 where monitor == nil {
@@ -492,17 +525,6 @@ final class Store {
         }
         guard let monitor else { return nil }
         return await Task.detached { try? Data(monitor.answer(path: path).utf8) }.value
-    }
-
-    /// Keeps the config the plan editor made, as if it was chosen in
-    /// Settings.
-    func usePlan(_ json: String) -> Bool {
-        do {
-            return try useConfig(Data(json.utf8))
-        } catch {
-            self.error = "Could not keep the plan: \(error.localizedDescription)"
-            return false
-        }
     }
 
     /// Copies a config file into the app's folder and restarts with it.
@@ -522,9 +544,16 @@ final class Store {
     /// with it.
     @discardableResult
     func useConfig(_ data: Data) throws -> Bool {
-        guard try JSONSerialization.jsonObject(with: data) is [String: Any] else {
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        var data = data
+        // The standalone build has no air conditioners: a server's config
+        // keeps its plan and names, without the units.
+        if !hasServerSupport(), object.removeValue(forKey: "air_conditioners") != nil {
+            data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        }
+        try checkConfig(json: String(decoding: data, as: UTF8.self))
         try data.write(to: Self.configFile, options: .atomic)
         restart()
         return true
@@ -574,9 +603,6 @@ final class Store {
         if Screenshots.kind != nil {
             return Screenshots.show(self)
         }
-        if UserDefaults.standard.bool(forKey: "snapshotEditor") {
-            return PlanEditorWindow.snapshot(store: self, to: path)
-        }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
         if UserDefaults.standard.bool(forKey: "snapshotLive") {
             return liveSnapshot(scene, to: path, dark: dark)
@@ -598,7 +624,11 @@ final class Store {
         let shot = HStack(alignment: .top, spacing: 0) {
             view
             if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+                #if !STANDALONE
                 AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
+                #else
+                Text(ac.name)
+                #endif
             } else if let chart = scene.chart {
                 HistoryChart(chart: chart, range: .constant(range)).padding(20).frame(width: 400)
             }

@@ -1,5 +1,6 @@
 //! A monitor in server mode, against a small HTTP server that answers from
 //! a parity fixture, builds the same scene as the parity test.
+#![cfg(feature = "server")]
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;

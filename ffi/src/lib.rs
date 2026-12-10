@@ -11,7 +11,9 @@
 //! The calls block: an app makes them off its main thread.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(feature = "server")]
+use std::sync::Mutex;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -43,6 +45,7 @@ fn failed(e: impl std::fmt::Display) -> MonitorError {
 
 enum Source {
     Local(Arc<Service>),
+    #[cfg(feature = "server")]
     Server {
         base: String,
         client: reqwest::Client,
@@ -55,6 +58,7 @@ pub struct Monitor {
     source: Source,
     /// The cookies of a sign-in to the server (see `set_session`), sent
     /// with every request.
+    #[cfg(feature = "server")]
     session: Mutex<Option<String>>,
 }
 
@@ -106,26 +110,7 @@ impl Monitor {
         Ok(Arc::new(Monitor {
             rt,
             source: Source::Local(svc),
-            session: Mutex::new(None),
-        }))
-    }
-
-    /// Reads another thermopro-monitor's API, such as http://climate:8080.
-    #[uniffi::constructor]
-    pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
-        let base = url.trim_end_matches('/').to_string();
-        if !(base.starts_with("http://") || base.starts_with("https://")) {
-            return Err(failed(
-                "the server address must start with http:// or https://",
-            ));
-        }
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .build()
-            .map_err(failed)?;
-        Ok(Arc::new(Monitor {
-            rt: runtime()?,
-            source: Source::Server { base, client },
+            #[cfg(feature = "server")]
             session: Mutex::new(None),
         }))
     }
@@ -140,9 +125,9 @@ impl Monitor {
         serde_json::to_string(&scene).map_err(failed)
     }
 
-    /// The JSON answer to a GET of one of the web page's API paths, such as
-    /// `/api/sensors` or `/api/history?sensor=A1B2&from=0&to=10`. The app
-    /// serves the web page's plan editor with it when there is no server.
+    /// The JSON answer to a GET of one of the service's API paths, such as
+    /// `/api/discover` or `/api/history?sensor=A1B2&from=0&to=10`. The
+    /// app's plan editor lists the thermometers it hears with it.
     pub fn answer(&self, path: String) -> Result<String, MonitorError> {
         let v = self.rt.block_on(async {
             match (&self.source, path.split('?').next().unwrap_or(&path)) {
@@ -161,6 +146,30 @@ impl Monitor {
             }
         })?;
         serde_json::to_string(&v).map_err(failed)
+    }
+}
+
+#[cfg(feature = "server")]
+#[uniffi::export]
+impl Monitor {
+    /// Reads another thermopro-monitor's API, such as http://climate:8080.
+    #[uniffi::constructor]
+    pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
+        let base = url.trim_end_matches('/').to_string();
+        if !(base.starts_with("http://") || base.starts_with("https://")) {
+            return Err(failed(
+                "the server address must start with http:// or https://",
+            ));
+        }
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt: runtime()?,
+            source: Source::Server { base, client },
+            session: Mutex::new(None),
+        }))
     }
 
     /// The air conditioners as the API gives them (`enabled`, `connected`,
@@ -242,6 +251,7 @@ impl Monitor {
     }
 }
 
+#[cfg(feature = "server")]
 /// A page of the server as a full address: a path is taken from the
 /// server's origin.
 fn absolute(base: &str, page: &str) -> String {
@@ -252,6 +262,7 @@ fn absolute(base: &str, page: &str) -> String {
     }
 }
 
+#[cfg(feature = "server")]
 /// The scheme and host of a server address: http://climate:8080/x gives
 /// http://climate:8080.
 fn origin_of(base: &str) -> String {
@@ -260,6 +271,7 @@ fn origin_of(base: &str) -> String {
     format!("{scheme}://{host}")
 }
 
+#[cfg(feature = "server")]
 /// A path segment with everything but unreserved characters percent-encoded.
 fn encode_segment(s: &str) -> String {
     s.bytes()
@@ -317,10 +329,18 @@ fn query(path: &str, key: &str) -> Option<String> {
     })
 }
 
-/// The web page, the same one the server serves, for the plan editor.
+/// Checks a config before the app keeps it: the error says what is wrong,
+/// as the service would when it starts with it.
 #[uniffi::export]
-pub fn web_page() -> String {
-    include_str!("../../web/index.html").to_string()
+pub fn check_config(json: String) -> Result<(), MonitorError> {
+    Config::parse(&json).map(|_| ()).map_err(failed)
+}
+
+/// Whether this build can read a server and its air conditioners. The
+/// standalone build cannot.
+#[uniffi::export]
+pub fn has_server_support() -> bool {
+    cfg!(feature = "server")
 }
 
 fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
@@ -328,6 +348,7 @@ fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
 }
 
 impl Monitor {
+    #[cfg(feature = "server")]
     fn with_session(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.session.lock().unwrap().as_deref() {
             Some(c) => req.header("cookie", c),
@@ -335,6 +356,7 @@ impl Monitor {
         }
     }
 
+    #[cfg(feature = "server")]
     /// Whether a page of the server answers with success, with the session:
     /// the proxy's user page does for a signed-in session only.
     async fn answers(&self, url: &str) -> bool {
@@ -350,6 +372,7 @@ impl Monitor {
 
     async fn get(&self, path: &str) -> Result<Value, MonitorError> {
         match &self.source {
+            #[cfg(feature = "server")]
             Source::Server { base, client } => {
                 let res = self
                     .with_session(client.get(format!("{base}{path}")))
@@ -399,6 +422,7 @@ impl Monitor {
                     .map_err(failed)?,
             )
             .map_err(failed),
+            #[cfg(feature = "server")]
             Source::Server { .. } => {
                 self.get(&format!(
                     "/api/history?sensor={sensor}&from={from}&to={to}&points=300"
@@ -441,12 +465,14 @@ impl Monitor {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "server")]
     #[test]
     fn origin_drops_the_path() {
         assert_eq!(origin_of("http://climate:8080"), "http://climate:8080");
         assert_eq!(origin_of("https://h.example/climate"), "https://h.example");
     }
 
+    #[cfg(feature = "server")]
     #[test]
     fn a_page_is_taken_from_the_origin() {
         assert_eq!(
@@ -459,10 +485,18 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "server")]
     #[test]
     fn a_name_is_one_segment() {
         assert_eq!(encode_segment("Living room"), "Living%20room");
         assert_eq!(encode_segment("a/b"), "a%2Fb");
+    }
+
+    #[test]
+    fn checks_a_config() {
+        assert!(check_config(r#"{"sensors": {"A1B2": {"name": "Hall"}}}"#.into()).is_ok());
+        let e = check_config(r#"{"sensors": {"A1B2": {"room": "nowhere"}}}"#.into()).unwrap_err();
+        assert!(e.to_string().contains("nowhere"), "{e}");
     }
 
     #[test]

@@ -14,7 +14,7 @@ struct PanelView: View {
                 header
                 if panel.sensor == nil {
                     ContentUnavailableView("No thermometer", systemImage: "sensor",
-                                           description: Text("Place a thermometer in this room in the web page's layout editor."))
+                                           description: Text("Place a thermometer in this room with Edit Plan."))
                 } else {
                     readings
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -151,6 +151,9 @@ struct Fact: View {
 struct HistoryChart: View {
     let chart: HistoryData
     @Binding var range: String
+    /// In the chart window: tall charts with a time axis and a hover tip.
+    var big = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -163,11 +166,22 @@ struct HistoryChart: View {
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .fixedSize()
+                if !big {
+                    Button {
+                        openWindow(id: ChartWindow.id)
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open the chart in a window of its own")
+                }
             }
             Series(title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
-                   values: chart.temperature, line: chart.temperatureLine, lo: chart.lo, hi: chart.hi, pad: 0.5)
+                   values: chart.temperature, line: chart.temperatureLine, lo: chart.lo, hi: chart.hi, pad: 0.5,
+                   span: big ? (chart.from, chart.to) : nil)
             Series(title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
-                   values: chart.humidity, line: chart.humidityLine, lo: chart.hl, hi: chart.hh, pad: 3, dashed: chart.waterLine)
+                   values: chart.humidity, line: chart.humidityLine, lo: chart.hl, hi: chart.hh, pad: 3, dashed: chart.waterLine,
+                   span: big ? (chart.from, chart.to) : nil)
             HStack(spacing: 6) {
                 Rectangle().fill(Palette.water).frame(width: 14, height: 2)
                     .mask(HStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle() } })
@@ -194,6 +208,10 @@ private struct Series: View {
     let hi: Double
     let pad: Double
     var dashed: [Double?] = []
+    /// From and to, in Unix seconds: a big chart, with a time axis and a
+    /// hover tip.
+    var span: (Double, Double)?
+    @State private var hover: Int?
 
     private struct P: Identifiable {
         let id: Int
@@ -236,8 +254,34 @@ private struct Series: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [4, 3]))
                         .interpolationMethod(.catmullRom)
                 }
+                // The reading under the pointer, in a big chart: the nearest
+                // slot with a reading, its real value and its time.
+                if span != nil, let h = hover, let k = nearest(h), let v = values[k] {
+                    RuleMark(x: .value("Pointer", k))
+                        .foregroundStyle(.secondary.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            Text("\(time(k))  \(text(v))")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                    PointMark(x: .value("Pointer", k), y: .value(title, line.indices.contains(k) ? (line[k] ?? v) : v))
+                        .foregroundStyle(color)
+                        .symbolSize(50)
+                }
             }
-            .chartXAxis(.hidden)
+            .chartXAxis {
+                if span != nil {
+                    AxisMarks(values: .automatic(desiredCount: 8)) { v in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                        AxisValueLabel { if let i = v.as(Int.self) { Text(time(i)) } }
+                    }
+                }
+            }
+            .chartXSelection(value: $hover)
             .chartYScale(domain: domain)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
@@ -247,8 +291,26 @@ private struct Series: View {
                     }
                 }
             }
-            .frame(height: 96)
+            .frame(minHeight: 96, maxHeight: span == nil ? 96 : .infinity)
         }
+    }
+
+    private func nearest(_ i: Int) -> Int? {
+        for d in 0..<values.count {
+            if values.indices.contains(i - d), values[i - d] != nil { return i - d }
+            if values.indices.contains(i + d), values[i + d] != nil { return i + d }
+        }
+        return nil
+    }
+
+    /// The middle of slot `i` as a time of day, or a date on long spans.
+    private func time(_ i: Int) -> String {
+        guard let (from, to) = span, !values.isEmpty else { return "" }
+        let t = from + (to - from) * (Double(i) + 0.5) / Double(values.count)
+        let d = Date(timeIntervalSince1970: t)
+        return to - from > 2 * 86_400
+            ? d.formatted(.dateTime.month(.abbreviated).day().hour())
+            : d.formatted(date: .omitted, time: .shortened)
     }
 }
 

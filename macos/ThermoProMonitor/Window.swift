@@ -31,22 +31,28 @@ struct MainWindow: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Layer", selection: $store.layer) {
-                    Label("Temperature", systemImage: "thermometer.medium").tag("t")
-                    Label("Humidity", systemImage: "humidity").tag("h")
+                // Two toggles rather than a segmented picker: a segmented
+                // control in a toolbar shows the titles without the symbols.
+                ControlGroup {
+                    layerToggle("Temperature", "thermometer.medium", "t")
+                    layerToggle("Humidity", "humidity", "h")
                 }
-                .pickerStyle(.segmented)
                 .help("What the plan colors")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    #if STANDALONE
+                    openWindow(id: PlanEditorWindow.id)
+                    #else
                     if store.source == .server {
                         store.openServerPage()
                     } else {
                         openWindow(id: PlanEditorWindow.id)
                     }
+                    #endif
                 } label: {
                     Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                        .labelStyle(.titleAndIcon)
                 }
                 .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
             }
@@ -54,7 +60,8 @@ struct MainWindow: View {
                 Button {
                     inspector.toggle()
                 } label: {
-                    Label("Device", systemImage: "sidebar.trailing")
+                    Label(inspector ? "Hide Device" : "Show Device", systemImage: "sidebar.trailing")
+                        .labelStyle(.titleAndIcon)
                 }
                 .help(inspector ? "Hide the device" : "Show the device")
             }
@@ -65,17 +72,30 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
+        #if !STANDALONE
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)
             }
         }
+        #endif
+    }
+
+    private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {
+        Toggle(isOn: Binding(get: { store.layer == layer }, set: { if $0 { store.layer = layer } })) {
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+        }
+        .toggleStyle(.button)
     }
 
     @ViewBuilder private var inspectorPanel: some View {
         @Bindable var store = store
             if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+                #if STANDALONE
+                ContentUnavailableView(ac.name, systemImage: "air.conditioner.horizontal")
+                #else
                 AcPanel(ac: ac, scene: scene)
+                #endif
             } else if case .sensor = store.device, let panel = store.scene?.panel {
                 PanelView(panel: panel, chart: store.scene?.chart, range: $store.range)
             } else {
@@ -146,6 +166,7 @@ struct DeviceList: View {
     }
 }
 
+#if !STANDALONE
 /// An air conditioner: where it is, what it does now, and its controls,
 /// as on the page. The controls work when the server lets anyone change
 /// the units (`--control open`); with sign-in they are shown read-only.
@@ -342,6 +363,8 @@ struct AcPanel: View {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }
 }
+
+#endif
 
 struct DetailView: View {
     @Environment(Store.self) private var store

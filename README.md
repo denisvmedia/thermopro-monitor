@@ -140,6 +140,8 @@ Choose one in Settings (Command-comma), under **Readings from**.
     Settings.
   - There are no air conditioners in this mode: they need the air
     conditioner service, which only a server is pointed at.
+  - This is the only mode of the Mac App Store build (see
+    [The Mac App Store build](#the-mac-app-store-build)).
 - **Server**. The app reads the API of a thermopro-monitor that runs
   elsewhere, such as `http://climate:8080`. The history, the plan, the names
   and the air conditioners all come from the server, and nothing is kept on
@@ -164,7 +166,13 @@ window on that room. The readings refresh every 30 seconds.
   all the history; Space plays it, and the slider picks a moment.
 - **Device panel**: the chosen thermometer's temperature and its change in
   the last hour, humidity, dew point, water in the air, battery and signal,
-  and its history chart for a range you choose.
+  and its history chart for a range you choose. The button next to the
+  range opens the chart in a window of its own, which can go full screen,
+  with a time axis and the reading under the pointer.
+
+While one of its windows is open, the app has a Dock icon and is in
+Command-Tab, so a window behind another app can be found again; with the
+last one closed, it is back in the menu bar only.
 
 ### Air conditioners in the app
 
@@ -186,18 +194,51 @@ Who may change them follows the server's `--control`:
 
 ### The floor plan in the app
 
-**Edit Plan** opens the page's plan editor, described in
-[docs/floor-plan.md](docs/floor-plan.md).
+**Edit Plan** opens the app's own plan editor, in a window of its own. With
+a server it opens the server's page in your browser instead, since the plan
+lives in the server's config file there.
 
-- With a server, it opens the server's page in your browser. The plan goes
-  into the server's config file as usual, with Copy config.
-- Over Bluetooth, the same editor opens in a window of the app, with the
-  app's own readings, so Find sensors and Trace a picture work as on the
-  page. **Use This Plan** (Command-S) keeps the plan and the names as the
-  app's config file. **Open Config…** and **Paste Config** start from a
-  config you already have, such as a server's `config.json`. **Copy Config**
-  copies the whole config, for a server's config file: a plan kept in the
+<img src="docs/screenshots/mac-editor.png" width="880" alt="The Mac app's plan editor: the example flat with the living room picked and its corners shown, the outer walls around all rooms, thermometers with their readings; on the right the room's name, outside and name settings, and the list of thermometers to place">
+
+- **Rooms.** **Draw Room** and drag a rectangle, or **Add Room** in the
+  inspector. Drag a room to move it with its name and thermometers, drag
+  its corners to shape it, and double-click a wall to add a corner. Delete
+  removes the picked corner or room. With **Snap** on, corners stay on a
+  grid and stick to the corners of other rooms. The inspector names the
+  room, marks it as outside (a balcony or loggia) and turns its name.
+- **Outer walls.** **Add Outer Walls** draws them along the outside edge of
+  all rooms; for rooms with straight walls this is the exact outline of the
+  flat. Click a wall to pick them, then drag corners or the whole outline,
+  double-click a wall to add a corner. The heat map takes the outside
+  temperature through these walls.
+- **Thermometers.** The inspector lists every thermometer the app hears,
+  with its reading, so warming one in your hand shows which it is. Name it,
+  **Place** it, and drag it into its room.
+- **Trace Picture…** puts a picture of your floor plan under the rooms, to
+  draw over it. Drag an empty spot to move it; the inspector sets its size
+  and opacity. The picture stays on this Mac and is not part of the config.
+- **Use This Plan** (Command-S) keeps the plan and the names as the app's
+  config file, after the same checks the server makes. Undo and Redo
+  (Command-Z, Shift-Command-Z) step through the changes.
+- The **Config** menu starts from a `config.json` you already have, such as
+  a server's (**Open Config…**, **Paste Config**), or copies the whole
+  config for a server's config file (**Copy Config**): a plan kept in the
   app stays on this Mac.
+
+### The Mac App Store build
+
+The app comes in two builds from the same code:
+
+- The **full** build, as described above, for direct download and local
+  builds: both modes and the air conditioner controls.
+- The **standalone** build for the Mac App Store: only this Mac's
+  Bluetooth. It has no server mode and no air conditioners, and it has no
+  network access at all: its sandbox does not allow it, and the Rust core
+  is built without an HTTP client. A server's config still works in it,
+  without the air conditioners.
+
+The Xcode configuration `AppStore` makes the standalone build; how to build
+it is in [macos/README.md](macos/README.md).
 
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).

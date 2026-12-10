@@ -149,6 +149,9 @@ if [[ "$target" != unsigned ]]; then
   security import "$work_dir/app.p12" -k "$keychain" -P "$app_password" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
   unset app_password keychain_password
+  # Include rejected identities to explain signing setup failures in the job log.
+  security find-identity -p codesigning "$keychain" || true
+  security find-certificate -a -Z "$keychain" || true
   security find-identity -v -p codesigning "$keychain" > "$work_dir/app-identities"
   if [[ "$target" == developer-id ]]; then
     app_identity=$(find_identity "$work_dir/app-identities" developer-id)

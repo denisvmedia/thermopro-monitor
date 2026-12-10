@@ -58,91 +58,6 @@ struct PlanView: View {
         .frame(width: width, height: min(width / aspect, maxHeight))
     }
 
-    /// The heat map as an image, one pixel per sample. The samples are
-    /// smoothed as values, counting only the cells that have one, and each
-    /// pixel gets the scale's color for its value: where a cold room meets
-    /// a warm one, the border is a gradient through the colors in between,
-    /// as on the page, and nothing fades along the outer walls.
-    private func heatImage() -> Image? {
-        let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
-        guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
-        // The smoothing costs more than a frame: the picture is kept until
-        // the samples or the scale change.
-        var h = Hasher()
-        h.combine(cols)
-        h.combine(rows)
-        h.combine(scene.legend.min)
-        h.combine(scene.legend.max)
-        for cell in scene.heat.cells.prefix(n) {
-            h.combine(cell?.v)
-            h.combine(cell?.alpha)
-            h.combine(cell?.room)
-        }
-        let key = h.finalize()
-        if let cached = HeatCache.shared.image(for: key) { return cached }
-        let outsideRooms = Set(scene.rooms.filter(\.outside).map(\.id))
-        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw, wo = vw
-        var isOut = [Bool](repeating: false, count: n)
-        for (k, cell) in scene.heat.cells.prefix(n).enumerated() {
-            guard let cell else { continue }
-            isOut[k] = outsideRooms.contains(cell.room)
-            if isOut[k] { wo[k] = 1 } else { w[k] = 1 }
-            vw[k] = cell.v
-            // A faint guess (a room without a sensor) shows as the page
-            // shows it.
-            aw[k] = 1 - pow(1 - cell.alpha, 9)
-        }
-        // Inside and outside are smoothed apart: the outside reaches in only
-        // through the outside walls, in the scene's values.
-        let sigma = Double(cols) / 40
-        func masked(_ a: [Double], _ m: [Double]) -> [Double] { zip(a, m).map { $0 * $1 } }
-        let den = smooth(w, cols, rows, sigma), vs = smooth(masked(vw, w), cols, rows, sigma), avs = smooth(masked(aw, w), cols, rows, sigma)
-        let deno = smooth(wo, cols, rows, sigma), vso = smooth(masked(vw, wo), cols, rows, sigma), aso = smooth(masked(aw, wo), cols, rows, sigma)
-        var px = [UInt8](repeating: 0, count: n * 4)
-        for k in 0..<n {
-            let out = scene.heat.cells[k] != nil ? isOut[k] : deno[k] > den[k]
-            let d = out ? deno[k] : den[k]
-            guard d > 0.02 else { continue }
-            let c = scene.legend.rgb((out ? vso[k] : vs[k]) / d), a = min((out ? aso[k] : avs[k]) / d, 1)
-            // Premultiplied, as the bitmap below says.
-            px[k * 4] = UInt8(c.0 * a * 255)
-            px[k * 4 + 1] = UInt8(c.1 * a * 255)
-            px[k * 4 + 2] = UInt8(c.2 * a * 255)
-            px[k * 4 + 3] = UInt8(a * 255)
-        }
-        guard let provider = CGDataProvider(data: Data(px) as CFData),
-              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
-                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        else { return nil }
-        let image = Image(decorative: cg, scale: 1).resizable().interpolation(.high)
-        HeatCache.shared.store(image, for: key)
-        return image
-    }
-
-    /// A Gaussian over the grid, rows then columns, not normalized: divide
-    /// by the same smoothing of the weights.
-    private func smooth(_ src: [Double], _ cols: Int, _ rows: Int, _ sigma: Double) -> [Double] {
-        let r = Int((sigma * 3).rounded(.up))
-        let g = (-r...r).map { exp(-Double($0 * $0) / (2 * sigma * sigma)) }
-        func pass(_ a: [Double], _ horiz: Bool) -> [Double] {
-            var out = [Double](repeating: 0, count: a.count)
-            for y in 0..<rows {
-                for x in 0..<cols {
-                    var acc = 0.0
-                    for i in -r...r {
-                        let xx = horiz ? x + i : x, yy = horiz ? y : y + i
-                        guard xx >= 0, yy >= 0, xx < cols, yy < rows else { continue }
-                        acc += g[i + r] * a[yy * cols + xx]
-                    }
-                    out[y * cols + x] = acc
-                }
-            }
-            return out
-        }
-        return pass(pass(src, true), false)
-    }
 
     /// The air conditioner under a point of the view, with some room
     /// around its small body.
@@ -156,7 +71,7 @@ struct PlanView: View {
     private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
         let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
         let placed = Set(scene.pins.compactMap(\.room))
-        let heat = heatImage()
+        let heat = HeatPicture.image(for: scene).map { Image(decorative: $0, scale: 1).resizable().interpolation(.high) }
 
         // Rooms with the heat map, clipped to each room.
         for room in scene.rooms {
@@ -336,19 +251,113 @@ func inside(_ p: CGPoint, _ poly: [[Double]]) -> Bool {
     return c
 }
 
+/// The heat map as a picture, made off the main thread (see Store.build).
+enum HeatPicture {
+    private static let cache = HeatCache()
+
+    /// The heat map as an image, one pixel per sample. The samples are
+    /// smoothed as values, counting only the cells that have one, and each
+    /// pixel gets the scale's color for its value: where a cold room meets
+    /// a warm one, the border is a gradient through the colors in between,
+    /// as on the page, and nothing fades along the outer walls.
+    static func image(for scene: PlanScene) -> CGImage? {
+        let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
+        guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
+        // The smoothing costs more than a frame: the store makes the picture
+        // off the main thread when a scene arrives, and it is kept until the
+        // samples or the scale change.
+        var h = Hasher()
+        h.combine(cols)
+        h.combine(rows)
+        h.combine(scene.legend.min)
+        h.combine(scene.legend.max)
+        for cell in scene.heat.cells.prefix(n) {
+            h.combine(cell?.v)
+            h.combine(cell?.alpha)
+            h.combine(cell?.room)
+        }
+        let key = h.finalize()
+        if let cached = cache.image(for: key) { return cached }
+        let outsideRooms = Set(scene.rooms.filter(\.outside).map(\.id))
+        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw, wo = vw
+        var isOut = [Bool](repeating: false, count: n)
+        for (k, cell) in scene.heat.cells.prefix(n).enumerated() {
+            guard let cell else { continue }
+            isOut[k] = outsideRooms.contains(cell.room)
+            if isOut[k] { wo[k] = 1 } else { w[k] = 1 }
+            vw[k] = cell.v
+            // A faint guess (a room without a sensor) shows as the page
+            // shows it.
+            aw[k] = 1 - pow(1 - cell.alpha, 9)
+        }
+        // Inside and outside are smoothed apart: the outside reaches in only
+        // through the outside walls, in the scene's values.
+        let sigma = Double(cols) / 40
+        func masked(_ a: [Double], _ m: [Double]) -> [Double] { zip(a, m).map { $0 * $1 } }
+        let den = smooth(w, cols, rows, sigma), vs = smooth(masked(vw, w), cols, rows, sigma), avs = smooth(masked(aw, w), cols, rows, sigma)
+        let deno = smooth(wo, cols, rows, sigma), vso = smooth(masked(vw, wo), cols, rows, sigma), aso = smooth(masked(aw, wo), cols, rows, sigma)
+        var px = [UInt8](repeating: 0, count: n * 4)
+        for k in 0..<n {
+            let out = scene.heat.cells[k] != nil ? isOut[k] : deno[k] > den[k]
+            let d = out ? deno[k] : den[k]
+            guard d > 0.02 else { continue }
+            let c = scene.legend.rgb((out ? vso[k] : vs[k]) / d), a = min((out ? aso[k] : avs[k]) / d, 1)
+            // Premultiplied, as the bitmap below says.
+            px[k * 4] = UInt8(c.0 * a * 255)
+            px[k * 4 + 1] = UInt8(c.1 * a * 255)
+            px[k * 4 + 2] = UInt8(c.2 * a * 255)
+            px[k * 4 + 3] = UInt8(a * 255)
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData),
+              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        cache.store(cg, for: key)
+        return cg
+    }
+
+    /// A Gaussian over the grid, rows then columns, not normalized: divide
+    /// by the same smoothing of the weights.
+    private static func smooth(_ src: [Double], _ cols: Int, _ rows: Int, _ sigma: Double) -> [Double] {
+        let r = Int((sigma * 3).rounded(.up))
+        let g = (-r...r).map { exp(-Double($0 * $0) / (2 * sigma * sigma)) }
+        func pass(_ a: [Double], _ horiz: Bool) -> [Double] {
+            var out = [Double](repeating: 0, count: a.count)
+            for y in 0..<rows {
+                for x in 0..<cols {
+                    var acc = 0.0
+                    for i in -r...r {
+                        let xx = horiz ? x + i : x, yy = horiz ? y : y + i
+                        guard xx >= 0, yy >= 0, xx < cols, yy < rows else { continue }
+                        acc += g[i + r] * a[yy * cols + xx]
+                    }
+                    out[y * cols + x] = acc
+                }
+            }
+            return out
+        }
+        return pass(pass(src, true), false)
+    }
+}
+
 /// The last few heat pictures, by their samples: the popover and the
 /// window each draw one.
-@MainActor
-final class HeatCache {
-    static let shared = HeatCache()
-    private var items: [(Int, Image)] = []
+private final class HeatCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [(Int, CGImage)] = []
 
-    func image(for key: Int) -> Image? { items.first { $0.0 == key }?.1 }
+    func image(for key: Int) -> CGImage? {
+        lock.withLock { items.first { $0.0 == key }?.1 }
+    }
 
-    func store(_ image: Image, for key: Int) {
-        items.removeAll { $0.0 == key }
-        items.insert((key, image), at: 0)
-        if items.count > 4 { items.removeLast() }
+    func store(_ image: CGImage, for key: Int) {
+        lock.withLock {
+            items.removeAll { $0.0 == key }
+            items.insert((key, image), at: 0)
+            if items.count > 4 { items.removeLast() }
+        }
     }
 }
 

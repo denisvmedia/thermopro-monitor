@@ -97,6 +97,21 @@ final class Store {
     }
 
     private var monitor: Monitor?
+    /// The air conditioners, live, with the person's changes shown at once
+    /// (see `changeAc`). Nil until the core answers.
+    var acs: AcState?
+    /// A failed change, shown in the air conditioner's panel.
+    var acError: String?
+    private var acLocal: [String: AcLocal] = [:]
+    private var acPoll: Timer?
+    private var acBusy = false
+
+    private struct AcLocal {
+        var cmd = AcCommand()
+        var timer: Timer?
+        var inFlight = false
+    }
+
     private let access = BluetoothAccess()
     private var timer: Timer?
     private var generation = 0
@@ -182,6 +197,9 @@ final class Store {
         monitor = nil
         live = nil
         scene = nil
+        acs = nil
+        acError = nil
+        acLocal = [:]
         error = nil
         bluetooth = nil
         bluetoothDenied = false
@@ -249,8 +267,12 @@ final class Store {
 
     func refresh() {
         guard monitor != nil else { return }
+        loadAcs()
+        FileHandle.standardError.write("REFRESH \(Date().timeIntervalSince1970)\n".data(using: .utf8)!)
         build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
-        guard windowOpen else { return }
+        // The window's scene is built ahead once, so the window opens with
+        // its plan; after that only while it is open.
+        guard windowOpen || scene == nil else { return }
         var view: [String: Any] = ["layer": layer, "heat_cols": 96, "range": range, "span": span]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
@@ -278,13 +300,114 @@ final class Store {
     private var windowBusy = false
     private var windowPending: [String: Any]?
 
+    /// The air conditioners as shown: the core's answer with the changes
+    /// not yet sent on top.
+    func ac(_ name: String) -> AcUnit? {
+        guard let u = acs?.units.first(where: { $0.name == name }) else { return nil }
+        return acLocal[name].map { $0.cmd.applied(to: u) } ?? u
+    }
+
+    func acSending(_ name: String) -> Bool {
+        acLocal[name] != nil || !(acs?.units.first { $0.name == name }?.pending ?? []).isEmpty
+    }
+
+    private func loadAcs(then: (@MainActor () -> Void)? = nil) {
+        guard let monitor, !acBusy else { return }
+        acBusy = true
+        let gen = generation
+        Task.detached {
+            let state = try? JSONDecoder().decode(AcState.self, from: Data(monitor.airConditioners().utf8))
+            await MainActor.run {
+                self.acBusy = false
+                guard gen == self.generation else { return }
+                self.acs = state
+                then?()
+            }
+        }
+    }
+
+    /// A change shows at once and goes to the server after a short pause,
+    /// as on the page: a few taps on + or − make one command. The server
+    /// keeps it as pending until the unit confirms it through its cloud,
+    /// from 2 seconds to a minute; until then the app asks every 2 seconds.
+    func changeAc(_ name: String, _ cmd: AcCommand) {
+        guard acs?.canChange == true, !cmd.isEmpty else { return }
+        acError = nil
+        var l = acLocal[name] ?? AcLocal()
+        l.cmd.merge(cmd)
+        l.timer?.invalidate()
+        l.timer = nil
+        if !l.inFlight {
+            let wait = cmd.temperature != nil ? 0.7 : 0.15
+            l.timer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sendAc(name) }
+            }
+        }
+        acLocal[name] = l
+    }
+
+    private func sendAc(_ name: String) {
+        guard let monitor, var l = acLocal[name],
+              let body = try? JSONEncoder().encode(l.cmd), let json = String(data: body, encoding: .utf8) else { return }
+        let sent = l.cmd
+        l.timer = nil
+        l.inFlight = true
+        acLocal[name] = l
+        Task.detached {
+            let result = Result { try monitor.changeAirConditioner(name: name, commandJson: json) }
+            await MainActor.run {
+                guard var l = self.acLocal[name] else { return }
+                l.inFlight = false
+                let rest = l.cmd.minus(sent)
+                if case .failure(let e) = result {
+                    self.acError = "\(e)"
+                    self.acLocal[name] = nil
+                } else if !rest.isEmpty {
+                    l.cmd = rest
+                    self.acLocal[name] = l
+                    self.sendAc(name)
+                    return
+                } else {
+                    self.acLocal[name] = nil
+                }
+                // Keep the sent values shown until the server's answer has them.
+                if case .success = result { self.acLocal[name] = AcLocal(cmd: sent) }
+                self.loadAcs { if self.acLocal[name]?.inFlight == false, self.acLocal[name]?.timer == nil { self.acLocal[name] = nil } }
+                self.refresh()
+                self.pollAcs()
+            }
+        }
+    }
+
+    private func pollAcs() {
+        guard acPoll == nil else { return }
+        acPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.loadAcs {
+                    let pending = self.acs?.units.contains { !($0.pending ?? []).isEmpty } ?? false
+                    if !pending && self.acLocal.isEmpty {
+                        self.acPoll?.invalidate()
+                        self.acPoll = nil
+                        self.refresh()
+                    }
+                }
+            }
+        }
+    }
+
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
         guard let monitor,
               let data = try? JSONSerialization.data(withJSONObject: view),
               let json = String(data: data, encoding: .utf8) else { return }
         let gen = generation
         Task.detached {
-            let result = Result { try PlanScene.decode(monitor.scene(viewJson: json)) }
+            let result = Result {
+                let scene = try PlanScene.decode(monitor.scene(viewJson: json))
+                // The heat picture is made here, so drawing does not wait.
+                _ = HeatPicture.image(for: scene)
+                return scene
+            }
             await MainActor.run {
                 guard gen == self.generation else { return }
                 switch result {
@@ -316,7 +439,12 @@ final class Store {
     /// For a look at the window without a screen: `-snapshot <name.png>`
     /// (and `-snapshotDark YES`) renders the window's content into a
     /// picture once its scene is ready, then quits.
-    private func snapshot(_ scene: PlanScene, to path: String) {
+    private func snapshot(_ scene: PlanScene, to path: String, tries: Int = 0) {
+        // An air conditioner's panel needs the units, which come apart.
+        if case .ac = device, acs == nil, tries < 20 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(scene, to: path, tries: tries + 1) }
+            return
+        }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
         // ImageRenderer draws no scroll views: the plan and the timeline
         // are rendered on their own.
@@ -335,7 +463,7 @@ final class Store {
         let shot = HStack(alignment: .top, spacing: 0) {
             view
             if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                AcPanel(ac: ac, scene: scene).frame(width: 400)
+                AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
             } else if let chart = scene.chart {
                 HistoryChart(chart: chart, range: .constant(range)).padding(20).frame(width: 400)
             }

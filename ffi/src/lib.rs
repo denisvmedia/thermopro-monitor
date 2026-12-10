@@ -134,6 +134,76 @@ impl Monitor {
         let scene = self.rt.block_on(self.build(view, extra))?;
         serde_json::to_string(&scene).map_err(failed)
     }
+
+    /// The air conditioners as the API gives them (`enabled`, `connected`,
+    /// `units`), with the config's `control`: `open`, `sign-in` or `off`.
+    /// Without an air conditioner service, `enabled` is false.
+    pub fn air_conditioners(&self) -> Result<String, MonitorError> {
+        self.rt.block_on(async {
+            let mut ac = self.get("/api/ac").await?;
+            let config = self.get("/api/config").await?;
+            ac["control"] = config.get("control").cloned().unwrap_or("off".into());
+            serde_json::to_string(&ac).map_err(failed)
+        })
+    }
+
+    /// Sends a change to an air conditioner, as JSON with any of `status`
+    /// (ON or OFF), `temperature`, `mode` and `fan_mode`. The server keeps
+    /// it as pending until the unit confirms it.
+    pub fn change_air_conditioner(
+        &self,
+        name: String,
+        command_json: String,
+    ) -> Result<(), MonitorError> {
+        let Source::Server { base, client } = &self.source else {
+            return Err(failed("this computer has no air conditioner service"));
+        };
+        // The server takes a change only from its own origin, as a guard
+        // against other sites in a browser. This app is the server's own
+        // client, so it names the server as its origin.
+        let origin = origin_of(base);
+        self.rt.block_on(async {
+            let res = client
+                .post(format!("{base}/api/ac/{}", encode_segment(&name)))
+                .header("content-type", "application/json")
+                .header("origin", origin)
+                .body(command_json)
+                .send()
+                .await
+                .map_err(failed)?;
+            if res.status().is_success() {
+                return Ok(());
+            }
+            let status = res.status();
+            let body: Value = res.json().await.unwrap_or_default();
+            Err(failed(
+                body.get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("the change failed ({status})")),
+            ))
+        })
+    }
+}
+
+/// The scheme and host of a server address: http://climate:8080/x gives
+/// http://climate:8080.
+fn origin_of(base: &str) -> String {
+    let (scheme, rest) = base.split_once("://").unwrap_or(("http", base));
+    let host = rest.split('/').next().unwrap_or(rest);
+    format!("{scheme}://{host}")
+}
+
+/// A path segment with everything but unreserved characters percent-encoded.
+fn encode_segment(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// The timeline's period as the API's `range` parameter.
@@ -243,5 +313,22 @@ impl Monitor {
                 .transpose()?;
         }
         Ok(view::scene(&input))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origin_drops_the_path() {
+        assert_eq!(origin_of("http://climate:8080"), "http://climate:8080");
+        assert_eq!(origin_of("https://h.example/climate"), "https://h.example");
+    }
+
+    #[test]
+    fn a_name_is_one_segment() {
+        assert_eq!(encode_segment("Living room"), "Living%20room");
+        assert_eq!(encode_segment("a/b"), "a%2Fb");
     }
 }

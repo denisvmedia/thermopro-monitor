@@ -495,6 +495,10 @@ final class Store {
 
     /// The web page's API answer for the plan editor, or nil.
     func answer(_ path: String) async -> Data? {
+        // Right after a new config the service is still starting.
+        for _ in 0..<50 where monitor == nil {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         guard let monitor else { return nil }
         return await Task.detached { try? Data(monitor.answer(path: path).utf8) }.value
     }
@@ -503,28 +507,36 @@ final class Store {
     /// Settings.
     func usePlan(_ json: String) {
         do {
-            let data = Data(json.utf8)
-            _ = try JSONSerialization.jsonObject(with: data)
-            try data.write(to: Self.configFile, options: .atomic)
+            try useConfig(Data(json.utf8))
             editingPlan = false
-            restart()
         } catch {
             self.error = "Could not keep the plan: \(error.localizedDescription)"
         }
     }
 
     /// Copies a config file into the app's folder and restarts with it.
-    func useConfig(_ url: URL) {
+    @discardableResult
+    func useConfig(_ url: URL) -> Bool {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try Data(contentsOf: url)
-            _ = try JSONSerialization.jsonObject(with: data)
-            try data.write(to: Self.configFile, options: .atomic)
-            restart()
+            return try useConfig(Data(contentsOf: url))
         } catch {
             self.error = "Could not use \(url.lastPathComponent): \(error.localizedDescription)"
+            return false
         }
+    }
+
+    /// Keeps a config, after a check that it is a JSON object, and restarts
+    /// with it.
+    @discardableResult
+    func useConfig(_ data: Data) throws -> Bool {
+        guard try JSONSerialization.jsonObject(with: data) is [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try data.write(to: Self.configFile, options: .atomic)
+        restart()
+        return true
     }
 
     /// For a look at the window without a screen: `-snapshot <name.png>`

@@ -31,6 +31,8 @@ your browser, and the plan goes into the server's config file as usual.
 Over Bluetooth, the same page opens in a sheet, fed by the app's own
 readings. **Use This Plan** keeps the config the page would copy as the
 app's config file, and the app restarts with it.
+**Open Config…** and **Paste Config** start the editor from a config you
+already have, such as the server's `config.json` or the text of Copy config.
 
 ## Build and run
 

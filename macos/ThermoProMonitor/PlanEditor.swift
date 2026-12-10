@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// The web page's plan editor over Bluetooth, where no server serves it:
@@ -16,6 +17,11 @@ struct PlanEditorSheet: View {
                 Text("Draw the rooms, then place the thermometers.")
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button("Open Config…") { openConfig() }
+                    .help("Start from a config.json, such as the one the server uses")
+                Button("Paste Config") { pasteConfig() }
+                    .help("Start from a config copied with Copy config")
+                    .disabled(web == nil)
                 Button("Cancel") { store.editingPlan = false }
                     .keyboardShortcut(.cancelAction)
                 Button("Use This Plan") { keep() }
@@ -23,10 +29,42 @@ struct PlanEditorSheet: View {
                     .disabled(web == nil)
             }
             .padding(12)
+            if let error = store.error {
+                Text(error).foregroundStyle(.red).font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
             Divider()
             PlanEditorPage(store: store) { web = $0 }
         }
         .frame(minWidth: 1000, idealWidth: 1200, minHeight: 680, idealHeight: 820)
+    }
+
+    private func openConfig() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url, store.useConfig(url) else { return }
+        restartPage()
+    }
+
+    private func pasteConfig() {
+        guard let text = NSPasteboard.general.string(forType: .string) else {
+            store.error = "The clipboard has no text."
+            return
+        }
+        do {
+            try store.useConfig(Data(text.utf8))
+            restartPage()
+        } catch {
+            store.error = "The clipboard has no config: it is not a JSON object."
+        }
+    }
+
+    /// The page again, from the config just kept, without the drawing it
+    /// had in its own storage.
+    private func restartPage() {
+        guard let web else { return }
+        web.evaluateJavaScript("localStorage.removeItem('layout')") { _, _ in web.reload() }
     }
 
     private func keep() {
@@ -55,6 +93,7 @@ struct PlanEditorPage: NSViewRepresentable {
         config.setURLSchemeHandler(context.coordinator, forURLScheme: Self.scheme)
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
+        web.uiDelegate = context.coordinator
         web.load(URLRequest(url: URL(string: "\(Self.scheme)://plan/")!))
         return web
     }
@@ -62,7 +101,7 @@ struct PlanEditorPage: NSViewRepresentable {
     func updateNSView(_: WKWebView, context _: Context) {}
 
     @MainActor
-    final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
         let store: Store
         let ready: @MainActor (WKWebView) -> Void
         private var stopped = Set<ObjectIdentifier>()
@@ -104,6 +143,16 @@ struct PlanEditorPage: NSViewRepresentable {
             task.didReceive(head)
             task.didReceive(data)
             task.didFinish()
+        }
+
+        // "Trace a picture" asks for a file.
+        func webView(_: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                     initiatedByFrame _: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.image]
+            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+            panel.canChooseDirectories = false
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
         }
 
         // Open the page in its editing mode once it has the config.

@@ -983,7 +983,15 @@ function chartView(data) {
   const p = data.points;
   if (!p.length) return null;
   const n = Math.max(2, Math.round((data.to - data.from) / data.step)), tA = new Array(n).fill(null), hA = new Array(n).fill(null);
-  for (const b of p) { const i = Math.min(n - 1, Math.floor((b.ts - data.from) / data.step)); tA[i] = b.temperature; hA[i] = b.humidity; }
+  // The lines are drawn from the smoothed series the server sends next to
+  // the points; the numbers come from the points. An older server sends
+  // none, and the lines follow the points.
+  const sm = data.smooth && data.smooth.length === p.length ? data.smooth : null, tS = new Array(n).fill(null), hS = new Array(n).fill(null);
+  p.forEach((b, k) => {
+    const i = Math.min(n - 1, Math.floor((b.ts - data.from) / data.step));
+    tA[i] = b.temperature; hA[i] = b.humidity;
+    tS[i] = sm ? sm[k][0] : b.temperature; hS[i] = sm ? sm[k][1] : b.humidity;
+  });
   const lo = Math.min(...p.map((b) => b.temperature_min)), hi = Math.max(...p.map((b) => b.temperature_max));
   // Water in air is drawn as the relative humidity it would give at the
   // average temperature, on the humidity scale. When temperature and
@@ -991,9 +999,10 @@ function chartView(data) {
   const aA = tA.map((t, i) => absHum(t, hA[i]));
   const ts = tA.filter((v) => v != null), tMean = ts.reduce((a, b) => a + b, 0) / ts.length;
   const eA = aA.map((a) => (a == null ? null : (a / absHum(tMean, 100)) * 100));
+  const eS = tS.map((t, i) => { const a = absHum(t, hS[i]); return a == null ? null : (a / absHum(tMean, 100)) * 100; });
   const as = aA.filter((v) => v != null), es = eA.filter((v) => v != null);
   const hl = Math.min(...p.map((b) => b.humidity), ...es), hh = Math.max(...p.map((b) => b.humidity), ...es);
-  return { tA, hA, eA, lo, hi, hl, hh, water: as.length ? [Math.min(...as), Math.max(...as)] : null };
+  return { tA, hA, eA, tS, hS, eS, lo, hi, hl, hh, water: as.length ? [Math.min(...as), Math.max(...as)] : null };
 }
 const historyURL = (id) => {
   const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
@@ -1050,7 +1059,7 @@ function renderChart(root, data, span) {
     if (data) root._data = data;
     return;
   }
-  const { tA, hA, eA } = c, n = tA.length, ds = data.to - data.from || 1;
+  const { tA, hA, eA, tS, hS, eS } = c, n = tA.length, ds = data.to - data.from || 1;
   // The scales from the readings on screen.
   const i0 = Math.max(0, Math.floor(((vf - data.from) / ds) * n) - 1), i1 = Math.min(n - 1, Math.ceil(((vt - data.from) / ds) * n));
   const vis = data.points.filter((p) => p.ts + data.step >= vf && p.ts <= vt);
@@ -1065,9 +1074,9 @@ function renderChart(root, data, span) {
     Array.from({ length: ny - 1 }, (_, i) => `<line x1="${X(data.from - ds)}" x2="${X(data.to + ds)}" y1="${(h * (i + 1)) / ny}" y2="${(h * (i + 1)) / ny}" vector-effect="non-scaling-stroke"/>`).join("") +
     Array.from({ length: nx - 1 }, (_, i) => `<line y1="0" y2="${h}" x1="${x0 + (xw * (i + 1)) / nx}" x2="${x0 + (xw * (i + 1)) / nx}" vector-effect="non-scaling-stroke"/>`).join("") + "</g>";
   svg.innerHTML = grid +
-    (show("t") ? `<path d="${sparkPath(tA, w, h, ...ts)}" fill="none" stroke="#ff8a4c" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "") +
-    (show("h") ? `<path d="${sparkPath(hA, w, h, ...hs)}" fill="none" stroke="#5cc8ff" stroke-width="${big ? 2 : 1.5}" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>` : "") +
-    (show("w") ? `<path d="${sparkPath(eA, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "");
+    (show("t") ? `<path d="${sparkPath(tS, w, h, ...ts)}" fill="none" stroke="#ff8a4c" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "") +
+    (show("h") ? `<path d="${sparkPath(hS, w, h, ...hs)}" fill="none" stroke="#5cc8ff" stroke-width="${big ? 2 : 1.5}" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>` : "") +
+    (show("w") ? `<path d="${sparkPath(eS, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "");
   // Axes at the grid lines: temperature left, humidity right, time below.
   // The plot spans y -6..96 of its view box.
   const at = (i) => (((h * i) / ny + 6) / 102) * 100 + "%", qy = Array.from({ length: ny + 1 }, (_, i) => i);
@@ -1079,7 +1088,7 @@ function renderChart(root, data, span) {
   q1(".cah").textContent = ah.length ? `water ${fmt(Math.min(...ah))}–${fmt(Math.max(...ah))} g/m³` : "";
   q1(".cah").style.color = "var(--ok)";
   q1(".cmax").textContent = fmt(hi) + "° max";
-  wireChart(root, { tA, hA, eA, h, ts, hs, from: data.from, to: data.to });
+  wireChart(root, { tA, hA, eA, tS, hS, eS, h, ts, hs, from: data.from, to: data.to });
 }
 function timeAxis(root, vf, vt) {
   const big = root.classList.contains("big"), nx = big ? 8 : 4, long = vt - vf > 2 * 86400;
@@ -1144,7 +1153,7 @@ function wireChart(root, c) {
     cross.hidden = false;
     const [ln, dT, dH, dW] = cross.children;
     ln.style.left = x + "%";
-    for (const [dot, v, sc, key] of [[dT, t, c.ts, "t"], [dH, hu, c.hs, "h"], [dW, e2, c.hs, "w"]]) {
+    for (const [dot, v, sc, key] of [[dT, c.tS[k], c.ts, "t"], [dH, c.hS[k], c.hs, "h"], [dW, c.eS[k], c.hs, "w"]]) {
       dot.hidden = v == null || chartUI.hide.has(key);
       if (!dot.hidden) { dot.style.left = x + "%"; dot.style.top = yPct(v, sc) + "%"; }
     }
@@ -2171,7 +2180,7 @@ async function scene() {
         rssi: s.reading?.rssi ?? null, dew_point: pv.dew == null ? "–" : fmt(pv.dew, 0) + "°", water: pv.ah == null ? "–" : fmt(pv.ah) + " g/m³",
       });
       const c = chartView(await getJSON(historyURL(s.sensor)));
-      chart = c && { n: c.tA.length, temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
+      chart = c && { n: c.tA.length, temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), temperature_line: c.tS.map(r4), humidity_line: c.hS.map(r4), water_line: c.eS.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
     }
   }
   const tl = state.timeline, sp = tl ? sparkSeries() : null, sc = SCALES[state.layer];

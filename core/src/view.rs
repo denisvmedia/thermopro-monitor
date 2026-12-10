@@ -153,6 +153,10 @@ pub struct HistoryAnswer {
     pub step: f64,
     #[serde(default)]
     pub points: Vec<HistoryPoint>,
+    /// `[temperature, humidity]` per point, smoothed for the line. An
+    /// older server sends none, and the line follows the points.
+    #[serde(default)]
+    pub smooth: Vec<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -315,6 +319,11 @@ pub struct Chart {
     /// Water in air, as the relative humidity it would give at the average
     /// temperature, on the humidity scale.
     pub water: Vec<Option<f64>>,
+    /// The same three series smoothed, to draw the lines. The numbers come
+    /// from the series above.
+    pub temperature_line: Vec<Option<f64>>,
+    pub humidity_line: Vec<Option<f64>>,
+    pub water_line: Vec<Option<f64>>,
     pub lo: f64,
     pub hi: f64,
     pub hl: f64,
@@ -1474,12 +1483,23 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
     let n = (js_round((data.to - data.from) / data.step) as usize).max(2);
     let mut ta = vec![None; n];
     let mut ha = vec![None; n];
-    for b in p {
+    let mut ts_ = vec![None; n];
+    let mut hs_ = vec![None; n];
+    let smooth = data.smooth.len() == p.len();
+    for (k, b) in p.iter().enumerate() {
         // The page writes a negative index as a property, outside the array.
         let i = ((b.ts - data.from) / data.step).floor().min((n - 1) as f64);
         if i >= 0.0 {
-            ta[i as usize] = Some(b.temperature);
-            ha[i as usize] = Some(b.humidity);
+            let i = i as usize;
+            ta[i] = Some(b.temperature);
+            ha[i] = Some(b.humidity);
+            let [t, h] = if smooth {
+                data.smooth[k]
+            } else {
+                [b.temperature, b.humidity]
+            };
+            ts_[i] = Some(t);
+            hs_[i] = Some(h);
         }
     }
     let min = |f: fn(&HistoryPoint) -> f64| p.iter().map(f).fold(f64::INFINITY, f64::min);
@@ -1495,6 +1515,11 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
     let ea: Vec<Option<f64>> = aa
         .iter()
         .map(|a| a.map(|a| (a / abs_hum(t_mean, 100.0)) * 100.0))
+        .collect();
+    let water_line: Vec<Option<f64>> = ts_
+        .iter()
+        .zip(&hs_)
+        .map(|(t, h)| Some((abs_hum((*t)?, (*h)?) / abs_hum(t_mean, 100.0)) * 100.0))
         .collect();
     let real = |v: &[Option<f64>]| v.iter().flatten().copied().collect::<Vec<f64>>();
     let (as_, es) = (real(&aa), real(&ea));
@@ -1512,6 +1537,9 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
         temperature: ta.into_iter().map(|v| v.map(r4)).collect(),
         humidity: ha.into_iter().map(|v| v.map(r4)).collect(),
         water: ea.into_iter().map(|v| v.map(r4)).collect(),
+        temperature_line: ts_.into_iter().map(|v| v.map(r4)).collect(),
+        humidity_line: hs_.into_iter().map(|v| v.map(r4)).collect(),
+        water_line: water_line.into_iter().map(|v| v.map(r4)).collect(),
         lo: r4(lo),
         hi: r4(hi),
         hl: r4(hl),

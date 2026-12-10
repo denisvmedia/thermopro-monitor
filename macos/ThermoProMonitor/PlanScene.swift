@@ -136,6 +136,10 @@ struct HistoryData: Decodable {
     let temperature: [Double?]
     let humidity: [Double?]
     let water: [Double?]
+    /// The same series smoothed, to draw the lines.
+    let temperatureLine: [Double?]
+    let humidityLine: [Double?]
+    let waterLine: [Double?]
     let lo: Double
     let hi: Double
     let hl: Double

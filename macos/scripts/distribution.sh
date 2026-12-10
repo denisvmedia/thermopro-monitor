@@ -219,9 +219,11 @@ app="$here/build/distribution/Build/Products/Release/ThermoPro Monitor.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
 lipo "$app/Contents/MacOS/ThermoPro Monitor" -verify_arch arm64 x86_64
 codesign --verify --deep --strict --verbose=2 "$app"
+# Exercise these commands in PR builds too; ad-hoc signatures have no
+# certificate chain, so only distribution builds check its contents below.
+codesign --display --extract-certificates="$work_dir/signed-" "$app"
+codesign --display --entitlements - --xml "$app" > "$work_dir/signed-entitlements.plist"
 if [[ "$target" != unsigned ]]; then
-  codesign --display --extract-certificates "$work_dir/signed-" "$app"
-  codesign --display --entitlements - --xml "$app" > "$work_dir/signed-entitlements.plist"
   python3 - "$work_dir" "$app_identity" "$target" <<'PY'
 import hashlib, pathlib, plistlib, sys
 directory, identity, target = sys.argv[1:]

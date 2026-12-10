@@ -609,20 +609,62 @@ function heatAt(p, room, hs) {
   if (own.length) { const ov = own.reduce((a, s) => a + s.v, 0) / own.length; v = room.outside ? ov : 0.72 * ov + 0.28 * idw; alpha = 1; }
   return { v, alpha };
 }
+// Smooths a grid of values with a Gaussian, counting only the cells that
+// have one (w): where rooms meet, the values pass gradually from one to
+// the other, and next to empty cells nothing fades. Two passes, rows then
+// columns.
+function smoothGrid(vals, w, cols, rows, sigma) {
+  const r = Math.ceil(sigma * 3), g = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+  const pass = (src, horiz) => {
+    const out = new Float32Array(src.length);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      let acc = 0;
+      for (let i = -r; i <= r; i++) {
+        const xx = horiz ? x + i : x, yy = horiz ? y : y + i;
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) continue;
+        acc += g[i + r] * src[yy * cols + xx];
+      }
+      out[y * cols + x] = acc;
+    }
+    return out;
+  };
+  const den = pass(pass(w, true), false);
+  return vals.map((v) => { const p = pass(pass(v, true), false); return p.map((x, i) => (den[i] > 1e-6 ? x / den[i] : 0)); }).concat([den]);
+}
+// The heat map: a value per cell, smoothed as values, then each cell gets
+// the scale's color for its value. A border between a cold and a warm room
+// is a gradient through the scale's colors in between.
 function drawHeat() {
   const cv = $("#heat"), W = cv.width, H = cv.height, { C, scale, x0, y0 } = grid;
-  const ctx = off.getContext("2d");
-  ctx.clearRect(0, 0, W, H);
+  const cols = Math.ceil(W / C), rows = Math.ceil(H / C), n = cols * rows;
   const hs = heatSensors(), placed = hs.placed;
+  const vw = new Float32Array(n), aw = new Float32Array(n), w = new Float32Array(n);
   let k = 0;
   for (let y = 0; y < H; y += C) for (let x = 0; x < W; x += C) {
-    const room = cellRoom[k++];
+    const i = k, room = cellRoom[k++];
     if (!room) continue;
     const c = heatAt([x0 + (x + C / 2) / scale, y0 + (y + C / 2) / scale], room, hs);
     if (!c) continue;
-    ctx.fillStyle = css(color(c.v, state.layer, c.alpha));
-    ctx.fillRect(x - C, y - C, C * 3, C * 3);
+    // A faint guess (a room without a sensor) shows as it did when nine
+    // overlapping squares painted each point.
+    const a = 1 - (1 - c.alpha) ** 9;
+    w[i] = 1; vw[i] = c.v; aw[i] = a;
   }
+  const [vs, as, den] = smoothGrid([vw, aw], w, cols, rows, cols / 40);
+  const img = new ImageData(cols, rows);
+  for (let i = 0; i < n; i++) {
+    if (den[i] < 0.02) continue;
+    const c = color(vs[i], state.layer, 1);
+    img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = Math.round(as[i] * 255);
+  }
+  const small = document.createElement("canvas");
+  small.width = cols; small.height = rows;
+  small.getContext("2d").putImageData(img, 0, 0);
+  const ctx = off.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small, 0, 0, cols * C, rows * C);
   const out = cv.getContext("2d");
   out.clearRect(0, 0, W, H);
   for (const r of state.plan.rooms) {
@@ -638,9 +680,7 @@ function drawHeat() {
       out.lineWidth = 1.5;
       for (let d = -H; d < W + H; d += 7) { out.beginPath(); out.moveTo(d, 0); out.lineTo(d - H, H); out.stroke(); }
     }
-    out.filter = "blur(5px)";
     out.drawImage(off, 0, 0);
-    out.filter = "none";
     out.restore();
   }
 }

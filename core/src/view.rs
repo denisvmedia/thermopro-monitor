@@ -873,7 +873,7 @@ impl<'a> Model<'a> {
         Some(Outside {
             edges,
             v: outdoor.iter().fold(0.0, |a, s| a + s.v) / outdoor.len() as f64,
-            reach: 0.05 * vb[2].max(vb[3]),
+            reach: 0.04 * vb[2].max(vb[3]),
         })
     }
 
@@ -924,7 +924,7 @@ impl<'a> Model<'a> {
                 .edges
                 .iter()
                 .fold(f64::INFINITY, |d, (a, b)| d.min(seg_dist(p, *a, *b)));
-            v += (o.v - v) * 0.3 * (-d / o.reach).exp();
+            v += ((o.v - v) * 0.1).clamp(-2.0, 2.0) * (-d / o.reach).exp();
         }
         Some((v, 1.0))
     }

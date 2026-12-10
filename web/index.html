@@ -601,7 +601,7 @@ function heatSensors() {
   return {
     placed, indoor: placed.filter((s) => !isOutside(s.room)), edges,
     out: outdoor.length ? outdoor.reduce((a, s) => a + s.v, 0) / outdoor.length : null,
-    reach: 0.05 * Math.max(vb[2], vb[3]),
+    reach: 0.04 * Math.max(vb[2], vb[3]),
   };
 }
 // The distance from point p to the segment a-b.
@@ -615,7 +615,8 @@ function segDist(p, a, b) {
 // only takes its own sensors. A room without a sensor takes the weighted
 // average of the sensors around it, so it passes from one neighbor to the
 // other. Near an outside wall the temperature leans toward the outside
-// average: up to 30% at the wall, fading over 5% of the plan's size.
+// average: 10% of the difference at the wall, at most 2 degrees, fading
+// over 4% of the plan's size.
 // Returns null where nothing is known.
 function heatAt(p, room, hs) {
   const own = hs.placed.filter((s) => s.room === room.id);
@@ -629,7 +630,7 @@ function heatAt(p, room, hs) {
   if (!room.outside && hs.out != null && hs.edges.length) {
     let d = Infinity;
     for (const [a, b] of hs.edges) d = Math.min(d, segDist(p, a, b));
-    v += (hs.out - v) * 0.3 * Math.exp(-d / hs.reach);
+    v += Math.max(-2, Math.min(2, (hs.out - v) * 0.1)) * Math.exp(-d / hs.reach);
   }
   return { v, alpha: 1 };
 }

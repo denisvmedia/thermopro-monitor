@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
 /// rooms, the blurred heat map clipped to each room (the blur lets a
@@ -15,6 +16,7 @@ struct PlanView: View {
     /// panel marks none.
     var device: Device?
     var select: (Device) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var aspect: Double {
         let vb = scene.viewBox
@@ -39,6 +41,7 @@ struct PlanView: View {
                             select(.sensor(pin.sensor))
                         }
                     }
+                acLayer(m)
                 ForEach(scene.pins) { pin in
                     PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
@@ -63,6 +66,20 @@ struct PlanView: View {
     private func heatImage() -> Image? {
         let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
         guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
+        // The smoothing costs more than a frame: the picture is kept until
+        // the samples or the scale change.
+        var h = Hasher()
+        h.combine(cols)
+        h.combine(rows)
+        h.combine(scene.legend.min)
+        h.combine(scene.legend.max)
+        for cell in scene.heat.cells.prefix(n) {
+            h.combine(cell?.v)
+            h.combine(cell?.alpha)
+            h.combine(cell?.room)
+        }
+        let key = h.finalize()
+        if let cached = HeatCache.shared.image(for: key) { return cached }
         let outsideRooms = Set(scene.rooms.filter(\.outside).map(\.id))
         var vw = [Double](repeating: 0, count: n), aw = vw, w = vw, wo = vw
         var isOut = [Bool](repeating: false, count: n)
@@ -99,7 +116,9 @@ struct PlanView: View {
                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
+        let image = Image(decorative: cg, scale: 1).resizable().interpolation(.high)
+        HeatCache.shared.store(image, for: key)
+        return image
     }
 
     /// A Gaussian over the grid, rows then columns, not normalized: divide
@@ -186,8 +205,30 @@ struct PlanView: View {
             c.draw(text, at: .zero, anchor: UnitPoint(x: 0.5, y: 0.75))
         }
 
-        for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) }
     }
+
+    /// The air conditioners, over the drawing: the airflow of one that is
+    /// on moves, as on the page (1.2 s per 20 units of dash). It is an
+    /// animated shape, so only these lines redraw.
+    private func acLayer(_ m: Mapping) -> some View {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
+        // As on the page, at an earlier moment an air conditioner shows
+        // faded and without airflow.
+        return ZStack {
+            ForEach(scene.airConditioners.filter { $0.on && !$0.past && !Self.stillLife }) { ac in
+                AirFlow(ac: ac, transform: CGAffineTransform(translationX: m.x(ac.at[0]), y: m.y(ac.at[1]))
+                    .rotated(by: ac.angle * .pi / 180)
+                    .scaledBy(x: unit * m.scale, y: unit * m.scale), scale: unit * m.scale,
+                    moving: !reduceMotion)
+            }
+            Canvas { ctx, _ in for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) } }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// A snapshot is drawn by ImageRenderer, which leaves out AppKit views:
+    /// there the airflow is drawn still, into the canvas.
+    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
         var c = ctx
@@ -195,13 +236,9 @@ struct PlanView: View {
         c.rotate(by: .degrees(ac.angle))
         c.scaleBy(x: unit * m.scale, y: unit * m.scale)
         if ac.past { c.opacity = 0.35 }
-        if ac.on {
-            for (dx, len) in [(-9.0, 24.0), (0, 30), (9, 24)] {
-                var p = Path()
-                p.move(to: CGPoint(x: dx, y: 6))
-                p.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
-                c.stroke(p, with: .color(ac.cool ? Palette.cool : Palette.warm), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
-            }
+        if ac.on, !ac.past, Self.stillLife {
+            c.stroke(AirFlow.lines(), with: .color(ac.cool ? Palette.cool : Palette.warm),
+                     style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
         }
         let body = Path(roundedRect: CGRect(x: -16, y: -5, width: 32, height: 10), cornerRadius: 3)
         c.fill(body, with: .color(Color(hex: "#f4f7fb")))
@@ -297,4 +334,85 @@ func inside(_ p: CGPoint, _ poly: [[Double]]) -> Bool {
         j = i
     }
     return c
+}
+
+/// The last few heat pictures, by their samples: the popover and the
+/// window each draw one.
+@MainActor
+final class HeatCache {
+    static let shared = HeatCache()
+    private var items: [(Int, Image)] = []
+
+    func image(for key: Int) -> Image? { items.first { $0.0 == key }?.1 }
+
+    func store(_ image: Image, for key: Int) {
+        items.removeAll { $0.0 == key }
+        items.insert((key, image), at: 0)
+        if items.count > 4 { items.removeLast() }
+    }
+}
+
+/// An air conditioner's airflow: three dashed curves under its body, the
+/// dashes running away from it. Core Animation moves the dashes, so the app
+/// does no work per frame.
+struct AirFlow: NSViewRepresentable {
+    let ac: AirConditioner
+    let transform: CGAffineTransform
+    let scale: Double
+    let moving: Bool
+
+    /// The three curves, in the air conditioner's own units.
+    static func lines() -> Path {
+        var lines = Path()
+        for (dx, len) in [(-9.0, 24.0), (0, 30), (9, 24)] {
+            lines.move(to: CGPoint(x: dx, y: 6))
+            lines.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
+        }
+        return lines
+    }
+
+    final class FlowView: NSView {
+        let shape = CAShapeLayer()
+        override var isFlipped: Bool { true }
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            shape.fillColor = nil
+            shape.lineCap = .round
+            layer?.addSublayer(shape)
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shape.frame = bounds
+            CATransaction.commit()
+        }
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context _: Context) -> FlowView { FlowView() }
+
+    func updateNSView(_ v: FlowView, context _: Context) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        v.shape.path = Self.lines().applying(transform).cgPath
+        v.shape.strokeColor = NSColor(ac.cool ? Palette.cool : Palette.warm).cgColor
+        v.shape.lineWidth = 2.2 * scale
+        v.shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
+        CATransaction.commit()
+        // As on the page: 20 units of dash in 1.2 s.
+        let run = v.shape.animation(forKey: "flow") as? CABasicAnimation
+        if moving, (run?.toValue as? Double) != -20 * scale {
+            let flow = CABasicAnimation(keyPath: "lineDashPhase")
+            flow.fromValue = 0
+            flow.toValue = -20 * scale
+            flow.duration = 1.2
+            flow.repeatCount = .infinity
+            v.shape.add(flow, forKey: "flow")
+        } else if !moving {
+            v.shape.removeAnimation(forKey: "flow")
+        }
+    }
 }

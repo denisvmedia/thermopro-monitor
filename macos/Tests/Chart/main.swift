@@ -3,7 +3,8 @@
 
 import Foundation
 
-@MainActor var fails = false
+/// Whether the next loads fail.
+@MainActor enum Server { static var fails = false }
 
 @MainActor func run() async {
     func check(_ c: Bool, _ m: String) { if !c { print("FAIL", m); exit(1) } else { print("ok  ", m) } }
@@ -14,7 +15,7 @@ import Foundation
     let m = ChartModel(range: "86400", clock: { now - 1 })
     m.fetch = { sensor, span, points in
         asked.append((sensor, span, points))
-        if fails { throw CancellationError() }
+        if Server.fails { throw CancellationError() }
         let from = max(span.from, start), n = 200
         guard from < span.to else { return nil }
         // A slope, with a hole in the middle.
@@ -114,11 +115,11 @@ import Foundation
     m.refresh()
     await rest()
     check(m.view == TimeSpan(from: start, to: now), "also after a refresh")
-    fails = true
+    Server.fails = true
     m.refresh()
     await rest()
     check(m.data != nil, "a failed load keeps what was there")
-    fails = false
+    Server.fails = false
     m.zoom(to: TimeSpan(from: start - 5 * day, to: start - 4 * day))
     await rest()
     check(m.zoomed && m.loaded && m.extent(\.temperature) == nil, "a span without readings is empty")

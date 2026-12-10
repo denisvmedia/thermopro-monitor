@@ -9,10 +9,19 @@ struct AcState: Decodable {
     let connected: Bool?
     let control: String?
     let units: [AcUnit]
+    /// With `control` sign-in: the server's sign-in page, and whether this
+    /// app is signed in.
+    let signIn: String?
+    let signedIn: Bool?
 
-    /// Whether a change is allowed from this app. With `sign-in` the server
-    /// takes changes only from a signed-in browser.
-    var canChange: Bool { control == "open" }
+    /// Whether a change is allowed from this app.
+    var canChange: Bool { control == "open" || (control == "sign-in" && signedIn == true) }
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, connected, control, units
+        case signIn = "sign_in"
+        case signedIn = "signed_in"
+    }
 }
 
 struct AcUnit: Decodable, Identifiable {

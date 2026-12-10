@@ -11,7 +11,7 @@
 //! The calls block: an app makes them off its main thread.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -53,6 +53,9 @@ enum Source {
 pub struct Monitor {
     rt: tokio::runtime::Runtime,
     source: Source,
+    /// The cookies of a sign-in to the server (see `set_session`), sent
+    /// with every request.
+    session: Mutex<Option<String>>,
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, MonitorError> {
@@ -103,6 +106,7 @@ impl Monitor {
         Ok(Arc::new(Monitor {
             rt,
             source: Source::Local(svc),
+            session: Mutex::new(None),
         }))
     }
 
@@ -122,6 +126,7 @@ impl Monitor {
         Ok(Arc::new(Monitor {
             rt: runtime()?,
             source: Source::Server { base, client },
+            session: Mutex::new(None),
         }))
     }
 
@@ -136,15 +141,43 @@ impl Monitor {
     }
 
     /// The air conditioners as the API gives them (`enabled`, `connected`,
-    /// `units`), with the config's `control`: `open`, `sign-in` or `off`.
-    /// Without an air conditioner service, `enabled` is false.
+    /// `units`), with the config's `control` (`open`, `sign-in` or `off`)
+    /// and, with sign-in, the server's `sign_in` page as a full address and
+    /// whether this monitor's session is `signed_in`. Without an air
+    /// conditioner service, `enabled` is false.
     pub fn air_conditioners(&self) -> Result<String, MonitorError> {
         self.rt.block_on(async {
             let mut ac = self.get("/api/ac").await?;
             let config = self.get("/api/config").await?;
-            ac["control"] = config.get("control").cloned().unwrap_or("off".into());
+            let control = config
+                .get("control")
+                .and_then(Value::as_str)
+                .unwrap_or("off");
+            ac["control"] = control.into();
+            if control == "sign-in"
+                && let Source::Server { base, .. } = &self.source
+            {
+                let page = config
+                    .get("sign_in")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/oauth2/start");
+                ac["sign_in"] = absolute(base, page).into();
+                let check = config
+                    .get("user_info")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/oauth2/userinfo");
+                ac["signed_in"] = self.answers(&absolute(base, check)).await.into();
+            }
             serde_json::to_string(&ac).map_err(failed)
         })
+    }
+
+    /// Sets the cookies of a sign-in to the server, as one Cookie header
+    /// value, or clears them. The app signs in on the server's own page (a
+    /// proxy such as oauth2-proxy in front of it) and passes the cookies it
+    /// got, so the proxy lets this monitor's changes through.
+    pub fn set_session(&self, cookies: Option<String>) {
+        *self.session.lock().unwrap() = cookies.filter(|c| !c.is_empty());
     }
 
     /// Sends a change to an air conditioner, as JSON with any of `status`
@@ -163,8 +196,8 @@ impl Monitor {
         // client, so it names the server as its origin.
         let origin = origin_of(base);
         self.rt.block_on(async {
-            let res = client
-                .post(format!("{base}/api/ac/{}", encode_segment(&name)))
+            let res = self
+                .with_session(client.post(format!("{base}/api/ac/{}", encode_segment(&name))))
                 .header("content-type", "application/json")
                 .header("origin", origin)
                 .body(command_json)
@@ -183,6 +216,16 @@ impl Monitor {
                     .unwrap_or_else(|| format!("the change failed ({status})")),
             ))
         })
+    }
+}
+
+/// A page of the server as a full address: a path is taken from the
+/// server's origin.
+fn absolute(base: &str, page: &str) -> String {
+    if page.starts_with("http://") || page.starts_with("https://") {
+        page.to_string()
+    } else {
+        format!("{}/{}", origin_of(base), page.trim_start_matches('/'))
     }
 }
 
@@ -228,11 +271,31 @@ fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
 }
 
 impl Monitor {
+    fn with_session(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match self.session.lock().unwrap().as_deref() {
+            Some(c) => req.header("cookie", c),
+            None => req,
+        }
+    }
+
+    /// Whether a page of the server answers with success, with the session:
+    /// the proxy's user page does for a signed-in session only.
+    async fn answers(&self, url: &str) -> bool {
+        let Source::Server { client, .. } = &self.source else {
+            return false;
+        };
+        if self.session.lock().unwrap().is_none() {
+            return false;
+        }
+        // A redirect to the sign-in page is no answer.
+        matches!(self.with_session(client.get(url)).send().await, Ok(r) if r.status().is_success() && r.url().as_str() == url)
+    }
+
     async fn get(&self, path: &str) -> Result<Value, MonitorError> {
         match &self.source {
             Source::Server { base, client } => {
-                let res = client
-                    .get(format!("{base}{path}"))
+                let res = self
+                    .with_session(client.get(format!("{base}{path}")))
                     .send()
                     .await
                     .map_err(failed)?;
@@ -324,6 +387,18 @@ mod tests {
     fn origin_drops_the_path() {
         assert_eq!(origin_of("http://climate:8080"), "http://climate:8080");
         assert_eq!(origin_of("https://h.example/climate"), "https://h.example");
+    }
+
+    #[test]
+    fn a_page_is_taken_from_the_origin() {
+        assert_eq!(
+            absolute("https://h.example/climate", "/oauth2/start"),
+            "https://h.example/oauth2/start"
+        );
+        assert_eq!(
+            absolute("http://c:8080", "https://auth.example/x"),
+            "https://auth.example/x"
+        );
     }
 
     #[test]

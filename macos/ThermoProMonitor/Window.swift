@@ -52,6 +52,11 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
+        .sheet(isPresented: $store.signingIn) {
+            if let page = store.acs?.signIn, let url = URL(string: page) {
+                SignInSheet(url: url).environment(store)
+            }
+        }
     }
 
     @ViewBuilder private var inspectorPanel: some View {
@@ -281,12 +286,26 @@ struct AcPanel: View {
             Label("The air conditioner service does not answer. The values may be old.", systemImage: "wifi.exclamationmark")
                 .font(.callout).foregroundStyle(.secondary)
         }
-        if locked {
-            Label(store.acs?.control == "sign-in"
-                  ? "View only. This server lets only signed-in people change the units: change them on its web page."
-                  : "View only. Changes are turned off on this server.", systemImage: "lock")
+        if store.acs?.control == "sign-in" {
+            if store.acs?.signedIn == true {
+                HStack {
+                    Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Sign Out") { store.signOut() }.controlSize(.small)
+                }
+            } else {
+                HStack {
+                    Label("View only until you sign in.", systemImage: "lock")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Sign In…") { store.signingIn = true }
+                        .disabled(store.acs?.signIn == nil)
+                }
+            }
+        } else if locked {
+            Label("View only. Changes are turned off on this server.", systemImage: "lock")
                 .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

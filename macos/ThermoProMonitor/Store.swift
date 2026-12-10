@@ -3,6 +3,7 @@ import AppKit
 import CoreBluetooth
 import Foundation
 import Observation
+import WebKit
 
 /// The app's appearance: the system's, or one the person chose.
 enum Appearance: String, CaseIterable, Identifiable {
@@ -102,6 +103,8 @@ final class Store {
     var acs: AcState?
     /// A failed change, shown in the air conditioner's panel.
     var acError: String?
+    /// Whether the sign-in sheet is open.
+    var signingIn = false
     private var acLocal: [String: AcLocal] = [:]
     private var acPoll: Timer?
     private var acBusy = false
@@ -257,7 +260,8 @@ final class Store {
                 switch result {
                 case .success(let m):
                     self.monitor = m
-                    self.refresh()
+                    // A sign-in from before: WebKit keeps its cookies.
+                    self.restoreSession()
                 case .failure(let e):
                     self.error = "\(e)"
                 }
@@ -299,6 +303,56 @@ final class Store {
 
     private var windowBusy = false
     private var windowPending: [String: Any]?
+
+    /// The server's host, whose cookies are the session.
+    private var serverHost: String? {
+        source == .server ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
+    }
+
+    private func cookies(_ all: [HTTPCookie]) -> String? {
+        guard let host = serverHost else { return nil }
+        let mine = all.filter { c in
+            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+            return host == d || host.hasSuffix("." + d)
+        }
+        return mine.isEmpty ? nil : mine.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    private func restoreSession() {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
+            MainActor.assumeIsolated {
+                self.monitor?.setSession(cookies: self.cookies(all))
+                self.refresh()
+            }
+        }
+    }
+
+    /// The sign-in sheet reached the server again: its cookies are the
+    /// session.
+    func finishSignIn() {
+        signingIn = false
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
+            MainActor.assumeIsolated {
+                self.monitor?.setSession(cookies: self.cookies(all))
+                self.acError = nil
+                self.loadAcs()
+            }
+        }
+    }
+
+    func signOut() {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        store.getAllCookies { all in
+            MainActor.assumeIsolated {
+                let host = self.serverHost ?? ""
+                for c in all where host.hasSuffix(c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain) {
+                    store.delete(c)
+                }
+                self.monitor?.setSession(cookies: nil)
+                self.loadAcs()
+            }
+        }
+    }
 
     /// The air conditioners as shown: the core's answer with the changes
     /// not yet sent on top.
@@ -362,6 +416,8 @@ final class Store {
                 if case .failure(let e) = result {
                     self.acError = "\(e)"
                     self.acLocal[name] = nil
+                    // A session that ran out shows as signed out.
+                    self.loadAcs()
                 } else if !rest.isEmpty {
                     l.cmd = rest
                     self.acLocal[name] = l
@@ -439,6 +495,38 @@ final class Store {
     /// For a look at the window without a screen: `-snapshot <name.png>`
     /// (and `-snapshotDark YES`) renders the window's content into a
     /// picture once its scene is ready, then quits.
+    /// `-snapshotLive YES`: the plan in a real window off the screen,
+    /// taken from its layers as the screen would show them, so AppKit views
+    /// such as the airflow are in it (ImageRenderer leaves them out).
+    private func liveSnapshot(_ scene: PlanScene, to path: String, dark: Bool) {
+        let host = NSHostingView(rootView: PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
+            .padding(20)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
+        let size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard let layer = host.layer, let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                let ctx = NSGraphicsContext(bitmapImageRep: rep)
+            else { return NSApp.terminate(nil) }
+            ctx.cgContext.scaleBy(x: 2, y: 2)
+            // Core Animation draws upside down into a bitmap context.
+            ctx.cgContext.translateBy(x: 0, y: size.height)
+            ctx.cgContext.scaleBy(x: 1, y: -1)
+            layer.presentation()?.render(in: ctx.cgContext) ?? layer.render(in: ctx.cgContext)
+            if let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
     private func snapshot(_ scene: PlanScene, to path: String, tries: Int = 0) {
         // An air conditioner's panel needs the units, which come apart.
         if case .ac = device, acs == nil, tries < 20 {
@@ -446,6 +534,9 @@ final class Store {
             return
         }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
+        if UserDefaults.standard.bool(forKey: "snapshotLive") {
+            return liveSnapshot(scene, to: path, dark: dark)
+        }
         // ImageRenderer draws no scroll views: the plan and the timeline
         // are rendered on their own.
         let view = VStack(spacing: 14) {

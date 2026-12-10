@@ -143,7 +143,7 @@ struct PlanView: View {
 
     /// A snapshot is drawn by ImageRenderer, which leaves out AppKit views:
     /// there the airflow is drawn still, into the canvas.
-    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil
+    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
         var c = ctx
@@ -380,24 +380,19 @@ struct AirFlow: NSViewRepresentable {
         return lines
     }
 
+    /// A view whose own layer is the shape, so it always has the view's
+    /// size. Flipped, as SwiftUI's coordinates are.
     final class FlowView: NSView {
-        let shape = CAShapeLayer()
+        var shape: CAShapeLayer { layer as! CAShapeLayer }
         override var isFlipped: Bool { true }
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
             shape.fillColor = nil
             shape.lineCap = .round
-            layer?.addSublayer(shape)
         }
         required init?(coder: NSCoder) { nil }
-        override func layout() {
-            super.layout()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            shape.frame = bounds
-            CATransaction.commit()
-        }
+        override func makeBackingLayer() -> CALayer { CAShapeLayer() }
         override func hitTest(_: NSPoint) -> NSView? { nil }
     }
 

@@ -1,10 +1,9 @@
 # ThermoPro Monitor for macOS
 
-A menu bar app. The icon shows a reading you choose in Settings: the inside
-average or one thermometer, its temperature, its humidity or both. A click
-opens a panel with the summary tiles and the plan; **Open Window** (or a click
-on a room) opens a window with the layers, the last 24 hours and the room's
-readings and chart.
+A menu bar app. What it does, its two modes (this Mac's Bluetooth or a
+server), the air conditioner controls and the plan editor are described in
+the main README, under [The Mac app](../README.md#the-mac-app). This file is
+about how it is built.
 
 ![The window: thermometers in the sidebar, the plan and the last day in the middle, the chosen room on the right](../docs/screenshots/mac-window.png)
 
@@ -13,30 +12,6 @@ Rust core through [UniFFI](https://mozilla.github.io/uniffi-rs/): `ffi/`
 builds a static library and generates its Swift bindings. The scene is the
 one the parity tests compare with the web page (see `parity/README.md`), so
 the app shows what the page shows.
-
-## Where the readings come from
-
-- **This Mac's Bluetooth** (the default). The app scans for the thermometers
-  itself and keeps their history in its container. At the first start macOS
-  asks to allow Bluetooth. If it was refused, the panel has a button that
-  opens the right page of System Settings. Without a config file every
-  thermometer gets a square of its own; Settings can load the same
-  `config.json` the server uses.
-- **Server**. The app reads another thermopro-monitor's API, such as
-  `http://climate:8080`.
-
-## The floor plan
-
-**Edit Plan** in the window's toolbar opens the web page's plan editor
-(see `docs/floor-plan.md`). With a server, that is the server's own page in
-your browser, and the plan goes into the server's config file as usual.
-Over Bluetooth, the same page opens in a window of the app, fed by the app's own
-readings. **Use This Plan** keeps the config the page would copy as the
-app's config file, and the app restarts with it.
-**Open Config…** and **Paste Config** start the editor from a config you
-already have, such as the server's `config.json` or the text of Copy config.
-That config stays on this Mac. For a server, **Copy Config** copies the
-whole config; put it into the server's config file and restart the service.
 
 ## Screenshots
 
@@ -81,11 +56,18 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 
 | File | What it does |
 |---|---|
-| `ThermoProMonitor/App.swift` | The menu bar item, the window and Settings |
-| `ThermoProMonitor/Store.swift` | The chosen source and view; asks the core for scenes |
+| `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
+| `ThermoProMonitor/Store.swift` | The chosen source and view; asks the core for scenes, sends air conditioner changes, keeps the sign-in session |
 | `ThermoProMonitor/PlanScene.swift` | The scene as Swift types |
-| `ThermoProMonitor/PlanView.swift` | Draws the plan, as `drawHeat` and `drawPlan` on the page |
-| `ThermoProMonitor/Popover.swift` | The panel and the window layout, tiles, legend, timeline |
-| `ThermoProMonitor/PanelView.swift` | The selected room and its chart |
+| `ThermoProMonitor/PlanView.swift` | Draws the plan, as `drawHeat` and `drawPlan` on the page, and the airflow |
+| `ThermoProMonitor/Popover.swift` | The menu bar panel, tiles, legend |
+| `ThermoProMonitor/Window.swift` | The window: sidebar, timeline, device panel, air conditioner panel |
+| `ThermoProMonitor/PanelView.swift` | The chosen thermometer and its chart |
+| `ThermoProMonitor/AirConditioners.swift` | Air conditioner state and commands |
+| `ThermoProMonitor/SignIn.swift` | The server's sign-in page in a sheet |
+| `ThermoProMonitor/PlanEditor.swift` | The page's plan editor in a window, over Bluetooth |
+| `ThermoProMonitor/Screenshots.swift` | Opens the window or the panel for `scripts/screenshots.sh` |
+| `ThermoProMonitor/Colors.swift` | The heat scale and dots as the scene gives them; system colors for the rest |
 | `ThermoProMonitor/Bluetooth.swift` | Asks for Bluetooth access |
 | `scripts/rust.sh` | Builds `ffi/` for Xcode's architectures and generates the bindings |
+| `scripts/screenshots.sh` | Takes the docs' screenshots against made-up readings (`scripts/demo/`) |

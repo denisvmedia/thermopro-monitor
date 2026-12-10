@@ -272,7 +272,6 @@ final class Store {
     func refresh() {
         guard monitor != nil else { return }
         loadAcs()
-        FileHandle.standardError.write("REFRESH \(Date().timeIntervalSince1970)\n".data(using: .utf8)!)
         build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
         // The window's scene is built ahead once, so the window opens with
         // its plan; after that only while it is open.

@@ -52,15 +52,8 @@ to find it on the plan, name it, drag it, or take it off the plan.
 <img src="docs/screenshots/edit-devices.gif" width="880" alt="Editing devices: Find sensors lists every thermometer in range and lights up the one warming in a hand, which gets a name and is dragged onto the plan. Then a sensor is found from its row and renamed, a sensor and the air conditioner are moved, the kitchen sensor is taken off the plan and put back, and Copy config produces the file">
 </div>
 
-There is also a native app for macOS, in the menu bar. It listens to the
-thermometers over this Mac's Bluetooth by itself, or reads a server. The
-icon shows the temperature and the humidity; a click opens the summary and
-the plan, and the window has the history, each device and the air
-conditioner's controls. See [macos/README.md](macos/README.md).
-
-| Menu bar | Window |
-|---|---|
-| <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
+There is also a native app for macOS, in the menu bar: it can be the whole
+setup on one Mac, or a window onto a server. See [The Mac app](#the-mac-app).
 
 All animations and screenshots use made-up readings.
 
@@ -117,6 +110,97 @@ file with the rooms and positions filled in.
 
 [docs/floor-plan.md](docs/floor-plan.md) walks through it step by step and
 describes every field, if you prefer to write the plan by hand.
+
+## The Mac app
+
+A menu bar app for macOS 14 or later, written in SwiftUI over the same Rust
+core. It shows what the page shows: the parity tests hold its heat map,
+tiles and texts to the page's numbers.
+
+| Menu bar | Window |
+|---|---|
+| <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
+
+### Two modes
+
+Choose one in Settings (Command-comma), under **Readings from**.
+
+- **This Mac's Bluetooth** (the default). The app is the whole setup: it
+  listens to the thermometers itself and keeps their history in SQLite on
+  this Mac, in
+  `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
+  No server is needed. macOS asks for Bluetooth access at the first start; if
+  it was refused, the panel has a button to the right page of System
+  Settings.
+  - The app records only while it runs. To keep the history without gaps,
+    add it to System Settings, General, Login Items, and keep the Mac awake
+    and in range of the thermometers.
+  - Without a config file, every thermometer gets a square of its own.
+    Draw the plan with **Edit Plan** (below), or load a `config.json` in
+    Settings.
+  - There are no air conditioners in this mode: they need the air
+    conditioner service, which only a server is pointed at.
+- **Server**. The app reads the API of a thermopro-monitor that runs
+  elsewhere, such as `http://climate:8080`. The history, the plan, the names
+  and the air conditioners all come from the server, and nothing is kept on
+  this Mac. The server records also while the Mac sleeps.
+
+### Menu bar
+
+The icon shows the inside average or one thermometer, with its temperature,
+its humidity or both (Settings, **Menu bar**). A click opens a panel with the
+summary tiles and the plan. A click on a room, or **Open Window**, opens the
+window on that room. The readings refresh every 30 seconds.
+
+### The window
+
+- **Sidebar**: every thermometer with its reading, and the air conditioners.
+- **Toolbar**: the layer the plan colors (temperature or humidity),
+  **Edit Plan**, and the button that shows or hides the device panel.
+- **Middle**: the tiles, the heat map and the timeline. A room without a
+  thermometer is hatched, and its color is estimated from the rooms around
+  it. A running air conditioner shows its airflow and warms or cools the air
+  in front of it on the map. The timeline replays a period from 6 hours to
+  all the history; Space plays it, and the slider picks a moment.
+- **Device panel**: the chosen thermometer's temperature and its change in
+  the last hour, humidity, dew point, water in the air, battery and signal,
+  and its history chart for a range you choose.
+
+### Air conditioners in the app
+
+In server mode, with `--aircon-url` set on the server, an air conditioner's
+panel shows its state, the room and outside temperatures, and the energy it
+used. It has the controls too: power, the target temperature, the mode and
+the fan speed. A change is sent after a short pause, so a few presses become
+one command, and the panel shows it as pending until the unit confirms it.
+
+Who may change them follows the server's `--control`:
+
+- `open`: anyone, the app included.
+- `header`: the panel is view only until you press **Sign In…**. The
+  server's sign-in page (oauth2-proxy and what stands behind it) opens in a
+  sheet of the app. The app keeps the session and brings it back at the next
+  start; **Sign Out** forgets it. The sheet is a browser inside the app, so
+  Safari's saved passwords and passkeys may not be offered there.
+- `off`: view only.
+
+### The floor plan in the app
+
+**Edit Plan** opens the page's plan editor, described in
+[docs/floor-plan.md](docs/floor-plan.md).
+
+- With a server, it opens the server's page in your browser. The plan goes
+  into the server's config file as usual, with Copy config.
+- Over Bluetooth, the same editor opens in a window of the app, with the
+  app's own readings, so Find sensors and Trace a picture work as on the
+  page. **Use This Plan** (Command-S) keeps the plan and the names as the
+  app's config file. **Open Config…** and **Paste Config** start from a
+  config you already have, such as a server's `config.json`. **Copy Config**
+  copies the whole config, for a server's config file: a plan kept in the
+  app stays on this Mac.
+
+Settings also has the appearance: System, Light or Dark. Building the app,
+signing it and its files are described in [macos/README.md](macos/README.md).
 
 ## Options
 

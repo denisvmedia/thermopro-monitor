@@ -30,6 +30,9 @@ struct PlanEditorWindow: View {
                 Button("Paste Config") { pasteConfig() }
                     .help("Start from a config copied with Copy config on the web page")
                     .disabled(web == nil)
+                Button("Copy Config") { copyConfig() }
+                    .help("Copy the whole config, for the server's config file")
+                    .disabled(web == nil)
                 Button("Use This Plan") { keep() }
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.borderedProminent)
@@ -66,6 +69,19 @@ struct PlanEditorWindow: View {
         web.evaluateJavaScript("localStorage.removeItem('layout')") { _, _ in web.reload() }
     }
 
+    /// The config for a server: this plan reaches the server's page only
+    /// through the server's own config file.
+    private func copyConfig() {
+        web?.evaluateJavaScript("JSON.stringify(exportConfig(), null, 2)") { result, error in
+            guard let json = result as? String else {
+                store.error = "Could not read the plan: \(error?.localizedDescription ?? "no answer")"
+                return
+            }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(json, forType: .string)
+        }
+    }
+
     private func keep() {
         guard let web else { return }
         web.evaluateJavaScript("JSON.stringify(exportConfig(), null, 2)") { result, error in
@@ -97,8 +113,8 @@ struct PlanEditorPage: NSViewRepresentable {
 
     func updateNSView(_: WKWebView, context _: Context) {}
 
-    /// Use This Plan does what Copy config does on the web, so the page's
-    /// own button and its text box are hidden here.
+    /// The window's toolbar has Copy Config and Use This Plan, so the
+    /// page's own Copy config and its text box are hidden here.
     static func configuration(_ handler: Coordinator) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(handler, forURLScheme: scheme)

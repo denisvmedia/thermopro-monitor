@@ -33,6 +33,8 @@ readings. **Use This Plan** keeps the config the page would copy as the
 app's config file, and the app restarts with it.
 **Open Config…** and **Paste Config** start the editor from a config you
 already have, such as the server's `config.json` or the text of Copy config.
+That config stays on this Mac. For a server, **Copy Config** copies the
+whole config; put it into the server's config file and restart the service.
 
 ## Build and run
 

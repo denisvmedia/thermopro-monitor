@@ -104,7 +104,9 @@ struct StatusBadge: View {
         Label(text, systemImage: live ? "dot.radiowaves.up.forward" : "clock.arrow.circlepath")
             .font(.caption.weight(.medium))
             .foregroundStyle(live ? Palette.ok : .secondary)
-            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: live)
+            // No repeating symbol effect here: SwiftUI draws it in the app
+            // on every frame, and the menu bar panel keeps doing so after it
+            // closes, for a third of a CPU core.
     }
 }
 

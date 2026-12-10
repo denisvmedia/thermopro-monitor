@@ -168,7 +168,12 @@ window on that room. The readings refresh every 30 seconds.
   the last hour, humidity, dew point, water in the air, battery and signal,
   and its history chart for a range you choose. The button next to the
   range opens the chart in a window of its own, which can go full screen,
-  with a time axis and the reading under the pointer.
+  and Esc closes it.
+- **Charts**: the pointer shows the same moment on both charts. As on the
+  page, drag over a chart to zoom into a span, scroll to see more or less
+  time around the pointer, and scroll sideways, hold Shift or drag with the
+  middle button to move in time. A double-click steps back, and a click on a
+  series under the charts hides it. The window also has fields for any span.
 
 While one of its windows is open, the app has a Dock icon and is in
 Command-Tab, so a window behind another app can be found again; with the

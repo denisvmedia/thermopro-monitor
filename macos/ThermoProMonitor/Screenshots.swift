@@ -32,6 +32,9 @@ enum Screenshots {
             guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible })
             else { return report(nil) }
             w.setFrame(NSRect(x: 80, y: 80, width: 1320, height: 840), display: true)
+            // Above everything: macOS may refuse to activate the app, and a
+            // covered window does not draw.
+            w.level = .floating
             NSApp.activate()
             w.makeKeyAndOrderFront(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w) }

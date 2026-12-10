@@ -217,7 +217,7 @@ xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor 
 
 app="$here/build/distribution/Build/Products/Release/ThermoPro Monitor.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/ThermoPro Monitor"
+lipo "$app/Contents/MacOS/ThermoPro Monitor" -verify_arch arm64 x86_64
 codesign --verify --deep --strict --verbose=2 "$app"
 if [[ "$target" != unsigned ]]; then
   codesign --display --extract-certificates "$work_dir/signed-" "$app"

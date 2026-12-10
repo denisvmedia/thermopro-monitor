@@ -67,4 +67,4 @@ shot() {
 
 shot mac-window window -snapshotDevice sensor:A1B2
 shot mac-popover popover -snapshotDevice sensor:A1B2
-shot mac-editor editor -snapshotConfig "$(cat examples/config.json)"
+shot mac-editor editor -snapshotConfig "$(base64 < examples/config.json | tr -d '\n')"

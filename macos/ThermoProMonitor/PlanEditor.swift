@@ -13,11 +13,13 @@ struct PlanEditorWindow: View {
     @State private var message: String?
 
     /// The config this app uses now, or an empty one. For screenshots,
-    /// `-snapshotConfig <JSON>` gives one instead.
+    /// `-snapshotConfig <base64 of a config>` gives one instead (plain
+    /// JSON in an argument would be read as a property list).
     static func current() -> PlanDoc {
         if UserDefaults.standard.string(forKey: "snapshot") != nil,
-           let json = UserDefaults.standard.string(forKey: "snapshotConfig"),
-           let d = try? PlanDoc.decode(Data(json.utf8)) {
+           let b64 = UserDefaults.standard.string(forKey: "snapshotConfig"),
+           let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+           let d = try? PlanDoc.decode(data) {
             return d
         }
         return (try? Data(contentsOf: Store.configFile)).flatMap { try? PlanDoc.decode($0) } ?? PlanDoc()
@@ -79,7 +81,7 @@ struct PlanEditorWindow: View {
         }
         ToolbarItemGroup(placement: .principal) {
             Toggle(isOn: Bindable(model).drawing) {
-                Label("Draw Room", systemImage: "rectangle.dashed.badge.plus")
+                Label("Draw Room", systemImage: "plus.square.dashed")
             }
             .help("Drag a rectangle on the plan to add a room")
             Toggle(isOn: Bindable(model).snap) {

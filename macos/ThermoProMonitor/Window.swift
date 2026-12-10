@@ -32,8 +32,10 @@ struct MainWindow: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Layer", selection: $store.layer) {
-                    Label("Temperature", systemImage: "thermometer.medium").labelStyle(.titleAndIcon).tag("t")
-                    Label("Humidity", systemImage: "humidity").labelStyle(.titleAndIcon).tag("h")
+                    // A segmented control shows either a label's icon or its
+                    // title; the symbol inside the text shows both.
+                    Text("\(Image(systemName: "thermometer.medium")) Temperature").tag("t")
+                    Text("\(Image(systemName: "humidity")) Humidity").tag("h")
                 }
                 .pickerStyle(.segmented)
                 .help("What the plan colors")

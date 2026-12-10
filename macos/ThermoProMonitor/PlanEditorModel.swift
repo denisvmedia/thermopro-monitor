@@ -33,6 +33,9 @@ final class PlanEditorModel {
     /// Draw a room by dragging a rectangle, instead of picking and moving.
     var drawing = false
     var snap = true
+    /// Option is held: corners go exactly where the pointer is, off the
+    /// grid and off other corners.
+    var free = false
     var heard: [HeardSensor] = []
     /// The last saved or loaded config, to tell whether there are changes.
     private(set) var saved: PlanDoc
@@ -155,7 +158,7 @@ final class PlanEditorModel {
 
     /// A point on the grid, or on a corner of another room near it.
     func snapped(_ p: CGPoint, near pixels: Double, skip room: String? = nil) -> CGPoint {
-        guard snap else { return p }
+        guard snap, !free else { return p }
         var best: CGPoint?
         var bestD = pixels
         for r in plan.rooms where r.id != room {

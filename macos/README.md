@@ -100,4 +100,6 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | `scripts/screenshots.sh` | Takes the docs' screenshots against made-up readings (`scripts/demo/`) |
 | `scripts/editor-test.sh` | Tests the plan editor's model with `Tests/PlanEditor`, in both builds |
 | `scripts/check-standalone.sh` | Builds the `AppStore` configuration and checks it has no network access |
+| `Icon/icon.svg` | The app icon: a floor plan in the heat map's colors, with a thermometer for the wall between the rooms |
+| `scripts/icon.sh` | Renders `Icon/icon.svg` into `ThermoProMonitor/Assets.xcassets` at every size |
 | `ThermoProMonitor/Standalone.entitlements` | The standalone build's sandbox: Bluetooth and opened files, no network |

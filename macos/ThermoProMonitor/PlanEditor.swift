@@ -59,7 +59,7 @@ struct PlanEditorWindow: View {
     private var hint: some View {
         Text(model.drawing
              ? "Drag a rectangle to add a room. Press Escape to stop."
-             : "Drag rooms, corners, names and thermometers. Double-click an edge to add a corner. Drag an empty spot to move the picture.")
+             : "Drag rooms, corners, names and thermometers; hold Option to place them exactly, off the grid. Double-click a wall to add a corner, a corner to delete it. Drag an empty spot to move the picture.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -398,6 +398,7 @@ struct PlanCanvas: View {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
                 focused = true
+                model.free = NSEvent.modifierFlags.contains(.option)
                 if drag == nil {
                     let start = t.plan(g.startLocation)
                     if model.drawing {
@@ -450,6 +451,7 @@ struct PlanCanvas: View {
                     break
                 }
                 model.endChange()
+                model.free = false
                 drag = nil
             }
     }
@@ -477,8 +479,21 @@ struct PlanCanvas: View {
 
     /// A double click on a wall of the outer walls or of a room adds a
     /// corner there.
+    /// A double click on a corner deletes it, so the two walls beside it
+    /// become one.
     private func doubleClick(_ p: CGPoint, _ t: PlanTransform) {
         let outline = model.plan.outline.map { CGPoint(x: $0[0], y: $0[1]) }
+        let v = t.view(p)
+        if model.outlinePicked, let k = outline.firstIndex(where: { Geometry.distance(t.view($0), v) < 8 }) {
+            model.deleteOutlineCorner(k)
+            return
+        }
+        for id in [model.pickedRoomID].compactMap({ $0 }) + model.plan.rooms.reversed().map(\.id) {
+            if let r = model.room(id), let k = r.cgPoints.firstIndex(where: { Geometry.distance(t.view($0), v) < 8 }) {
+                if r.points.count > 3 { model.deleteCorner(id, k) }
+                return
+            }
+        }
         if model.outlinePicked, nearEdge(outline, p, t) {
             model.addOutlineCorner(at: p)
             return
@@ -633,7 +648,7 @@ private struct OutlineSection: View {
         } header: {
             Text("Outer walls")
         } footer: {
-            Text("Drag a corner or a wall. Double-click a wall to add a corner. The heat map takes the outside temperature through these walls.")
+            Text("Drag a corner or a wall. Double-click a wall to add a corner, a corner to delete it. The heat map takes the outside temperature through these walls.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

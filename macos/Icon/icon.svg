@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- ThermoPro Monitor: a floor plan seen from above, its rooms in the
+       app's heat colors, and a thermometer as the wall between them. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22355E"/>
+      <stop offset="1" stop-color="#121D38"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="0.35" cy="0.3" r="0.95">
+      <stop offset="0" stop-color="#FFB547"/>
+      <stop offset="0.55" stop-color="#F6D74B"/>
+      <stop offset="1" stop-color="#9BE06A"/>
+    </radialGradient>
+    <radialGradient id="mild" cx="0.7" cy="0.2" r="1.0">
+      <stop offset="0" stop-color="#7EE08A"/>
+      <stop offset="1" stop-color="#3FC9B4"/>
+    </radialGradient>
+    <radialGradient id="cool" cx="0.8" cy="0.85" r="1.0">
+      <stop offset="0" stop-color="#5A5BE0"/>
+      <stop offset="1" stop-color="#3C8DEB"/>
+    </radialGradient>
+    <radialGradient id="kitchen" cx="0.2" cy="0.8" r="1.0">
+      <stop offset="0" stop-color="#C6E35A"/>
+      <stop offset="1" stop-color="#8FDB72"/>
+    </radialGradient>
+    <linearGradient id="mercury" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FF4B3E"/>
+      <stop offset="1" stop-color="#FF8A3D"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#050B1A" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="flat">
+      <rect x="196" y="236" width="632" height="552" rx="34"/>
+    </clipPath>
+  </defs>
+
+  <!-- The macOS icon shape: 824 points of 1024, rounded. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+
+  <g filter="url(#shadow)">
+    <!-- Rooms: a warm living room on the left, a mild room and a cold
+         balcony on the right. -->
+    <g clip-path="url(#flat)">
+      <rect x="196" y="236" width="356" height="552" fill="url(#warm)"/>
+      <rect x="196" y="560" width="356" height="228" fill="url(#kitchen)"/>
+      <rect x="552" y="236" width="276" height="300" fill="url(#mild)"/>
+      <rect x="552" y="536" width="276" height="252" fill="url(#cool)"/>
+    </g>
+    <!-- Walls. -->
+    <rect x="196" y="236" width="632" height="552" rx="34" fill="none" stroke="#F3F6FA" stroke-width="22"/>
+    <line x1="552" y1="536" x2="828" y2="536" stroke="#F3F6FA" stroke-width="16"/>
+    <!-- The kitchen's wall, with a door to the living room. -->
+    <line x1="196" y1="560" x2="400" y2="560" stroke="#F3F6FA" stroke-width="16"/>
+  </g>
+
+  <!-- The thermometer is the wall between the rooms. -->
+  <g>
+    <rect x="516" y="196" width="72" height="560" rx="36" fill="#F3F6FA"/>
+    <circle cx="552" cy="770" r="76" fill="#F3F6FA"/>
+    <rect x="536" y="380" width="32" height="370" rx="16" fill="url(#mercury)"/>
+    <circle cx="552" cy="770" r="52" fill="#FF4B3E"/>
+    <!-- Scale marks. -->
+    <g stroke="#8D9AB2" stroke-width="7" stroke-linecap="round">
+      <line x1="574" y1="270" x2="580" y2="270"/>
+      <line x1="574" y1="340" x2="580" y2="340"/>
+      <line x1="574" y1="410" x2="580" y2="410"/>
+      <line x1="574" y1="480" x2="580" y2="480"/>
+      <line x1="574" y1="550" x2="580" y2="550"/>
+      <line x1="574" y1="620" x2="580" y2="620"/>
+    </g>
+  </g>
+</svg>

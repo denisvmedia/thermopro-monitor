@@ -53,6 +53,7 @@ targets:
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/Generated
         OTHER_LDFLAGS: -lthermopro_ffi
         DEAD_CODE_STRIPPING: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The full app reads servers; the standalone one has no network
         # access at all (Standalone.entitlements).
         CODE_SIGN_ENTITLEMENTS: ThermoProMonitor/ThermoProMonitor.entitlements

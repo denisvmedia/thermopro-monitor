@@ -33,6 +33,7 @@ targets:
         CFBundleVersion: "1"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
+        NSHumanReadableCopyright: Copyright © 2026 Denis V
         NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings.
     entitlements:
       path: ThermoProMonitor/ThermoProMonitor.entitlements

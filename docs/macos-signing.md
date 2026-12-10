@@ -7,7 +7,8 @@ This guide is for the two ways of giving the app to other people:
 - **Mac App Store**: the app is signed for the store and uploaded to App
   Store Connect.
 - **Direct download**: the app is signed with Developer ID, notarized by
-  Apple, and attached to a GitHub release.
+  Apple, and downloaded as a ZIP from GitHub Actions. You can attach that
+  ZIP to a GitHub release.
 
 Both need a paid Apple Developer account. Everything below is done once,
 and then again only when a certificate or key expires (see
@@ -29,6 +30,7 @@ The CI secrets follow the same layout as stokaro/arcforge.
 | | `ASC_API_ISSUER_ID` | the issuer ID, a UUID |
 | | variable `MAS_BUNDLE_ID` | `uk.vojt.denis.thermopro-monitor` |
 | | variable `MAS_TEAM_ID` | your Team ID, 10 characters |
+| | variable `MAS_APP_ID` | the numeric Apple ID from App Store Connect; needed only for upload |
 | Repository | `APPLE_CERTIFICATE_BASE64` | Developer ID Application certificate, `.p12`, Base64 |
 | | `APPLE_CERTIFICATE_PASSWORD` | the password of that `.p12` |
 | | `APPLE_SIGNING_IDENTITY` | the certificate's name: `Developer ID Application: <name> (<Team ID>)` |
@@ -37,10 +39,17 @@ The CI secrets follow the same layout as stokaro/arcforge.
 | | `APPLE_API_KEY_ID` | its ID |
 | | `APPLE_API_ISSUER_ID` | the issuer ID |
 
-The `mac-app-store` environment lets only workflows on `main` read its
-secrets, so a pull request cannot reach them. All secrets start with a
-placeholder, `PLACEHOLDER_REPLACE_WITH_<name>`, so a workflow can tell
-"not filled in yet" from "wrong".
+The `mac-app-store` environment allows the `main` branch only. The signed
+jobs in [macos-distribution.yml](../.github/workflows/macos-distribution.yml)
+also require a manual run on `main`. Pull requests build an ad-hoc-signed
+universal app without receiving signing secrets.
+
+The initial setup used `PLACEHOLDER_REPLACE_WITH_<name>` values for secrets
+that were not available yet. The workflow rejects both missing values and
+these placeholders before installing build dependencies. A secret appearing
+in GitHub's list does **not** prove that it contains a usable certificate or
+key. GitHub does not expose saved secret values for copying to another
+repository; use the original `.p12` and `.p8` files.
 
 Your Team ID is shown at the top right of the developer site, after the
 company name, and under
@@ -51,14 +60,16 @@ company name, and under
 [Identifiers → Add](https://developer.apple.com/account/resources/identifiers/add/bundleId)
 
 1. Choose **App IDs**, then type **App**.
-2. Platform: **macOS**. Bundle ID: **Explicit**,
-   `uk.vojt.denis.thermopro-monitor`. Description: anything, such as
-   "ThermoPro Monitor".
+2. Bundle ID: **Explicit**, `uk.vojt.denis.thermopro-monitor`.
+   Description: "ThermoPro Monitor". The current Apple portal lists macOS
+   together with the other supported platforms on this form.
 3. Leave the capabilities alone. The sandbox and Bluetooth access are
    entitlements in the app itself, not capabilities here.
 4. Register.
 
-The bundle ID cannot change after the first upload to the store.
+This repository's App ID is already registered for V-Media s.r.o. Do not
+register a second one. The bundle ID cannot change after the first upload
+to the store.
 
 ## 2. Create the certificates
 
@@ -97,8 +108,9 @@ password manager, not in the repository or in Downloads.
 
 1. Under **Distribution**, choose **Mac App Store Connect**. Not "App
    Store Connect", which is for iOS, and not "Developer ID".
-2. App ID: `uk.vojt.denis.thermopro-monitor`. If it is missing from the
-   list, the App ID was not registered for macOS: go back to step 1.
+2. App ID: `uk.vojt.denis.thermopro-monitor`. If it is missing, verify that
+   you selected **Mac App Store Connect**, the correct team, and the App ID
+   from step 1.
 3. Certificate: the **Apple Distribution** certificate from step 2. It
    has to be the same one that goes into `MAS_APP_CERT_P12`.
 4. Name it, such as "ThermoPro Monitor Mac App Store", then Generate and
@@ -110,8 +122,11 @@ Direct download needs no profile: the Developer ID certificate is enough.
 
 [App Store Connect → Users and Access → Integrations → App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api)
 
-1. Under **Team Keys**, add a key. Name: anything. Access: **App
-   Manager**.
+1. Reuse an existing **Team Key** if you still have its `.p8` file.
+   The V-Media team already has a key named **V-Media Release Automation**.
+   Otherwise add a key under **Team Keys**. **Developer** access is enough
+   for this workflow's build upload and notarization; App Manager also
+   works. See Apple's [upload roles](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds).
 2. Download the `.p8` file. **Apple lets you download it only once.**
 3. Note the **Key ID** (in the key's row) and the **Issuer ID** (above
    the table).
@@ -126,41 +141,52 @@ can fill both `ASC_API_KEY` and `APPLE_API_KEY`.
 
 Platform **macOS**, the bundle ID from step 1, a name and a SKU (any
 text of your own, such as `thermopro-monitor`). An upload needs this
-record. The provisioning profile does not.
+record. The provisioning profile does not. Copy its numeric **Apple ID**
+from **App Information** into the environment variable `MAS_APP_ID`.
 
-The App Store rejects names that use another company's trademark
-(guideline 5.2.1). "ThermoPro" is the sensor maker's brand, so the store
-name may need to be a neutral one, such as "Room Climate". The
-description can still say that the app works with ThermoPro sensors.
+The [ThermoPro Monitor record](https://appstoreconnect.apple.com/apps/6845429620/distribution)
+is already created with SKU `thermopro-monitor`; `MAS_APP_ID` is set to
+`6845429620`. Its current state is a draft for macOS. Creating this record
+does not submit a build for review.
+
+Review the public app name and description before submitting it for
+review. "ThermoPro" is the sensor maker's brand; the draft app name does
+not establish permission to use that brand.
 
 ## 6. Put everything into GitHub
 
-Run these on your Mac with the files at hand. The values come from files
-or from a prompt, so they do not end up in your shell history.
+Run these on your Mac with an authenticated `gh` CLI and the files at
+hand. Replace the sample filenames with your exported files. Secret values
+come from files or a prompt, so they do not end up in your shell history.
+The repository already has the environment, variable values, signing
+identity, Team ID, API key ID, and issuer ID configured; replace the remaining
+certificate, private-key, profile, and password placeholders.
 
 ```sh
-R=denisvmedia/thermopro-monitor
+SIGNING_REPO=denisvmedia/thermopro-monitor
 
 # Mac App Store: environment mac-app-store
-base64 -i AppleDistribution.p12        | gh secret set MAS_APP_CERT_P12         -R $R --env mac-app-store
-gh secret set MAS_APP_CERT_PASSWORD                                            -R $R --env mac-app-store
-base64 -i MacInstallerDistribution.p12 | gh secret set MAS_INSTALLER_CERT_P12   -R $R --env mac-app-store
-gh secret set MAS_INSTALLER_CERT_PASSWORD                                      -R $R --env mac-app-store
+base64 -i AppleDistribution.p12        | gh secret set MAS_APP_CERT_P12         -R "$SIGNING_REPO" --env mac-app-store
+gh secret set MAS_APP_CERT_PASSWORD                                            -R "$SIGNING_REPO" --env mac-app-store
+base64 -i MacInstallerDistribution.p12 | gh secret set MAS_INSTALLER_CERT_P12   -R "$SIGNING_REPO" --env mac-app-store
+gh secret set MAS_INSTALLER_CERT_PASSWORD                                      -R "$SIGNING_REPO" --env mac-app-store
 base64 -i ThermoPro_Monitor_Mac_App_Store.provisionprofile \
-                                       | gh secret set MAS_PROVISIONING_PROFILE -R $R --env mac-app-store
-gh secret set ASC_API_KEY       -R $R --env mac-app-store < AuthKey_XXXXXXXXXX.p8
-gh secret set ASC_API_KEY_ID    -R $R --env mac-app-store
-gh secret set ASC_API_ISSUER_ID -R $R --env mac-app-store
-gh variable set MAS_TEAM_ID     -R $R --env mac-app-store --body XXXXXXXXXX
+                                       | gh secret set MAS_PROVISIONING_PROFILE -R "$SIGNING_REPO" --env mac-app-store
+gh secret set ASC_API_KEY       -R "$SIGNING_REPO" --env mac-app-store < AuthKey_XXXXXXXXXX.p8
+gh secret set ASC_API_KEY_ID    -R "$SIGNING_REPO" --env mac-app-store
+gh secret set ASC_API_ISSUER_ID -R "$SIGNING_REPO" --env mac-app-store
+gh variable set MAS_TEAM_ID     -R "$SIGNING_REPO" --env mac-app-store --body G663WAP3L2
+gh variable set MAS_BUNDLE_ID   -R "$SIGNING_REPO" --env mac-app-store --body uk.vojt.denis.thermopro-monitor
+gh variable set MAS_APP_ID      -R "$SIGNING_REPO" --env mac-app-store --body 6845429620
 
 # Direct download: repository secrets
-base64 -i DeveloperIDApplication.p12 | gh secret set APPLE_CERTIFICATE_BASE64 -R $R
-gh secret set APPLE_CERTIFICATE_PASSWORD -R $R
-gh secret set APPLE_SIGNING_IDENTITY     -R $R   # Developer ID Application: <name> (<Team ID>)
-gh secret set APPLE_TEAM_ID              -R $R
-gh secret set APPLE_API_KEY              -R $R < AuthKey_XXXXXXXXXX.p8
-gh secret set APPLE_API_KEY_ID           -R $R
-gh secret set APPLE_API_ISSUER_ID        -R $R
+base64 -i DeveloperIDApplication.p12 | gh secret set APPLE_CERTIFICATE_BASE64 -R "$SIGNING_REPO"
+gh secret set APPLE_CERTIFICATE_PASSWORD -R "$SIGNING_REPO"
+gh secret set APPLE_SIGNING_IDENTITY     -R "$SIGNING_REPO"   # Developer ID Application: <name> (<Team ID>)
+gh secret set APPLE_TEAM_ID              -R "$SIGNING_REPO"
+gh secret set APPLE_API_KEY              -R "$SIGNING_REPO" < AuthKey_XXXXXXXXXX.p8
+gh secret set APPLE_API_KEY_ID           -R "$SIGNING_REPO"
+gh secret set APPLE_API_ISSUER_ID        -R "$SIGNING_REPO"
 ```
 
 To see the exact name for `APPLE_SIGNING_IDENTITY`:
@@ -172,10 +198,75 @@ security find-identity -v -p codesigning | grep "Developer ID Application"
 To check what is set (names and dates only; GitHub never shows values):
 
 ```sh
-gh secret list -R $R --env mac-app-store
-gh variable list -R $R --env mac-app-store
-gh secret list -R $R
+gh secret list -R "$SIGNING_REPO" --env mac-app-store
+gh variable list -R "$SIGNING_REPO" --env mac-app-store
+gh secret list -R "$SIGNING_REPO"
 ```
+
+## 7. Build and verify
+
+Open [Actions → macOS distribution](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/macos-distribution.yml)
+and choose **Run workflow** on **main**:
+
+| Input | Value |
+|---|---|
+| `target` | `developer-id` for direct download, or `mac-app-store` for a signed store package |
+| `version` | Three numeric components, for example `0.1.0` |
+| `upload` | Leave **false** to download the package for inspection. Use **true** only for an intentional App Store Connect upload. |
+
+The build number is `github.run_number.github.run_attempt`, so rerunning an
+upload gets a new build number. The workflow builds both Apple silicon and
+Intel architectures, generates the Rust bindings before XcodeGen, and
+validates the resulting universal executable.
+
+For direct download it imports the Developer ID certificate into a
+temporary keychain, signs with hardened runtime, waits for Apple
+notarization, staples the accepted ticket to the app, and verifies it with
+Gatekeeper. Download the `macos-developer-id-<run number>` artifact and
+extract the distributable ZIP. That ZIP can be attached to a GitHub release;
+this workflow does not create or publish a release.
+
+For the store it verifies the provisioning profile's team, App ID, expiry,
+and signing certificate, then signs the app and its installer package.
+Download the `macos-app-store-<run number>` artifact. With `upload=false`,
+no App Store Connect API credentials are required. With `upload=true`,
+the workflow validates and uploads the package to App Store Connect.
+Uploading a build does not submit App Review or publish the app.
+
+Temporary keychains, certificate files, profiles, and API keys are cleaned
+up when the build ends. The workflow also has an unconditional cleanup
+step for failed or interrupted runs.
+
+### Before the first App Store upload
+
+The app still needs an app icon. Add a complete **AppIcon** set to an asset
+catalog under `macos/ThermoProMonitor`, and set
+`ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in the target settings in
+`macos/project.yml`. XcodeGen must remain the source of the project settings.
+Apple's [icon guide](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
+describes the required image slots. The workflow checks the built app's icon
+resources and copyright metadata before an upload, and then asks Apple's
+validator to check the package.
+
+The app icon requirement does not prevent a Developer ID build or a store
+package with `upload=false`. Store screenshots, product-page text, privacy
+answers, pricing, and the eventual review submission are completed in App
+Store Connect separately.
+
+### Diagnose failures
+
+- **Missing or setup placeholder:** upload the named value using step 6.
+  The error prints the secret name, never its value.
+- **No valid signing identity:** ensure the exported `.p12` includes the
+  private key, and that its password, certificate type, and team match.
+- **Provisioning profile mismatch:** regenerate the Mac App Store Connect
+  profile for this App ID and the same Apple Distribution certificate
+  that is stored in `MAS_APP_CERT_P12`.
+- **Notarization rejected:** use the submission ID reported by the job to
+  inspect the Apple notary log. No distributable artifact is produced
+  until notarization and stapling both succeed.
+- **Upload validation failed:** correct the reported app metadata or
+  packaging problem, then run the workflow again with a new build number.
 
 ## Renewing
 
@@ -183,7 +274,7 @@ gh secret list -R $R
 |---|---|---|
 | Apple Distribution, Mac Installer Distribution | 1 year | create a new one (step 2) and update its two secrets |
 | Mac App Store Connect profile | as long as its certificate | open it under [Profiles](https://developer.apple.com/account/resources/profiles/list) → Edit → pick the new certificate → Generate, then update `MAS_PROVISIONING_PROFILE` |
-| Developer ID Application | 5 years | create a new one and update its secrets. Apps signed earlier keep working. |
+| Developer ID Application | check the certificate's actual expiry date in the Apple portal | create a new one and update its secrets before it expires |
 | App Store Connect API key | until revoked | revoke it in App Store Connect if it leaks, then create a new one |
 
 If a secret leaks, revoke it at Apple first (certificates under

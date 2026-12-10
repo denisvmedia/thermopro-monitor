@@ -581,6 +581,15 @@ struct Outside {
     reach: f64,
 }
 
+/// An air conditioner that heats or cools now, at the point in front of
+/// it where its air goes.
+struct AcHeat {
+    room: Option<String>,
+    mode: String,
+    target: Option<f64>,
+    at: [f64; 2],
+}
+
 /// The distance from point p to the segment a-b.
 fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -877,16 +886,48 @@ impl<'a> Model<'a> {
         })
     }
 
+    /// As heatSensors on the page: the air conditioners that heat or cool
+    /// now, on the temperature layer.
+    fn ac_heat(&self) -> Vec<AcHeat> {
+        if self.layer != "t" || !self.live() {
+            return Vec::new();
+        }
+        let u = (self.plan.view_box[2] * self.plan.view_box[3] / (440.0 * 528.0)).sqrt();
+        self.input
+            .ac
+            .iter()
+            .flat_map(|a| &a.units)
+            .filter_map(|a| {
+                let pl = self.ac_place(&a.name)?;
+                let mode = a.mode.clone().unwrap_or_default();
+                if a.status.as_deref() != Some("ON")
+                    || !["HEAT", "COOL", "AUTO"].contains(&mode.as_str())
+                {
+                    return None;
+                }
+                let r = pl.angle.to_radians();
+                Some(AcHeat {
+                    room: pl.room,
+                    mode,
+                    target: a.temperature,
+                    at: [pl.at[0] - r.sin() * 20.0 * u, pl.at[1] + r.cos() * 20.0 * u],
+                })
+            })
+            .collect()
+    }
+
     /// As heatAt on the page: inverse distance weighting over the indoor
     /// sensors, pulled toward the room's own; a room without a sensor
     /// takes the weighted average around it; near an outside wall the
-    /// temperature leans toward the outside average.
+    /// temperature leans toward the outside average; near an air
+    /// conditioner that heats or cools, toward its target.
     fn heat_at(
         &self,
         p: [f64; 2],
         room: &Room,
         placed: &[Placed],
         outside: Option<&Outside>,
+        acs: &[AcHeat],
     ) -> Option<(f64, f64)> {
         let own: Vec<&Placed> = placed
             .iter()
@@ -925,6 +966,23 @@ impl<'a> Model<'a> {
                 .iter()
                 .fold(f64::INFINITY, |d, (a, b)| d.min(seg_dist(p, *a, *b)));
             v += ((o.v - v) * 0.1).clamp(-2.0, 2.0) * (-d / o.reach).exp();
+        }
+        let vb = self.plan.view_box;
+        let ac_reach = 0.08 * vb[2].max(vb[3]);
+        for a in acs.iter().filter(|a| a.room.as_deref() == Some(&room.id)) {
+            let mut diff = match a.target {
+                Some(t) => t - v,
+                None if a.mode == "COOL" => -4.0,
+                None => 4.0,
+            };
+            if a.mode == "HEAT" {
+                diff = diff.max(0.0);
+            }
+            if a.mode == "COOL" {
+                diff = diff.min(0.0);
+            }
+            let d = (p[0] - a.at[0]).hypot(p[1] - a.at[1]);
+            v += (diff * 0.5).clamp(-2.0, 2.0) * (-d / ac_reach).exp();
         }
         Some((v, 1.0))
     }
@@ -1234,6 +1292,7 @@ impl<'a> Model<'a> {
         let rows = (js_round((cols as f64 * vb[3]) / vb[2]) as usize).max(1);
         let placed = self.heat_sensors();
         let outside = self.outside(&placed);
+        let acs = self.ac_heat();
         let mut cells = Vec::with_capacity(rows * cols);
         for j in 0..rows {
             for i in 0..cols {
@@ -1242,7 +1301,7 @@ impl<'a> Model<'a> {
                     vb[1] + ((j as f64 + 0.5) * vb[3]) / rows as f64,
                 ];
                 let cell = self.room_at(p).and_then(|room| {
-                    let (v, alpha) = self.heat_at(p, room, &placed, outside.as_ref())?;
+                    let (v, alpha) = self.heat_at(p, room, &placed, outside.as_ref(), &acs)?;
                     Some(HeatCell {
                         room: room.id.clone(),
                         v: r4(v),

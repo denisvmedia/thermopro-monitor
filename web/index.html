@@ -598,10 +598,20 @@ function heatSensors() {
   if (state.layer === "t" && outdoor.length)
     for (const poly of [state.plan.outline, ...state.plan.rooms.filter((r) => r.outside).map((r) => r.points)])
       for (let i = 0; i < poly.length; i++) edges.push([poly[i], poly[(i + 1) % poly.length]]);
+  // The air conditioners that heat or cool now, by the point in front of
+  // them where their air goes.
+  const live = !(state.timeline && state.idx != null && state.idx < state.timeline.n - 1), u = planUnit();
+  const acs = state.layer !== "t" || !live ? [] : state.acs.flatMap((a) => {
+    const pl = acPlace(a.name), mode = a.mode;
+    if (!pl || pl.tray || a.status !== "ON" || !["HEAT", "COOL", "AUTO"].includes(mode)) return [];
+    const r = (pl.angle * Math.PI) / 180;
+    return [{ room: pl.room, mode, target: a.temperature ?? null, at: [pl.at[0] - Math.sin(r) * 20 * u, pl.at[1] + Math.cos(r) * 20 * u] }];
+  });
   return {
     placed, indoor: placed.filter((s) => !isOutside(s.room)), edges,
     out: outdoor.length ? outdoor.reduce((a, s) => a + s.v, 0) / outdoor.length : null,
     reach: 0.04 * Math.max(vb[2], vb[3]),
+    acs, acReach: 0.08 * Math.max(vb[2], vb[3]),
   };
 }
 // The distance from point p to the segment a-b.
@@ -616,7 +626,11 @@ function segDist(p, a, b) {
 // average of the sensors around it, so it passes from one neighbor to the
 // other. Near an outside wall the temperature leans toward the outside
 // average: 10% of the difference at the wall, at most 2 degrees, fading
-// over 4% of the plan's size.
+// over 4% of the plan's size. Near an air conditioner that heats, in its
+// room, it is warmer when the room is below the target; near one that
+// cools, cooler when the room is above it; in auto, either way: half the
+// difference in front of the unit, at most 2 degrees, fading over 8% of
+// the plan's size.
 // Returns null where nothing is known.
 function heatAt(p, room, hs) {
   const own = hs.placed.filter((s) => s.room === room.id);
@@ -631,6 +645,13 @@ function heatAt(p, room, hs) {
     let d = Infinity;
     for (const [a, b] of hs.edges) d = Math.min(d, segDist(p, a, b));
     v += Math.max(-2, Math.min(2, (hs.out - v) * 0.1)) * Math.exp(-d / hs.reach);
+  }
+  for (const a of hs.acs) {
+    if (a.room !== room.id) continue;
+    let diff = a.target != null ? a.target - v : a.mode === "COOL" ? -4 : 4;
+    if (a.mode === "HEAT") diff = Math.max(0, diff);
+    if (a.mode === "COOL") diff = Math.min(0, diff);
+    v += Math.max(-2, Math.min(2, diff * 0.5)) * Math.exp(-Math.hypot(p[0] - a.at[0], p[1] - a.at[1]) / hs.acReach);
   }
   return { v, alpha: 1 };
 }

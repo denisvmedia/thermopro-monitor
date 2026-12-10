@@ -142,6 +142,8 @@ pub struct AcIn {
     pub mode: Option<String>,
     #[serde(default)]
     pub temperature: Option<f64>,
+    #[serde(default)]
+    pub fan_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -587,7 +589,21 @@ struct AcHeat {
     room: Option<String>,
     mode: String,
     target: Option<f64>,
+    /// How far its air goes against a medium fan.
+    reach: f64,
     at: [f64; 2],
+}
+
+/// As FAN_REACH on the page.
+fn fan_reach(fan: Option<&str>) -> f64 {
+    match fan {
+        Some("QUIET") => 0.5,
+        Some("LOW") => 0.65,
+        Some("MEDIUM_LOW") => 0.8,
+        Some("MEDIUM_HIGH") => 1.2,
+        Some("HIGH") => 1.4,
+        _ => 1.0,
+    }
 }
 
 /// The distance from point p to the segment a-b.
@@ -910,6 +926,7 @@ impl<'a> Model<'a> {
                     room: pl.room,
                     mode,
                     target: a.temperature,
+                    reach: fan_reach(a.fan_mode.as_deref()),
                     at: [pl.at[0] - r.sin() * 20.0 * u, pl.at[1] + r.cos() * 20.0 * u],
                 })
             })
@@ -919,8 +936,8 @@ impl<'a> Model<'a> {
     /// As heatAt on the page: inverse distance weighting over the indoor
     /// sensors, pulled toward the room's own; a room without a sensor
     /// takes the weighted average around it; near an outside wall the
-    /// temperature leans toward the outside average; near an air
-    /// conditioner that heats or cools, toward its target.
+    /// temperature leans toward the outside average; in front of an air
+    /// conditioner that heats or cools, it is near its target.
     fn heat_at(
         &self,
         p: [f64; 2],
@@ -970,19 +987,20 @@ impl<'a> Model<'a> {
         let vb = self.plan.view_box;
         let ac_reach = 0.08 * vb[2].max(vb[3]);
         for a in acs.iter().filter(|a| a.room.as_deref() == Some(&room.id)) {
-            let mut diff = match a.target {
-                Some(t) => t - v,
-                None if a.mode == "COOL" => -4.0,
-                None => 4.0,
+            let heats = a.mode == "HEAT" || (a.mode == "AUTO" && a.target.is_none_or(|t| t > v));
+            let step = if heats { 1.0 } else { -1.0 };
+            let mut air = match a.target {
+                Some(t) => t + step,
+                None => v + 2.0 * step,
             };
             if a.mode == "HEAT" {
-                diff = diff.max(0.0);
+                air = air.max(v);
             }
             if a.mode == "COOL" {
-                diff = diff.min(0.0);
+                air = air.min(v);
             }
             let d = (p[0] - a.at[0]).hypot(p[1] - a.at[1]);
-            v += (diff * 0.5).clamp(-2.0, 2.0) * (-d / ac_reach).exp();
+            v += (air - v) * (-d / (ac_reach * a.reach)).exp();
         }
         Some((v, 1.0))
     }

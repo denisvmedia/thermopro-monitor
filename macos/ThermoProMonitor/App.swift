@@ -20,6 +20,11 @@ struct ThermoProMonitorApp: App {
         }
         .defaultSize(width: 1280, height: 820)
 
+        Window("Floor Plan", id: PlanEditorWindow.id) {
+            PlanEditorWindow().environment(store)
+        }
+        .defaultSize(width: 1440, height: 940)
+
         Settings {
             SettingsView().environment(store)
         }

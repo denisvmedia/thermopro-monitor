@@ -7,6 +7,7 @@ struct MainWindow: View {
     static let id = "main"
     @Environment(Store.self) private var store
     @State private var inspector = true
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
@@ -39,7 +40,11 @@ struct MainWindow: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    store.editPlan()
+                    if store.source == .server {
+                        store.openServerPage()
+                    } else {
+                        openWindow(id: PlanEditorWindow.id)
+                    }
                 } label: {
                     Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
                 }
@@ -60,9 +65,6 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
-        .sheet(isPresented: $store.editingPlan) {
-            PlanEditorSheet().environment(store)
-        }
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)

@@ -3,41 +3,40 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// The web page's plan editor over Bluetooth, where no server serves it:
-/// the same page in a sheet, with its API answered by this app's own
+/// the same page in a window of its own, with its API answered by this app's own
 /// service. "Use This Plan" keeps the config the page would copy, as the
 /// app's config file.
-struct PlanEditorSheet: View {
+struct PlanEditorWindow: View {
+    static let id = "plan-editor"
     @Environment(Store.self) private var store
+    @Environment(\.dismissWindow) private var dismissWindow
     @State private var web: WKWebView?
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Edit the floor plan").font(.headline)
-                Text("Draw the rooms, then place the thermometers.")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Open Config…") { openConfig() }
-                    .help("Start from a config.json, such as the one the server uses")
-                Button("Paste Config") { pasteConfig() }
-                    .help("Start from a config copied with Copy config")
-                    .disabled(web == nil)
-                Button("Cancel") { store.editingPlan = false }
-                    .keyboardShortcut(.cancelAction)
-                Button("Use This Plan") { keep() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(web == nil)
-            }
-            .padding(12)
             if let error = store.error {
                 Text(error).foregroundStyle(.red).font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.bottom, 8)
+                    .padding(8)
             }
-            Divider()
             PlanEditorPage(store: store) { web = $0 }
         }
-        .frame(minWidth: 1000, idealWidth: 1200, minHeight: 680, idealHeight: 820)
+        .frame(minWidth: 1100, minHeight: 720)
+        .navigationTitle("Floor Plan")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Open Config…") { openConfig() }
+                    .help("Start from a config.json, such as the one the server uses")
+                Button("Paste Config") { pasteConfig() }
+                    .help("Start from a config copied with Copy config on the web page")
+                    .disabled(web == nil)
+                Button("Use This Plan") { keep() }
+                    .keyboardShortcut("s", modifiers: .command)
+                    .buttonStyle(.borderedProminent)
+                    .help("Keep the plan and the names as this app's config (Command-S)")
+                    .disabled(web == nil)
+            }
+        }
     }
 
     private func openConfig() {
@@ -76,7 +75,7 @@ struct PlanEditorSheet: View {
             }
             // The page now starts from the config it made.
             web.evaluateJavaScript("localStorage.removeItem('layout')")
-            store.usePlan(json)
+            if store.usePlan(json) { dismissWindow(id: Self.id) }
         }
     }
 }
@@ -89,9 +88,7 @@ struct PlanEditorPage: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(store: store, ready: ready) }
 
     func makeNSView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(context.coordinator, forURLScheme: Self.scheme)
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = WKWebView(frame: .zero, configuration: Self.configuration(context.coordinator))
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.load(URLRequest(url: URL(string: "\(Self.scheme)://plan/")!))
@@ -99,6 +96,18 @@ struct PlanEditorPage: NSViewRepresentable {
     }
 
     func updateNSView(_: WKWebView, context _: Context) {}
+
+    /// Use This Plan does what Copy config does on the web, so the page's
+    /// own button and its text box are hidden here.
+    static func configuration(_ handler: Coordinator) -> WKWebViewConfiguration {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(handler, forURLScheme: scheme)
+        let css = "#copy, #layoutOut { display: none !important; }"
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.head.appendChild(Object.assign(document.createElement('style'), {textContent: '\(css)'}));",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        return config
+    }
 
     @MainActor
     final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
@@ -170,16 +179,15 @@ struct PlanEditorPage: NSViewRepresentable {
     }
 }
 
-extension PlanEditorSheet {
+extension PlanEditorWindow {
     /// `-snapshotEditor YES` with `-snapshot <name.png>`: the editor page in
     /// a window off the screen, as a picture, and the config "Use This
     /// Plan" would keep, as <name.png>.json. Then quits.
     @MainActor
     static func snapshot(store: Store, to path: String) {
         let coordinator = PlanEditorPage.Coordinator(store: store) { _ in }
-        let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(coordinator, forURLScheme: PlanEditorPage.scheme)
-        let size = NSSize(width: 1200, height: 800)
+        let config = PlanEditorPage.configuration(coordinator)
+        let size = NSSize(width: 1440, height: 900)
         let web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         web.navigationDelegate = coordinator
         let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),

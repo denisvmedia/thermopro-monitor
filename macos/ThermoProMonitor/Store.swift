@@ -105,9 +105,6 @@ final class Store {
     var acError: String?
     /// Whether the sign-in sheet is open.
     var signingIn = false
-    /// Whether the plan editor is open (Bluetooth only: with a server the
-    /// server's own page is the editor).
-    var editingPlan = false
     private var acLocal: [String: AcLocal] = [:]
     private var acPoll: Timer?
     private var acBusy = false
@@ -481,15 +478,10 @@ final class Store {
         }
     }
 
-    /// Opens the web page's plan editor: the server's page in the browser,
-    /// or, over Bluetooth, the same page in a sheet, fed by this app.
-    func editPlan() {
-        if source == .server {
-            if let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)) {
-                NSWorkspace.shared.open(url)
-            }
-        } else {
-            editingPlan = true
+    /// The server's page, which is its plan editor, in the browser.
+    func openServerPage() {
+        if let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)) {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -505,12 +497,12 @@ final class Store {
 
     /// Keeps the config the plan editor made, as if it was chosen in
     /// Settings.
-    func usePlan(_ json: String) {
+    func usePlan(_ json: String) -> Bool {
         do {
-            try useConfig(Data(json.utf8))
-            editingPlan = false
+            return try useConfig(Data(json.utf8))
         } catch {
             self.error = "Could not keep the plan: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -581,7 +573,7 @@ final class Store {
             return
         }
         if UserDefaults.standard.bool(forKey: "snapshotEditor") {
-            return PlanEditorSheet.snapshot(store: self, to: path)
+            return PlanEditorWindow.snapshot(store: self, to: path)
         }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
         if UserDefaults.standard.bool(forKey: "snapshotLive") {

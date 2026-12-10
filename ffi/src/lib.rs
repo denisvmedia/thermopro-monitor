@@ -376,6 +376,7 @@ impl Monitor {
                             .map_err(failed)?,
                     ),
                     "/api/ac" => Ok(svc.ac()),
+                    "/api/discover" => serde_json::to_value(svc.discover()),
                     other => return Err(failed(format!("no local answer for {other}"))),
                 }
                 .map_err(failed)?;

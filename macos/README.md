@@ -28,7 +28,7 @@ the app shows what the page shows.
 **Edit Plan** in the window's toolbar opens the web page's plan editor
 (see `docs/floor-plan.md`). With a server, that is the server's own page in
 your browser, and the plan goes into the server's config file as usual.
-Over Bluetooth, the same page opens in a sheet, fed by the app's own
+Over Bluetooth, the same page opens in a window of the app, fed by the app's own
 readings. **Use This Plan** keeps the config the page would copy as the
 app's config file, and the app restarts with it.
 **Open Config…** and **Paste Config** start the editor from a config you

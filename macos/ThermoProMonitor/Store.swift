@@ -31,6 +31,11 @@ enum Source: String, CaseIterable, Identifiable {
 }
 
 /// What the person chose and what the core answered.
+enum Device: Hashable {
+    case sensor(String)
+    case ac(String)
+}
+
 @MainActor
 @Observable
 final class Store {
@@ -51,7 +56,15 @@ final class Store {
 
     var layer = "t" { didSet { refresh() } }
     var idx: Int? { didSet { refresh() } }
-    var sel: String? { didSet { refresh() } }
+    /// The chosen device: a thermometer or an air conditioner. The core
+    /// gets a thermometer's ID as its selection; an air conditioner's panel
+    /// is built from the scene here.
+    var device: Device? {
+        didSet {
+            if case .sensor(let id) = device { sel = id } else { sel = nil }
+        }
+    }
+    private var sel: String? { didSet { if sel != oldValue { refresh() } } }
     var range = UserDefaults.standard.string(forKey: "range") ?? "86400" {
         didSet {
             UserDefaults.standard.set(range, forKey: "range")
@@ -97,7 +110,14 @@ final class Store {
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
         NSApplication.shared.appearance = appearance.appearance
         restart()
-        if UserDefaults.standard.string(forKey: "snapshot") != nil { windowOpen = true }
+        if UserDefaults.standard.string(forKey: "snapshot") != nil {
+            windowOpen = true
+            // `-snapshotDevice sensor:<id>` or `ac:<name>` chooses a device.
+            if let d = UserDefaults.standard.string(forKey: "snapshotDevice"), let colon = d.firstIndex(of: ":") {
+                let v = String(d[d.index(after: colon)...])
+                device = d.hasPrefix("ac:") ? .ac(v) : .sensor(v)
+            }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -302,7 +322,7 @@ final class Store {
         // are rendered on their own.
         let view = VStack(spacing: 14) {
             VStack(spacing: 12) {
-                PlanView(scene: scene, width: 900, maxHeight: 640) { _ in }
+                PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
                 LegendView(legend: scene.legend)
             }
             .graphite()
@@ -312,10 +332,20 @@ final class Store {
         }
         .padding(20)
         .frame(width: 980)
+        let shot = HStack(alignment: .top, spacing: 0) {
+            view
+            if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+                AcPanel(ac: ac, scene: scene).frame(width: 400)
+            } else if let chart = scene.chart {
+                HistoryChart(chart: chart, range: .constant(range)).padding(20).frame(width: 400)
+            }
+        }
         .environment(self)
         .environment(\.colorScheme, dark ? .dark : .light)
         .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white))
-        let r = ImageRenderer(content: view)
+        let r = ImageRenderer(content: shot
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
         r.scale = 2
         if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
            let png = rep.representation(using: .png, properties: [:]) {

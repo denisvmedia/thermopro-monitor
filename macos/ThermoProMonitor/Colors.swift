@@ -12,7 +12,8 @@ enum Palette {
     static let warn = Color.yellow
     static let bad = Color.red
     /// Walls and the outline: dark in both appearances, as on a paper plan.
-    static let wall = Color(hex: "#0b121b")
+    /// Walls and the flat's outline: graphite, softer than black.
+    static let wall = Color(hex: "#3b4049")
     /// A room without readings.
     static let roomFill = Color(hex: "#1d2b3e")
 }
@@ -57,5 +58,16 @@ func tileStyle(_ icon: String) -> (symbol: String, color: Color) {
     case "i-bat": ("battery.25percent", .red)
     case "i-signal": ("dot.radiowaves.left.and.right", .green)
     default: ("circle.fill", .gray)
+    }
+}
+
+extension Color {
+    /// The same hue, darker and a little more saturated: for lines and
+    /// dots on a light background.
+    func deepened() -> Color {
+        let ns = NSColor(self).usingColorSpace(.sRGB) ?? .gray
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ns.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        return Color(hue: h, saturation: min(sat * 1.35 + 0.1, 1), brightness: b * 0.8, opacity: a)
     }
 }

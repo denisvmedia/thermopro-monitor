@@ -11,9 +11,10 @@ struct PlanView: View {
     let scene: PlanScene
     var width: Double = 392
     var maxHeight: Double = 460
-    /// Whether to mark the selected room; the summary in the menu bar panel does not.
-    var showSelection = true
-    var select: (String?) -> Void
+    /// The chosen device, marked on the plan; the summary in the menu bar
+    /// panel marks none.
+    var device: Device?
+    var select: (Device) -> Void
 
     private var aspect: Double {
         let vb = scene.viewBox
@@ -27,18 +28,17 @@ struct PlanView: View {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in draw(&ctx, m) }
                     .contentShape(Rectangle())
-                    .onTapGesture { p in select(roomAt(m.toPlan(p))) }
+                    .onTapGesture { p in if let ac = acAt(p, m) { select(.ac(ac)) } }
                 ForEach(scene.pins) { pin in
-                    PinView(pin: pin, selected: showSelection && pin.room != nil && scene.panel?.room == pin.room)
+                    PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
                         .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
-                        .onTapGesture { select(pin.room) }
+                        .onTapGesture { select(.sensor(pin.sensor)) }
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Floor plan")
             .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
         }
         // A GeometryReader in a stack gets no height of its own: give the
         // plan the height its proportions need for the panel's width.
@@ -72,8 +72,13 @@ struct PlanView: View {
         return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
     }
 
-    private func roomAt(_ p: CGPoint) -> String? {
-        scene.rooms.last(where: { inside(p, $0.points) })?.id
+    /// The air conditioner under a point of the view, with some room
+    /// around its small body.
+    private func acAt(_ p: CGPoint, _ m: Mapping) -> String? {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale
+        return scene.airConditioners.first { ac in
+            hypot(p.x - m.x(ac.at[0]), p.y - m.y(ac.at[1])) < max(22 * unit, 14)
+        }?.name
     }
 
     private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
@@ -103,14 +108,18 @@ struct PlanView: View {
                 // The samples as a small picture, scaled up smoothly: the
                 // colors flow from one sample to the next, and a little past
                 // the walls into the next room, as on the page.
+                // The sharp picture goes under the blurred one: at the outer
+                // walls the blur would fade into the dark room color and
+                // leave a shadow along them.
                 if let heat {
-                    layer.addFilter(.blur(radius: 8))
+                    let r = m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3])
                     layer.addFilter(.saturation(1.2))
-                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
+                    layer.draw(heat, in: r)
+                    layer.drawLayer { soft in
+                        soft.addFilter(.blur(radius: 8))
+                        soft.draw(heat, in: r)
+                    }
                 }
-            }
-            if showSelection, room.selected {
-                ctx.stroke(path, with: .color(.accentColor), style: StrokeStyle(lineWidth: 5 * unit * m.scale, lineJoin: .round))
             }
         }
         for room in scene.rooms {
@@ -149,7 +158,7 @@ struct PlanView: View {
         }
         let body = Path(roundedRect: CGRect(x: -16, y: -5, width: 32, height: 10), cornerRadius: 3)
         c.fill(body, with: .color(Color(hex: "#f4f7fb")))
-        c.stroke(body, with: .color(Palette.wall), lineWidth: 1.2)
+        c.stroke(body, with: .color(device == .ac(ac.name) ? Color.accentColor : Palette.wall), lineWidth: device == .ac(ac.name) ? 2.6 : 1.2)
         c.fill(Path(ellipseIn: CGRect(x: 11 - 1.8, y: -1.8, width: 3.6, height: 3.6)), with: .color(ac.on ? Palette.ok : .gray))
     }
 }

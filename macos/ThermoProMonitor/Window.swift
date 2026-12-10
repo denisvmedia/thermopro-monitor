@@ -1,8 +1,8 @@
 import Charts
 import SwiftUI
 
-/// The window: rooms in the sidebar, the plan with the tiles and the last
-/// 24 hours in the middle, the selected room in the inspector.
+/// The window: devices in the sidebar, the plan with the tiles and the
+/// timeline in the middle, the chosen device in the inspector.
 struct MainWindow: View {
     static let id = "main"
     @Environment(Store.self) private var store
@@ -11,18 +11,20 @@ struct MainWindow: View {
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
-            RoomList(scene: store.scene, selection: $store.sel)
+            DeviceList(scene: store.scene, selection: $store.device)
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
         } detail: {
             detail
         }
         .inspector(isPresented: $inspector) {
             Group {
-                if let panel = store.scene?.panel {
+                if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+                    AcPanel(ac: ac, scene: scene)
+                } else if case .sensor = store.device, let panel = store.scene?.panel {
                     PanelView(panel: panel, chart: store.scene?.chart, range: $store.range)
                 } else {
-                    ContentUnavailableView("No room selected", systemImage: "square.dashed",
-                                           description: Text("Click a room on the plan or in the sidebar."))
+                    ContentUnavailableView("No device selected", systemImage: "sensor",
+                                           description: Text("Click a thermometer or an air conditioner on the plan or in the sidebar."))
                 }
             }
             .inspectorColumnWidth(min: 340, ideal: 360, max: 460)
@@ -40,9 +42,9 @@ struct MainWindow: View {
                 Button {
                     inspector.toggle()
                 } label: {
-                    Label("Room", systemImage: "sidebar.trailing")
+                    Label("Device", systemImage: "sidebar.trailing")
                 }
-                .help(inspector ? "Hide the room" : "Show the room")
+                .help(inspector ? "Hide the device" : "Show the device")
             }
         }
         .navigationTitle(store.scene?.title ?? "ThermoPro Monitor")
@@ -50,7 +52,7 @@ struct MainWindow: View {
         .frame(minWidth: 1120, minHeight: 700)
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
-        .onChange(of: store.sel) { _, sel in if sel != nil { inspector = true } }
+        .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
     }
 
     @ViewBuilder private var detail: some View {
@@ -64,21 +66,44 @@ struct MainWindow: View {
     }
 }
 
-/// The rooms with their readings, as a source list.
-struct RoomList: View {
+/// The devices: thermometers with their readings and air conditioners
+/// with their state, as a source list.
+struct DeviceList: View {
     let scene: PlanScene?
-    @Binding var selection: String?
+    @Binding var selection: Device?
 
     var body: some View {
         List(selection: $selection) {
             if let scene {
-                Section("Rooms") {
-                    ForEach(scene.rooms.filter { !$0.outside }) { row($0, scene) }
+                Section("Thermometers") {
+                    ForEach(scene.pins.sorted { place($0.room, scene) < place($1.room, scene) }) { pin in
+                        HStack {
+                            Circle().fill(Color(css: pin.dot)).frame(width: 8, height: 8)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(place(pin.room, scene)).lineLimit(1).truncationMode(.tail)
+                                Text(pin.sensor).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .layoutPriority(1)
+                            Spacer(minLength: 4)
+                            Text(pin.text).monospacedDigit().foregroundStyle(pin.stale ? .secondary : .primary).fixedSize()
+                            Text(pin.sub).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                        }
+                        .tag(Device.sensor(pin.sensor))
+                    }
                 }
-                let outside = scene.rooms.filter(\.outside)
-                if !outside.isEmpty {
-                    Section("Outside") {
-                        ForEach(outside) { row($0, scene) }
+                if !scene.airConditioners.isEmpty {
+                    Section("Air conditioners") {
+                        ForEach(scene.airConditioners) { ac in
+                            HStack {
+                                Image(systemName: "air.conditioner.horizontal")
+                                    .foregroundStyle(ac.on ? (ac.cool ? Palette.cool : Palette.warm) : .secondary)
+                                Text(ac.name).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                                Spacer(minLength: 4)
+                                Text(ac.on ? (ac.cool ? "Cooling" : "On") : "Off")
+                                    .font(.caption).foregroundStyle(.secondary).fixedSize()
+                            }
+                            .tag(Device.ac(ac.name))
+                        }
                     }
                 }
             }
@@ -86,25 +111,42 @@ struct RoomList: View {
         .listStyle(.sidebar)
     }
 
-    private func row(_ room: Room, _ scene: PlanScene) -> some View {
-        let pin = scene.pins.first { $0.room == room.id }
-        return HStack {
-            Circle()
-                .fill(pin.map { Color(css: $0.dot) } ?? Color.secondary.opacity(0.3))
-                .frame(width: 8, height: 8)
-            Text(room.name)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
-            Spacer(minLength: 4)
-            if let pin {
-                Text(pin.text).monospacedDigit().foregroundStyle(pin.stale ? .secondary : .primary)
-                    .fixedSize()
-                Text(pin.sub).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    .fixedSize()
+    private func place(_ room: String?, _ scene: PlanScene) -> String {
+        scene.rooms.first { $0.id == room }?.name ?? "Not placed"
+    }
+}
+
+/// An air conditioner: where it is and what it does now.
+struct AcPanel: View {
+    let ac: AirConditioner
+    let scene: PlanScene
+
+    var body: some View {
+        let room = scene.rooms.first { $0.id == ac.room }?.name
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ac.name).font(.title2.weight(.semibold))
+                Text(room.map { "Air conditioner in \($0)" } ?? "Air conditioner").foregroundStyle(.secondary)
             }
+            HStack(spacing: 12) {
+                Image(systemName: "air.conditioner.horizontal")
+                    .font(.system(size: 30))
+                    .foregroundStyle(ac.on ? (ac.cool ? Palette.cool : Palette.warm) : .secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ac.on ? (ac.cool ? "Cooling" : "On") : "Off").font(.title3.weight(.semibold))
+                    Text(ac.title).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if ac.past {
+                Label("This is the state at the chosen moment.", systemImage: "clock.arrow.circlepath")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
         }
-        .tag(room.id)
+        .padding(20)
     }
 }
 
@@ -127,8 +169,8 @@ struct DetailView: View {
                 VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.
-                        PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight) { room in
-                            store.sel = room == store.sel ? nil : room
+                        PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight, device: store.device) { d in
+                            store.device = d == store.device ? nil : d
                         }
                         .frame(maxWidth: .infinity)
                         LegendView(legend: scene.legend)
@@ -181,6 +223,18 @@ struct TimelineView: View {
     @Binding var idx: Int?
     @Binding var span: String
     @State private var playing: Timer?
+    /// The step under the pointer: shown on the chart, without moving the
+    /// chosen moment. A click or a drag chooses it.
+    @State private var hover: Int?
+    @Environment(\.colorScheme) private var scheme
+
+    /// A value's color for the chart. On a light card the plan's light
+    /// colors would wash out, so they are drawn deeper there; the plan
+    /// itself keeps them.
+    private func ink(_ v: Double) -> Color {
+        let c = legend.color(v)
+        return scheme == .dark ? c : c.deepened()
+    }
 
     private var position: Int { idx ?? timeline.n - 1 }
 
@@ -197,8 +251,18 @@ struct TimelineView: View {
     /// values the day had.
     private var gradient: LinearGradient {
         let n = 6
-        let colors = (0...n).map { legend.color(timeline.lo + (timeline.hi - timeline.lo) * Double($0) / Double(n)) }
+        let colors = (0...n).map { ink(timeline.lo + (timeline.hi - timeline.lo) * Double($0) / Double(n)) }
         return LinearGradient(colors: colors, startPoint: .bottom, endPoint: .top)
+    }
+
+    /// The soft fill under the curve: the warmest color of the period at
+    /// the top, fading out at the bottom.
+    private var fill: LinearGradient {
+        LinearGradient(stops: [
+            .init(color: ink(timeline.hi).opacity(0.45), location: 0),
+            .init(color: ink((timeline.lo + timeline.hi) / 2).opacity(0.22), location: 0.5),
+            .init(color: ink(timeline.lo).opacity(0.03), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
     }
 
     var body: some View {
@@ -235,21 +299,37 @@ struct TimelineView: View {
             Chart {
                 ForEach(steps) { st in
                     AreaMark(x: .value("Time", st.id), yStart: .value("Base", timeline.lo - pad), yEnd: .value("Value", st.v))
-                        .foregroundStyle(gradient.opacity(0.25))
+                        .foregroundStyle(fill)
                         .interpolationMethod(.catmullRom)
                     LineMark(x: .value("Time", st.id), y: .value("Value", st.v))
                         .foregroundStyle(gradient)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.catmullRom)
                 }
                 ForEach(steps) { st in
                     PointMark(x: .value("Time", st.id), y: .value("Value", st.v))
-                        .foregroundStyle(legend.color(st.v).opacity(st.id <= position ? 1 : 0.35))
+                        .foregroundStyle(ink(st.v).opacity(st.id <= position ? 1 : 0.35))
                         .symbolSize(st.id == position ? 90 : 14)
                 }
                 RuleMark(x: .value("Now", position))
                     .foregroundStyle(.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                if let h = hover, h != position, h < timeline.series.count, let v = timeline.series[h] {
+                    RuleMark(x: .value("Pointer", h))
+                        .foregroundStyle(.secondary.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            Text("\(tip(h)) · \(v, format: .number.precision(.fractionLength(1)))\(legend.max.hasSuffix("%") ? "%" : "°")")
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                    PointMark(x: .value("Pointer", h), y: .value("Value", v))
+                        .foregroundStyle(ink(v))
+                        .symbolSize(50)
+                }
             }
             .chartXScale(domain: -0.5...Double(timeline.n) - 0.5)
             .chartYScale(domain: (timeline.lo - pad)...(timeline.hi + pad))
@@ -269,10 +349,20 @@ struct TimelineView: View {
                     }
                 }
             }
-            .chartXSelection(value: Binding(
-                get: { nil as Int? },
-                set: { v in if let v { stop(); select(v) } }
-            ))
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let p): hover = step(at: p, proxy, geo)
+                            case .ended: hover = nil
+                            }
+                        }
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                            if let i = step(at: g.location, proxy, geo) { stop(); select(i) }
+                        })
+                }
+            }
             .frame(height: 96)
             .animation(.snappy, value: position)
             Slider(value: Binding(
@@ -321,6 +411,18 @@ struct TimelineView: View {
         if span == "all" { return date(0).formatted(date: .abbreviated, time: .omitted) }
         let seconds = Double(timeline.n) * timeline.step
         return seconds >= 2 * 86_400 ? "\(Int((seconds / 86_400).rounded())) days ago" : "\(Int((seconds / 3600).rounded())) h ago"
+    }
+
+    /// The step at a point of the chart overlay.
+    private func step(at p: CGPoint, _ proxy: ChartProxy, _ geo: GeometryProxy) -> Int? {
+        guard let frame = proxy.plotFrame else { return nil }
+        let x = p.x - geo[frame].origin.x
+        guard let v = proxy.value(atX: x, as: Double.self) else { return nil }
+        return min(max(Int(v.rounded()), 0), timeline.n - 1)
+    }
+
+    private func tip(_ i: Int) -> String {
+        long ? date(i).formatted(.dateTime.month(.abbreviated).day().hour().minute()) : date(i).formatted(.dateTime.hour().minute())
     }
 
     private func select(_ i: Int) {

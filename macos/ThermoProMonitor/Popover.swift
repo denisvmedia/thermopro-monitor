@@ -31,8 +31,8 @@ struct Popover: View {
             Notice(text: error, button: "Settings…") { showSettings() }
         } else if let scene = store.live {
             TilesView(tiles: scene.top)
-            PlanView(scene: scene, width: 332, maxHeight: 280, showSelection: false) { room in
-                store.sel = room
+            PlanView(scene: scene, width: 332, maxHeight: 280) { d in
+                store.device = d
                 showWindow()
             }
         } else {

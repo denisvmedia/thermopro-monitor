@@ -32,8 +32,8 @@ struct MainWindow: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Layer", selection: $store.layer) {
-                    Label("Temperature", systemImage: "thermometer.medium").tag("t")
-                    Label("Humidity", systemImage: "humidity").tag("h")
+                    Label("Temperature", systemImage: "thermometer.medium").labelStyle(.titleAndIcon).tag("t")
+                    Label("Humidity", systemImage: "humidity").labelStyle(.titleAndIcon).tag("h")
                 }
                 .pickerStyle(.segmented)
                 .help("What the plan colors")
@@ -51,6 +51,7 @@ struct MainWindow: View {
                     #endif
                 } label: {
                     Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                        .labelStyle(.titleAndIcon)
                 }
                 .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
             }
@@ -58,7 +59,8 @@ struct MainWindow: View {
                 Button {
                     inspector.toggle()
                 } label: {
-                    Label("Device", systemImage: "sidebar.trailing")
+                    Label(inspector ? "Hide Device" : "Show Device", systemImage: "sidebar.trailing")
+                        .labelStyle(.titleAndIcon)
                 }
                 .help(inspector ? "Hide the device" : "Show the device")
             }

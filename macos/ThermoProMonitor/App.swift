@@ -17,17 +17,17 @@ struct ThermoProMonitorApp: App {
         .menuBarExtraStyle(.window)
 
         Window("ThermoPro Monitor", id: MainWindow.id) {
-            MainWindow().environment(store)
+            MainWindow().environment(store).modifier(AppWindow())
         }
         .defaultSize(width: 1280, height: 820)
 
         Window("Floor Plan", id: PlanEditorWindow.id) {
-            PlanEditorWindow().environment(store)
+            PlanEditorWindow().environment(store).modifier(AppWindow())
         }
         .defaultSize(width: 1440, height: 940)
 
         Settings {
-            SettingsView().environment(store)
+            SettingsView().environment(store).modifier(AppWindow())
         }
     }
 }
@@ -102,5 +102,26 @@ struct SettingsView: View {
     private func apply() {
         store.serverURL = url
         store.restart()
+    }
+}
+
+/// Makes the app a regular one while one of its windows is open: with a
+/// Dock icon, in Command-Tab and with its menu, so a window behind another
+/// app can be found again. With the last window closed, the app goes back
+/// to the menu bar only.
+struct AppWindow: ViewModifier {
+    @MainActor private static var open = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                Self.open += 1
+                NSApp.setActivationPolicy(.regular)
+                NSApp.activate()
+            }
+            .onDisappear {
+                Self.open = max(0, Self.open - 1)
+                if Self.open == 0 { NSApp.setActivationPolicy(.accessory) }
+            }
     }
 }

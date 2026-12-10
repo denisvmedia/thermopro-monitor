@@ -70,25 +70,25 @@ struct PlanEditorWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            Button { model.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+            Button { model.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon) }
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!model.canUndo)
                 .help("Undo (Command-Z)")
-            Button { model.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
+            Button { model.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward").labelStyle(.titleAndIcon) }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!model.canRedo)
                 .help("Redo (Shift-Command-Z)")
         }
         ToolbarItemGroup(placement: .principal) {
             Toggle(isOn: Bindable(model).drawing) {
-                Label("Draw Room", systemImage: "plus.square.dashed")
+                Label("Draw Room", systemImage: "plus.square.dashed").labelStyle(.titleAndIcon)
             }
             .help("Drag a rectangle on the plan to add a room")
             Toggle(isOn: Bindable(model).snap) {
-                Label("Snap", systemImage: "squareshape.split.3x3")
+                Label("Snap to Grid", systemImage: "squareshape.split.3x3").labelStyle(.titleAndIcon)
             }
             .help("Keep corners on the grid and on the corners of other rooms")
-            Button { tracePicture() } label: { Label("Trace Picture…", systemImage: "photo") }
+            Button { tracePicture() } label: { Label("Trace Picture…", systemImage: "photo").labelStyle(.titleAndIcon) }
                 .help("Put a picture of the floor plan under the rooms, to draw over it")
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -98,7 +98,7 @@ struct PlanEditorWindow: View {
                 Divider()
                 Button("Copy Config") { copyConfig() }
             } label: {
-                Label("Config", systemImage: "doc.text")
+                Label("Config", systemImage: "doc.text").labelStyle(.titleAndIcon)
             }
             .help("Start from a config.json, or copy this one for a server")
             Button("Use This Plan") { keep() }

@@ -101,12 +101,122 @@ struct StatusBadge: View {
     let live: Bool
 
     var body: some View {
-        Label(text, systemImage: live ? "dot.radiowaves.up.forward" : "clock.arrow.circlepath")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(live ? Palette.ok : .secondary)
-            // No repeating symbol effect here: SwiftUI draws it in the app
-            // on every frame, and the menu bar panel keeps doing so after it
-            // closes, for a third of a CPU core.
+        Label {
+            Text(text)
+        } icon: {
+            if live { LiveWaves() } else { Image(systemName: "clock.arrow.circlepath") }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(live ? Palette.ok : .secondary)
+    }
+}
+
+/// The radio waves of the Live badge, lighting up one after another. The
+/// symbol's own repeating effect is drawn by the app on every frame, also
+/// in the menu bar panel after it closes, for a third of a CPU core. Here
+/// the app makes four pictures once, and the system fades between them.
+struct LiveWaves: NSViewRepresentable {
+    func makeNSView(context _: Context) -> WavesView { WavesView() }
+    func updateNSView(_: WavesView, context _: Context) {}
+    func sizeThatFits(_: ProposedViewSize, nsView: WavesView, context _: Context) -> CGSize? { nsView.intrinsicContentSize }
+
+    final class WavesView: NSView {
+        private let waves = CALayer()
+
+        private static func symbol(_ value: Double) -> NSImage? {
+            NSImage(systemSymbolName: "dot.radiowaves.up.forward", variableValue: value, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .medium)
+                    .applying(.init(paletteColors: [.systemGreen])))
+        }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            waves.contentsGravity = .resizeAspect
+            layer?.addSublayer(waves)
+            setAccessibilityHidden(true)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override var intrinsicContentSize: NSSize { Self.symbol(1)?.size ?? .zero }
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            waves.frame = bounds
+            CATransaction.commit()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            draw()
+        }
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            draw()
+        }
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            draw()
+        }
+
+        /// The dot and the three waves, each lit alone with the rest dim. A
+        /// variable symbol lights them up to a value, so what one step adds
+        /// to the step before is one part.
+        static func pictures(scale: CGFloat) -> [CGImage] {
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            var size = (w: 0, h: 0)
+            let steps: [[UInt8]] = [0, 0.25, 0.5, 0.75, 1].compactMap { value in
+                guard let image = symbol(value) else { return nil }
+                size = (Int((image.size.width * scale).rounded(.up)), Int((image.size.height * scale).rounded(.up)))
+                var px = [UInt8](repeating: 0, count: size.w * size.h * 4)
+                px.withUnsafeMutableBytes { p in
+                    guard let c = CGContext(data: p.baseAddress, width: size.w, height: size.h, bitsPerComponent: 8, bytesPerRow: size.w * 4,
+                                            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                    c.scaleBy(x: scale, y: scale)
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+                    image.draw(in: NSRect(origin: .zero, size: image.size))
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                return px
+            }
+            guard steps.count == 5 else { return [] }
+            return (1...4).compactMap { k in
+                var px = steps[0]
+                for i in px.indices { px[i] = UInt8(clamping: Int(px[i]) + Int(steps[k][i]) - Int(steps[k - 1][i])) }
+                guard let data = CGDataProvider(data: Data(px) as CFData) else { return nil }
+                return CGImage(width: size.w, height: size.h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size.w * 4, space: space,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            }
+        }
+
+        /// Makes the pictures for this screen and appearance, and starts
+        /// over. Layers lose their animations when they leave a window.
+        private func draw() {
+            waves.removeAllAnimations()
+            guard let window else { return }
+            let scale = window.backingScaleFactor
+            var pictures: [CGImage] = []
+            effectiveAppearance.performAsCurrentDrawingAppearance { pictures = Self.pictures(scale: scale) }
+            waves.contentsScale = scale
+            waves.contents = Self.symbol(1)?.layerContents(forContentsScale: scale)
+            guard pictures.count == 4, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            let run = CAKeyframeAnimation(keyPath: "contents")
+            // Each picture stands for a moment, then fades into the next.
+            run.values = [0, 0, 1, 1, 2, 2, 3, 3, 0].map { pictures[$0] }
+            run.keyTimes = [0, 0.1, 0.25, 0.35, 0.5, 0.6, 0.75, 0.85, 1]
+            run.duration = 1.4
+            run.repeatCount = .infinity
+            // The menu bar panel closes and opens again with the same view.
+            run.isRemovedOnCompletion = false
+            // A slow fade needs no more frames than this.
+            run.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 20, preferred: 15)
+            waves.add(run, forKey: "waves")
+        }
     }
 }
 

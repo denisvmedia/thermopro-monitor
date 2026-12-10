@@ -6,6 +6,9 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
 COPY core core
+# The workspace lists ffi/, the Mac app's bridge: cargo reads its manifest
+# even though the server does not build it.
+COPY ffi ffi
 COPY web web
 ARG FEATURES=""
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \

@@ -1503,190 +1503,190 @@
    {
     "room": "hall",
     "v": 49.0234,
-    "alpha": 0.3,
-    "color": "rgba(122,216,208,0.3)"
+    "alpha": 1,
+    "color": "rgba(122,216,208,1)"
    },
    {
     "room": "hall",
     "v": 48.6772,
-    "alpha": 0.3,
-    "color": "rgba(124,217,205,0.3)"
+    "alpha": 1,
+    "color": "rgba(124,217,205,1)"
    },
    {
     "room": "hall",
     "v": 48.3759,
-    "alpha": 0.3,
-    "color": "rgba(126,218,203,0.3)"
+    "alpha": 1,
+    "color": "rgba(126,218,203,1)"
    },
    {
     "room": "hall",
     "v": 48.1416,
-    "alpha": 0.3,
-    "color": "rgba(127,219,201,0.3)"
+    "alpha": 1,
+    "color": "rgba(127,219,201,1)"
    },
    {
     "room": "hall",
     "v": 47.9812,
-    "alpha": 0.3,
-    "color": "rgba(128,219,200,0.3)"
+    "alpha": 1,
+    "color": "rgba(128,219,200,1)"
    },
    {
     "room": "hall",
     "v": 47.889,
-    "alpha": 0.3,
-    "color": "rgba(128,219,199,0.3)"
+    "alpha": 1,
+    "color": "rgba(128,219,199,1)"
    },
    {
     "room": "hall",
     "v": 47.8522,
-    "alpha": 0.3,
-    "color": "rgba(128,219,199,0.3)"
+    "alpha": 1,
+    "color": "rgba(128,219,199,1)"
    },
    {
     "room": "hall",
     "v": 47.8564,
-    "alpha": 0.3,
-    "color": "rgba(128,219,199,0.3)"
+    "alpha": 1,
+    "color": "rgba(128,219,199,1)"
    },
    {
     "room": "hall",
     "v": 47.8886,
-    "alpha": 0.3,
-    "color": "rgba(128,219,199,0.3)"
+    "alpha": 1,
+    "color": "rgba(128,219,199,1)"
    },
    null,
    null,
    {
     "room": "hall",
     "v": 50.9482,
-    "alpha": 0.3,
-    "color": "rgba(113,211,223,0.3)"
+    "alpha": 1,
+    "color": "rgba(113,211,223,1)"
    },
    {
     "room": "hall",
     "v": 51.017,
-    "alpha": 0.3,
-    "color": "rgba(112,211,224,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,211,224,1)"
    },
    {
     "room": "hall",
     "v": 51.0827,
-    "alpha": 0.3,
-    "color": "rgba(112,211,224,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,211,224,1)"
    },
    {
     "room": "hall",
     "v": 51.1324,
-    "alpha": 0.3,
-    "color": "rgba(112,210,224,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,210,224,1)"
    },
    {
     "room": "hall",
     "v": 51.1467,
-    "alpha": 0.3,
-    "color": "rgba(112,210,225,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,210,225,1)"
    },
    {
     "room": "hall",
     "v": 51.1066,
-    "alpha": 0.3,
-    "color": "rgba(112,211,224,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,211,224,1)"
    },
    {
     "room": "hall",
     "v": 51.0076,
-    "alpha": 0.3,
-    "color": "rgba(112,211,223,0.3)"
+    "alpha": 1,
+    "color": "rgba(112,211,223,1)"
    },
    {
     "room": "hall",
     "v": 50.8612,
-    "alpha": 0.3,
-    "color": "rgba(113,211,222,0.3)"
+    "alpha": 1,
+    "color": "rgba(113,211,222,1)"
    },
    {
     "room": "hall",
     "v": 50.6792,
-    "alpha": 0.3,
-    "color": "rgba(114,212,221,0.3)"
+    "alpha": 1,
+    "color": "rgba(114,212,221,1)"
    },
    {
     "room": "hall",
     "v": 50.4641,
-    "alpha": 0.3,
-    "color": "rgba(115,212,219,0.3)"
+    "alpha": 1,
+    "color": "rgba(115,212,219,1)"
    },
    {
     "room": "hall",
     "v": 50.2123,
-    "alpha": 0.3,
-    "color": "rgba(116,213,217,0.3)"
+    "alpha": 1,
+    "color": "rgba(116,213,217,1)"
    },
    {
     "room": "hall",
     "v": 49.9227,
-    "alpha": 0.3,
-    "color": "rgba(118,214,215,0.3)"
+    "alpha": 1,
+    "color": "rgba(118,214,215,1)"
    },
    {
     "room": "hall",
     "v": 49.6024,
-    "alpha": 0.3,
-    "color": "rgba(120,215,212,0.3)"
+    "alpha": 1,
+    "color": "rgba(120,215,212,1)"
    },
    {
     "room": "hall",
     "v": 49.269,
-    "alpha": 0.3,
-    "color": "rgba(121,215,210,0.3)"
+    "alpha": 1,
+    "color": "rgba(121,215,210,1)"
    },
    {
     "room": "hall",
     "v": 48.9471,
-    "alpha": 0.3,
-    "color": "rgba(123,216,207,0.3)"
+    "alpha": 1,
+    "color": "rgba(123,216,207,1)"
    },
    {
     "room": "hall",
     "v": 48.6615,
-    "alpha": 0.3,
-    "color": "rgba(124,217,205,0.3)"
+    "alpha": 1,
+    "color": "rgba(124,217,205,1)"
    },
    {
     "room": "hall",
     "v": 48.4298,
-    "alpha": 0.3,
-    "color": "rgba(126,218,203,0.3)"
+    "alpha": 1,
+    "color": "rgba(126,218,203,1)"
    },
    {
     "room": "hall",
     "v": 48.2593,
-    "alpha": 0.3,
-    "color": "rgba(126,218,202,0.3)"
+    "alpha": 1,
+    "color": "rgba(126,218,202,1)"
    },
    {
     "room": "hall",
     "v": 48.1476,
-    "alpha": 0.3,
-    "color": "rgba(127,219,201,0.3)"
+    "alpha": 1,
+    "color": "rgba(127,219,201,1)"
    },
    {
     "room": "hall",
     "v": 48.0862,
-    "alpha": 0.3,
-    "color": "rgba(127,219,200,0.3)"
+    "alpha": 1,
+    "color": "rgba(127,219,200,1)"
    },
    {
     "room": "hall",
     "v": 48.0643,
-    "alpha": 0.3,
-    "color": "rgba(127,219,200,0.3)"
+    "alpha": 1,
+    "color": "rgba(127,219,200,1)"
    },
    {
     "room": "hall",
     "v": 48.0711,
-    "alpha": 0.3,
-    "color": "rgba(127,219,200,0.3)"
+    "alpha": 1,
+    "color": "rgba(127,219,200,1)"
    },
    null,
    null,

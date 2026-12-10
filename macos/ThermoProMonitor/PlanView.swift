@@ -63,20 +63,30 @@ struct PlanView: View {
     private func heatImage() -> Image? {
         let cols = scene.heat.cols, rows = scene.heat.rows, n = cols * rows
         guard cols > 0, rows > 0, scene.heat.cells.count >= n else { return nil }
-        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw
+        let outsideRooms = Set(scene.rooms.filter(\.outside).map(\.id))
+        var vw = [Double](repeating: 0, count: n), aw = vw, w = vw, wo = vw
+        var isOut = [Bool](repeating: false, count: n)
         for (k, cell) in scene.heat.cells.prefix(n).enumerated() {
             guard let cell else { continue }
-            w[k] = 1
+            isOut[k] = outsideRooms.contains(cell.room)
+            if isOut[k] { wo[k] = 1 } else { w[k] = 1 }
             vw[k] = cell.v
             // A faint guess (a room without a sensor) shows as the page
             // shows it.
             aw[k] = 1 - pow(1 - cell.alpha, 9)
         }
+        // Inside and outside are smoothed apart: the outside reaches in only
+        // through the outside walls, in the scene's values.
         let sigma = Double(cols) / 40
-        let den = smooth(w, cols, rows, sigma), vs = smooth(vw, cols, rows, sigma), avs = smooth(aw, cols, rows, sigma)
+        func masked(_ a: [Double], _ m: [Double]) -> [Double] { zip(a, m).map { $0 * $1 } }
+        let den = smooth(w, cols, rows, sigma), vs = smooth(masked(vw, w), cols, rows, sigma), avs = smooth(masked(aw, w), cols, rows, sigma)
+        let deno = smooth(wo, cols, rows, sigma), vso = smooth(masked(vw, wo), cols, rows, sigma), aso = smooth(masked(aw, wo), cols, rows, sigma)
         var px = [UInt8](repeating: 0, count: n * 4)
-        for k in 0..<n where den[k] > 0.02 {
-            let c = scene.legend.rgb(vs[k] / den[k]), a = min(avs[k] / den[k], 1)
+        for k in 0..<n {
+            let out = scene.heat.cells[k] != nil ? isOut[k] : deno[k] > den[k]
+            let d = out ? deno[k] : den[k]
+            guard d > 0.02 else { continue }
+            let c = scene.legend.rgb((out ? vso[k] : vs[k]) / d), a = min((out ? aso[k] : avs[k]) / d, 1)
             // Premultiplied, as the bitmap below says.
             px[k * 4] = UInt8(c.0 * a * 255)
             px[k * 4 + 1] = UInt8(c.1 * a * 255)
@@ -137,6 +147,15 @@ struct PlanView: View {
             ctx.fill(path, with: .color(Palette.roomFill))
             ctx.drawLayer { layer in
                 layer.clip(to: path)
+                // The samples as a small picture, scaled up smoothly.
+                if let heat {
+                    layer.drawLayer { h in
+                        h.addFilter(.saturation(1.2))
+                        h.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
+                    }
+                }
+                // A room without a sensor: its colors are a guess, so it is
+                // hatched.
                 if !placed.contains(room.id) {
                     let r = path.boundingRect
                     var hatch = Path()
@@ -146,12 +165,7 @@ struct PlanView: View {
                         hatch.addLine(to: CGPoint(x: d - r.height, y: r.maxY))
                         d += 7
                     }
-                    layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
-                }
-                // The samples as a small picture, scaled up smoothly.
-                if let heat {
-                    layer.addFilter(.saturation(1.2))
-                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
+                    layer.stroke(hatch, with: .color(.white.opacity(0.12)), lineWidth: 1.5)
                 }
             }
         }

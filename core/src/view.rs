@@ -572,6 +572,27 @@ struct Placed {
     v: f64,
 }
 
+/// The outside walls for the temperature, with an outside sensor: the
+/// outline and the walls of outside rooms, the outside average, and how
+/// far into a room it reaches.
+struct Outside {
+    edges: Vec<([f64; 2], [f64; 2])>,
+    v: f64,
+    reach: f64,
+}
+
+/// The distance from point p to the segment a-b.
+fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let l = dx * dx + dy * dy;
+    let t = if l != 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+}
+
 impl<'a> Model<'a> {
     pub fn new(input: &'a Input) -> Self {
         let timeline = input.timeline.as_ref().map(|d| {
@@ -827,7 +848,46 @@ impl<'a> Model<'a> {
     }
 
     /// The heat map at point p of a room, as `heatAt` on the page.
-    fn heat_at(&self, p: [f64; 2], room: &Room, placed: &[Placed]) -> Option<(f64, f64)> {
+    fn outside(&self, placed: &[Placed]) -> Option<Outside> {
+        let outdoor: Vec<&Placed> = placed
+            .iter()
+            .filter(|s| self.is_outside(s.room.as_deref()))
+            .collect();
+        if self.layer != "t" || outdoor.is_empty() {
+            return None;
+        }
+        let mut edges = Vec::new();
+        let polys = std::iter::once(&self.plan.outline).chain(
+            self.plan
+                .rooms
+                .iter()
+                .filter(|r| r.outside)
+                .map(|r| &r.points),
+        );
+        for poly in polys {
+            for i in 0..poly.len() {
+                edges.push((poly[i], poly[(i + 1) % poly.len()]));
+            }
+        }
+        let vb = self.plan.view_box;
+        Some(Outside {
+            edges,
+            v: outdoor.iter().fold(0.0, |a, s| a + s.v) / outdoor.len() as f64,
+            reach: 0.05 * vb[2].max(vb[3]),
+        })
+    }
+
+    /// As heatAt on the page: inverse distance weighting over the indoor
+    /// sensors, pulled toward the room's own; a room without a sensor
+    /// takes the weighted average around it; near an outside wall the
+    /// temperature leans toward the outside average.
+    fn heat_at(
+        &self,
+        p: [f64; 2],
+        room: &Room,
+        placed: &[Placed],
+        outside: Option<&Outside>,
+    ) -> Option<(f64, f64)> {
         let own: Vec<&Placed> = placed
             .iter()
             .filter(|s| s.room.as_deref() == Some(&room.id))
@@ -847,18 +907,26 @@ impl<'a> Model<'a> {
             den += w;
         }
         let idw = num / den;
-        if own.is_empty() {
-            return Some((idw, 0.3));
-        }
-        let ov = own.iter().fold(0.0, |a, s| a + s.v) / own.len() as f64;
-        Some((
-            if room.outside {
+        let mut v = idw;
+        if !own.is_empty() {
+            let ov = own.iter().fold(0.0, |a, s| a + s.v) / own.len() as f64;
+            v = if room.outside {
                 ov
             } else {
                 0.72 * ov + 0.28 * idw
-            },
-            1.0,
-        ))
+            };
+        }
+        if let Some(o) = outside
+            && !room.outside
+            && !o.edges.is_empty()
+        {
+            let d = o
+                .edges
+                .iter()
+                .fold(f64::INFINITY, |d, (a, b)| d.min(seg_dist(p, *a, *b)));
+            v += (o.v - v) * 0.3 * (-d / o.reach).exp();
+        }
+        Some((v, 1.0))
     }
 
     fn top_items(&self) -> Vec<Tile> {
@@ -1165,6 +1233,7 @@ impl<'a> Model<'a> {
         let cols = self.input.view.heat_cols.unwrap_or(HEAT_COLS).max(1);
         let rows = (js_round((cols as f64 * vb[3]) / vb[2]) as usize).max(1);
         let placed = self.heat_sensors();
+        let outside = self.outside(&placed);
         let mut cells = Vec::with_capacity(rows * cols);
         for j in 0..rows {
             for i in 0..cols {
@@ -1173,7 +1242,7 @@ impl<'a> Model<'a> {
                     vb[1] + ((j as f64 + 0.5) * vb[3]) / rows as f64,
                 ];
                 let cell = self.room_at(p).and_then(|room| {
-                    let (v, alpha) = self.heat_at(p, room, &placed)?;
+                    let (v, alpha) = self.heat_at(p, room, &placed, outside.as_ref())?;
                     Some(HeatCell {
                         room: room.id.clone(),
                         v: r4(v),

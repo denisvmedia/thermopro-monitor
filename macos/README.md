@@ -6,6 +6,8 @@ opens a panel with the summary tiles and the plan; **Open Window** (or a click
 on a room) opens a window with the layers, the last 24 hours and the room's
 readings and chart.
 
+![The window: thermometers in the sidebar, the plan and the last day in the middle, the chosen room on the right](../docs/screenshots/mac-window.png)
+
 The app draws natively with SwiftUI. The data and the scene come from the
 Rust core through [UniFFI](https://mozilla.github.io/uniffi-rs/): `ffi/`
 builds a static library and generates its Swift bindings. The scene is the
@@ -35,6 +37,13 @@ app's config file, and the app restarts with it.
 already have, such as the server's `config.json` or the text of Copy config.
 That config stays on this Mac. For a server, **Copy Config** copies the
 whole config; put it into the server's config file and restart the service.
+
+## Screenshots
+
+`scripts/screenshots.sh` takes `docs/screenshots/mac-window.png` and
+`mac-popover.png` from the screen, against a local server with made-up
+readings (`scripts/demo/`). It needs screen recording for the shell, so CI's
+`screenshots` job runs it and keeps the pictures as an artifact.
 
 ## Build and run
 

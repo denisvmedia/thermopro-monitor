@@ -15,6 +15,7 @@ struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
         } detail: {
             detail
+                .background(Frosted().ignoresSafeArea())
         }
         .inspector(isPresented: $inspector) {
             Group {
@@ -28,6 +29,7 @@ struct MainWindow: View {
                 }
             }
             .inspectorColumnWidth(min: 340, ideal: 360, max: 460)
+            .background(Frosted().ignoresSafeArea())
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -202,12 +204,16 @@ struct Slate: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         content
             .padding(14)
+            // A frosted sheet, as on the system's own panels: the material
+            // lets a little of what is behind show through, and a tint
+            // keeps the plan and the charts on a calm, even ground.
             .background(
                 dark
-                    ? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.235), Color(red: 0.165, green: 0.175, blue: 0.195)], startPoint: .top, endPoint: .bottom))
-                    : AnyShapeStyle(Color.white),
+                    ? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.235).opacity(0.55), Color(red: 0.165, green: 0.175, blue: 0.195).opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                    : AnyShapeStyle(Color.white.opacity(0.55)),
                 in: shape
             )
+            .background(.regularMaterial, in: shape)
             .overlay(shape.stroke(dark ? .white.opacity(0.1) : .black.opacity(0.08), lineWidth: 1))
             .shadow(color: .black.opacity(dark ? 0 : 0.05), radius: 6, y: 2)
     }
@@ -450,5 +456,23 @@ struct TimelineView: View {
     private func stop() {
         playing?.invalidate()
         playing = nil
+    }
+}
+
+/// The desktop behind the window, blurred, as under the system's own
+/// windows and sidebars.
+struct Frosted: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .underWindowBackground
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        return v
+    }
+
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {
+        v.material = material
     }
 }

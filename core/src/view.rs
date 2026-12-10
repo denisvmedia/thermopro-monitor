@@ -617,7 +617,14 @@ impl<'a> Model<'a> {
         if let Some(i) = input.view.idx {
             m.idx = Some(i);
         }
-        if !m.plan.rooms.iter().any(|r| Some(&r.id) == m.sel.as_ref()) {
+        // With no room chosen the first room with a sensor is, as on the
+        // page; a sensor's ID (the desktop app's choice) stays as it is.
+        let names_sensor = input
+            .sensors
+            .sensors
+            .iter()
+            .any(|s| Some(&s.sensor) == m.sel.as_ref());
+        if !names_sensor && !m.plan.rooms.iter().any(|r| Some(&r.id) == m.sel.as_ref()) {
             let with_sensor = input
                 .sensors
                 .sensors
@@ -1011,9 +1018,24 @@ impl<'a> Model<'a> {
         })
     }
 
-    /// The sensor whose readings the selected room's panel shows, and whose
-    /// history its chart needs.
+    /// The selection when it names a sensor. The page selects rooms; the
+    /// desktop app selects devices, so `sel` may also be a sensor ID.
+    fn sel_sensor(&self) -> Option<String> {
+        let sel = self.sel.as_deref()?;
+        self.input
+            .sensors
+            .sensors
+            .iter()
+            .find(|x| x.sensor == sel)
+            .map(|s| s.sensor.clone())
+    }
+
+    /// The sensor whose readings the panel shows, and whose history its
+    /// chart needs: the selected sensor, or the selected room's.
     pub fn panel_sensor(&self) -> Option<String> {
+        if let Some(s) = self.sel_sensor() {
+            return Some(s);
+        }
         let room = self.room(self.sel.as_deref())?;
         self.input
             .sensors
@@ -1024,9 +1046,14 @@ impl<'a> Model<'a> {
     }
 
     fn panel(&self) -> (Option<Value>, Option<Chart>) {
-        let Some(room) = self.room(self.sel.as_deref()) else {
-            return (None, None);
+        let by_sensor = self.sel_sensor();
+        let room = match &by_sensor {
+            Some(s) => self.room(self.sensor_place(s).room.as_deref()),
+            None => self.room(self.sel.as_deref()),
         };
+        if room.is_none() && by_sensor.is_none() {
+            return (None, None);
+        }
         let panel_sensor = self.panel_sensor();
         let s = self
             .input
@@ -1039,10 +1066,15 @@ impl<'a> Model<'a> {
             .ac
             .iter()
             .flat_map(|a| &a.units)
-            .filter(|a| self.ac_place(&a.name).and_then(|p| p.room).as_deref() == Some(&room.id))
+            .filter(|a| {
+                room.is_some_and(|room| {
+                    self.ac_place(&a.name).and_then(|p| p.room).as_deref() == Some(&room.id)
+                })
+            })
             .map(|a| a.name.clone())
             .collect();
-        let mut panel = serde_json::json!({ "room": room.id, "name": room.name, "sensor": s.map(|s| s.sensor.clone()), "air_conditioners": acs });
+        let name = room.map_or_else(|| by_sensor.clone().unwrap_or_default(), |r| r.name.clone());
+        let mut panel = serde_json::json!({ "room": room.map(|r| r.id.clone()), "name": name, "sensor": s.map(|s| s.sensor.clone()), "air_conditioners": acs });
         let Some(s) = s else {
             return (Some(panel), None);
         };

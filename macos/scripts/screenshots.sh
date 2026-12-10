@@ -22,7 +22,7 @@ target/debug/thermopro-monitor --database-url "sqlite://$work/demo.db" \
 server=$!
 trap 'kill $fake $server 2>/dev/null || true' EXIT
 
-(cd macos && xcodegen generate >/dev/null &&
+(cd macos && ./scripts/rust.sh && xcodegen generate >/dev/null &&
   xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
     -configuration Debug -derivedDataPath build/xcode build -quiet)
 app="macos/build/xcode/Build/Products/Debug/ThermoPro Monitor.app/Contents/MacOS/ThermoPro Monitor"

@@ -12,6 +12,7 @@ struct ThermoProMonitorApp: App {
             // The menu bar shows the inside average, like the first tile.
             Label(store.menuTitle, systemImage: store.menuIcon)
                 .labelStyle(.titleAndIcon)
+                .modifier(ScreenshotOpener())
         }
         .menuBarExtraStyle(.window)
 

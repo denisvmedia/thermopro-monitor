@@ -124,8 +124,8 @@ final class Store {
         serverURL = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
-        menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") as? Bool ?? true
-        menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") as? Bool ?? false
+        menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
+        menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
         NSApplication.shared.appearance = appearance.appearance
         restart()
         if UserDefaults.standard.string(forKey: "snapshot") != nil {
@@ -571,6 +571,9 @@ final class Store {
         if case .ac = device, acs == nil, tries < 20 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(scene, to: path, tries: tries + 1) }
             return
+        }
+        if Screenshots.kind != nil {
+            return Screenshots.show(self)
         }
         if UserDefaults.standard.bool(forKey: "snapshotEditor") {
             return PlanEditorWindow.snapshot(store: self, to: path)

@@ -152,6 +152,39 @@ pub fn step_for(from: i64, to: i64, points: i64, interval: i64) -> i64 {
     intervals.max(1) * interval
 }
 
+/// The shortest span the history averages over on each side of a point.
+pub const SMOOTH_SECONDS: i64 = 600;
+
+/// Smooths the averages of `points` with a moving average over at least
+/// `SMOOTH_SECONDS` on each side, or two steps on long ranges. The sensors
+/// report in tenths, so a reading that sits between two tenths flips from
+/// one to the other, and short buckets draw that as a saw. Gaps longer
+/// than the window stay gaps. Minimum and maximum keep the raw readings.
+pub fn smooth(points: &mut [Bucket], step: i64) {
+    let half = SMOOTH_SECONDS.max(2 * step);
+    // Triangular weights that are still above zero at the window's edge.
+    let reach = (half + step) as f64;
+    let raw: Vec<(i64, f64, f64)> = points
+        .iter()
+        .map(|b| (b.ts, b.temperature, b.humidity))
+        .collect();
+    let mut lo = 0;
+    for (i, b) in points.iter_mut().enumerate() {
+        while raw[lo].0 < b.ts - half {
+            lo += 1;
+        }
+        let (mut w, mut t, mut h) = (0.0, 0.0, 0.0);
+        for &(ts, tv, hv) in raw[lo..].iter().take_while(|r| r.0 <= raw[i].0 + half) {
+            let k = 1.0 - (ts - raw[i].0).abs() as f64 / reach;
+            w += k;
+            t += k * tv;
+            h += k * hv;
+        }
+        b.temperature = t / w;
+        b.humidity = h / w;
+    }
+}
+
 impl Service {
     /// A service over parts that already exist, with nothing started.
     pub fn new(
@@ -310,7 +343,8 @@ impl Service {
             _ => from,
         };
         let step = step_for(from, to, points.unwrap_or(500), self.interval);
-        let points = self.store.history(sensor, from, to, step).await?;
+        let mut points = self.store.history(sensor, from, to, step).await?;
+        smooth(&mut points, step);
         Ok(HistoryAnswer {
             sensor: sensor.to_string(),
             from,
@@ -417,5 +451,42 @@ mod tests {
         let s = step_for(0, 365 * 86_400, 100_000, 60);
         assert!(365 * 86_400 / s <= MAX_POINTS);
         assert_eq!(s % 60, 0);
+    }
+
+    fn bucket(ts: i64, t: f64) -> Bucket {
+        Bucket {
+            ts,
+            temperature: t,
+            temperature_min: t,
+            temperature_max: t,
+            humidity: 50.0,
+        }
+    }
+
+    #[test]
+    fn smooths_the_saw() {
+        // A reading that flips between two tenths every minute.
+        let mut p: Vec<Bucket> = (0..60)
+            .map(|i| bucket(i * 60, if i % 2 == 0 { 21.1 } else { 21.2 }))
+            .collect();
+        smooth(&mut p, 60);
+        for b in &p[10..50] {
+            assert!((b.temperature - 21.15).abs() < 0.01, "{}", b.temperature);
+            assert_eq!(b.temperature_min, b.temperature_max);
+        }
+    }
+
+    #[test]
+    fn keeps_gaps_and_flat_lines() {
+        // Two flat stretches an hour apart do not blend.
+        let mut p: Vec<Bucket> = (0..10)
+            .map(|i| bucket(i * 60, 20.0))
+            .chain((70..80).map(|i| bucket(i * 60, 25.0)))
+            .collect();
+        smooth(&mut p, 60);
+        assert!(p[..10].iter().all(|b| (b.temperature - 20.0).abs() < 1e-9));
+        assert!(p[10..].iter().all(|b| (b.temperature - 25.0).abs() < 1e-9));
+        let mut empty: Vec<Bucket> = vec![];
+        smooth(&mut empty, 60);
     }
 }

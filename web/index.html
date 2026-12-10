@@ -55,6 +55,8 @@
   .pin.sel rect { fill: #fff; } .pin.sel text { fill: #0e1622; } .pin.sel .sub { fill: #4b5d73; }
   .pin.stale text { fill: #8ea3bd; }
   .ac rect.body { fill: #f4f7fb; stroke: #0b121b; stroke-width: 1.2; }
+  .ac { cursor: pointer; }
+  .ac.sel rect.body { stroke: var(--accent, #5cc8ff); stroke-width: 2.4; }
   .ac .led { fill: #5b7089; }
   .ac.on .led { fill: var(--ok); }
   .ac.past { opacity: .35; }
@@ -171,7 +173,8 @@
   .track input { position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
   .track .knob { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; border-radius: 1px; pointer-events: none; }
   .track .knob::after { content: attr(data-t); position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font: 600 11px var(--num); background: #fff; color: var(--bg); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
-  .tlabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 2px 0 0 48px; }
+  .tlabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 2px 0 0 120px; }
+  .span { flex: none; height: 30px; border: 0; border-radius: 9px; background: var(--panel2); color: var(--ink); font: 600 12px system-ui; padding: 0 8px; cursor: pointer; }
 
   /* detail */
   .detail { background: var(--panel); border-radius: var(--r-lg); padding: 16px; display: grid; gap: 14px; }
@@ -201,6 +204,51 @@
   .chart { background: var(--panel2); border-radius: var(--r-md); padding: 12px 12px 6px; }
   .chart .lab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .chart svg { width: 100%; height: 110px; display: block; margin-top: 4px; }
+  .chart .plot { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: 1fr auto; column-gap: 6px; margin-top: 4px; }
+  .chart .plot svg { margin-top: 0; }
+  .chart .sbox { position: relative; min-width: 0; cursor: crosshair; }
+  .chart .cross { position: absolute; inset: 0; pointer-events: none; }
+  .chart .cross[hidden] { display: none; }
+  .chart .cross .ln { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.35); }
+  .chart .cross .dt { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel2); }
+  .chart #clegend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart .cwhen { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart .clegend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart .ser { border: 0; background: none; padding: 0 2px; font: inherit; cursor: pointer; }
+  .chart .ser[aria-pressed="false"] { opacity: .35; text-decoration: line-through; }
+  .chart .cexpand, .chart .ctools button { border: 0; background: var(--bg); color: var(--muted); border-radius: 7px; height: 24px; min-width: 26px; padding: 0 7px; display: inline-grid; place-items: center; cursor: pointer; font: 600 11px system-ui; }
+  .chart .cexpand:hover, .chart .ctools button:hover { color: var(--ink); }
+  .chart .cexpand .i { width: 14px; height: 14px; }
+  .chart .ctools { display: inline-flex; gap: 6px; }
+  .chart .ctools button[hidden] { display: none; }
+  .chart .crange { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); }
+  .chart .crange input { height: 24px; border: 0; border-radius: 7px; background: var(--bg); color: var(--ink); font: 600 11px var(--num); padding: 0 6px; color-scheme: dark; }
+  .chart .csel { position: absolute; top: 0; bottom: 0; background: rgba(92,200,255,.18); border-left: 1px solid rgba(92,200,255,.6); border-right: 1px solid rgba(92,200,255,.6); pointer-events: none; }
+  .chart .csel[hidden] { display: none; }
+  .chart .sbox.panning { cursor: grabbing; }
+  .chart .cempty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font: 500 13px system-ui; pointer-events: none; }
+  .chart .cempty[hidden] { display: none; }
+  .chart .cempty::before { content: none; }
+  .chart .cempty { text-shadow: 0 0 6px var(--panel, #1b2a3d), 0 0 12px var(--panel, #1b2a3d); }
+  .chart .ctip { position: absolute; z-index: 2; pointer-events: none; background: rgba(10,16,26,.92); border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 6px 9px; font: 600 12px system-ui; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .chart .ctip[hidden] { display: none; }
+  .chart .ctip b { display: block; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+  .chart .ctip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .chartfull { position: fixed; inset: 0; z-index: 50; background: var(--bg); padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .chartfull h2 { margin: 0; font-size: 18px; } .chartfull h2 small { color: var(--dim); font-weight: 500; font-size: 12px; margin-left: 6px; }
+  .chartfull .chart { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 8px; }
+  .chartfull .chart .plot { flex: 1; min-height: 0; }
+  .chartfull .chart .sbox, .chartfull .chart svg { height: 100%; }
+  .chartfull .chart .lab { font-size: 13px; }
+  .chartfull .chart .yax, .chartfull .chart .xax { font-size: 11px; }
+  .chartfull .chint { margin: 0; color: var(--dim); font-size: 12px; }
+  body.noscroll { overflow: hidden; }
+  .chart .yax { position: relative; min-width: 28px; font: 600 10px var(--num); opacity: .8; }
+  .chart .yax span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+  .chart .yax.r span { left: 0; right: auto; }
+  .chart .xax { position: relative; height: 15px; font: 600 10px var(--num); color: var(--dim); }
+  .chart .xax span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+  .chart .xax span:first-child { transform: none; } .chart .xax span:last-child { transform: translateX(-100%); }
   .chart .axes { display: flex; justify-content: space-between; font: 600 11px var(--num); color: var(--dim); padding: 2px 0 4px; }
 
   /* AC */
@@ -239,7 +287,8 @@
     .stage { width: min(100cqw, 100cqh * var(--ar)); }
     .detail { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 14px); }
     .chart { flex: 1 1 0; min-height: 76px; display: flex; flex-direction: column; }
-    .chart svg { flex: 1 1 0; height: auto; min-height: 30px; }
+    .chart .plot { flex: 1 1 0; min-height: 30px; }
+    .chart .plot .sbox, .chart .plot svg { height: 100%; min-height: 30px; }
     .tile { min-height: clamp(84px, 11vh, 110px); }
     .tile .big { font-size: clamp(30px, 4.2vh, 42px); margin-top: clamp(4px, 1vh, 10px); }
     .ring { width: clamp(58px, 8vh, 76px); height: clamp(58px, 8vh, 76px); }
@@ -325,10 +374,11 @@
       <svg class="plan" id="plan"></svg>
     </div></div>
     <div class="time">
-      <button class="play" id="play" aria-label="Play the last 24 hours"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="play" id="play" aria-label="Play the period"><svg class="i"><use href="#i-play"/></svg></button>
+      <select class="span" id="span" aria-label="Period"></select>
       <div class="track"><canvas id="spark"></canvas><div class="knob" id="knob"></div><input id="scrub" type="range" min="0" max="95" value="95" aria-label="Time"></div>
     </div>
-    <div class="tlabels"><span>24 h ago</span><span>12 h</span><span>now</span></div>
+    <div class="tlabels" id="tlabels"><span>24 h ago</span><span>12 h ago</span><span>now</span></div>
     <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
   </section>
   <aside class="detail" id="detail"></aside>
@@ -349,6 +399,7 @@
   <symbol id="i-dry" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/><path d="M8 14h8"/></symbol>
   <symbol id="i-fan" viewBox="0 0 24 24"><path d="M12 12c0-3 1-7 4-7s3 4 0 6l-4 1zM12 12c3 0 7 1 7 4s-4 3-6 0l-1-4zM12 12c0 3-1 7-4 7s-3-4 0-6l4-1zM12 12c-3 0-7-1-7-4s4-3 6 0l1 4z"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -372,10 +423,13 @@
 const NS = "http://www.w3.org/2000/svg";
 const $ = (q) => document.querySelector(q);
 const STALE = 600; // seconds without a reading before a sensor counts as silent
+// The periods to look at, for the timeline and the chart: [seconds or "all", label].
+const PERIODS = [["21600", "6h"], ["43200", "12h"], ["86400", "1d"], ["604800", "7d"], ["2592000", "30d"], ["7776000", "3m"], ["15552000", "6m"], ["31536000", "1y"], ["all", "All"]];
 const state = {
   cfg: null, plan: null, sensors: [], acs: [], acEnabled: false, acConnected: false,
   timeline: null, idx: null, layer: localStorage.getItem("layer") || "t",
   sel: localStorage.getItem("room"), range: localStorage.getItem("range") || "86400",
+  span: localStorage.getItem("span") || "86400",
   signedIn: false, now: Date.now() / 1000, editing: false,
 };
 
@@ -645,7 +699,7 @@ function drawPlan() {
     const av = acView(a);
     if (!av) continue;
     const { pl, past, on, cool } = av;
-    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
+    const g = svgEl("g", { class: "ac" + (on ? " on" : "") + (past ? " past" : "") + (state.hl === "a:" + a.name ? " hl" : "") + (state.acSel === a.name ? " sel" : ""), transform: `translate(${pl.at[0]},${pl.at[1]}) rotate(${pl.angle}) scale(${unit})`, "data-ac": a.name }, svg);
     if (on) {
       const f = svgEl("g", { class: "flow" }, g);
       for (const [dx, len] of [[-9, 24], [0, 30], [9, 24]]) svgEl("path", { d: `M${dx},6 q${dx * 0.6},${len / 2} ${dx * 1.4},${len}`, stroke: cool ? "var(--cool)" : "var(--warm)" }, f);
@@ -653,7 +707,7 @@ function drawPlan() {
     svgEl("rect", { class: "body", x: -16, y: -5, width: 32, height: 10, rx: 3 }, g);
     svgEl("circle", { class: "led", cx: 11, cy: 0, r: 1.8 }, g);
     svgEl("title", {}, g).textContent = av.title;
-    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
+    g.addEventListener("click", (e) => { e.stopPropagation(); if (!dragMoved && !state.editing) selectAc(a.name); });
   }
   // Sensor pins.
   for (const s of state.sensors) {
@@ -735,7 +789,13 @@ function drawSpark() {
   const knob = $("#knob");
   knob.style.left = ((state.idx + 0.5) / tl.n) * 100 + "%";
   const live = state.idx >= tl.n - 1;
-  knob.dataset.t = live ? "now" : new Date((tl.from + state.idx * tl.step) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const long = tl.n * tl.step > 2 * 86400, at = (i) => new Date((tl.from + i * tl.step) * 1000);
+  const when = (i) => long ? at(i).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : at(i).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  knob.dataset.t = live ? "now" : when(state.idx);
+  const ago = (s) => s >= 2 * 86400 ? Math.round(s / 86400) + " days ago" : Math.round(s / 3600) + " h ago";
+  const span = tl.n * tl.step, labels = $("#tlabels").children;
+  labels[0].textContent = state.span === "all" ? at(0).toLocaleDateString() : ago(span);
+  labels[1].textContent = state.span === "all" ? at(Math.floor(tl.n / 2)).toLocaleDateString() : ago(span / 2);
 }
 
 // ---------- detail panel ----------
@@ -770,16 +830,30 @@ function panelView(s) {
     bars: r.rssi == null ? 0 : r.rssi > -70 ? 4 : r.rssi > -78 ? 3 : r.rssi > -86 ? 2 : 1,
   };
 }
+// An air conditioner chosen on the plan: the panel shows only it, and a
+// room shows only its sensor.
+function selectAc(name) {
+  state.acSel = name;
+  drawPlan();
+  drawDetail();
+}
 async function drawDetail() {
   const box = $("#detail");
+  const chosen = state.acs.find((a) => a.name === state.acSel);
+  if (chosen) {
+    const room = state.plan.rooms.find((r) => r.id === acPlace(chosen.name)?.room);
+    box.innerHTML = `<div class="dh"><h2>Air conditioner</h2>${room ? `<span class="seen">${esc(room.name)}</span>` : ""}</div>` + acPanel(chosen);
+    wireAc(chosen);
+    return;
+  }
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   if (!room) { box.innerHTML = `<p class="empty">Tap a room on the plan.</p>`; return; }
   const sensors = state.sensors.filter((s) => sensorPlace(s.sensor).room === room.id);
-  const acs = state.acs.filter((a) => acPlace(a.name)?.room === room.id);
+  const hasAc = state.acs.some((a) => acPlace(a.name)?.room === room.id);
   const s = sensors[0], pv = s ? panelView(s) : null;
   let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
-  if (!s && !acs.length) {
-    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.</p>`;
+  if (!s) {
+    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
     return;
   }
   if (s) {
@@ -801,14 +875,9 @@ async function drawDetail() {
       <div class="mini"><span class="lab">Dew point</span><span class="v">${icon("i-drop")}${dew == null ? "–" : fmt(dew, 0) + "°"}</span></div>
       <div class="mini" title="Absolute humidity: how much water a cubic meter of air holds. It changes only when water is added or taken away, not when the air warms or cools."><span class="lab">Water in air</span><span class="v" style="color:var(--ok)">${icon("i-drop")}${ah == null ? "–" : fmt(ah) + " g/m³"}</span></div>
     </div>
-    <div class="chart" id="chart"><div class="lab"><span class="ranges">${[["86400", "1d"], ["604800", "7d"], ["2592000", "30d"], ["31536000", "1y"], ["all", "All"]].map(([v, l]) => `<button data-r="${v}" aria-pressed="${state.range === v}">${l}</button>`).join("")}</span>
-      <span><span style="color:var(--warm)">● temperature</span> <span style="color:var(--cool)">● humidity</span> <span style="color:var(--ok)" title="Absolute humidity, drawn on the same scale as relative humidity at the average temperature: a flat line means the air kept the same water while it warmed and cooled.">● water in air</span></span></div>
-      <svg viewBox="0 -6 300 112" preserveAspectRatio="none" id="chartsvg"></svg><div class="axes"><span id="cmin"></span><span id="cah"></span><span id="cmax"></span></div></div>`;
+    <div class="chart" id="chart">${chartHTML(false)}</div>`;
   }
-  for (const a of acs) html += acPanel(a);
   box.innerHTML = html;
-  for (const b of box.querySelectorAll(".ranges button")) b.addEventListener("click", () => { state.range = b.dataset.r; localStorage.setItem("range", state.range); drawDetail(); });
-  for (const a of acs) wireAc(a);
   if (s) drawChart(s.sensor);
 }
 // A room chart's series from /api/history: one slot per step across the
@@ -833,24 +902,310 @@ const historyURL = (id) => {
   const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
   return `api/history?sensor=${encodeURIComponent(id)}&from=${from}&to=${to}&points=300`;
 };
-async function drawChart(id) {
-  let data;
-  try { data = await getJSON(historyURL(id)); } catch { return; }
-  const svg = $("#chartsvg");
-  if (!svg) return;
-  const c = chartView(data), w = 300, h = 90;
-  if (!c) { svg.innerHTML = `<text x="150" y="50" text-anchor="middle" fill="#5b7089" font-size="11">No data yet</text>`; $("#cmin").textContent = ""; $("#cah").textContent = ""; $("#cmax").textContent = ""; return; }
-  const { tA, hA, eA, lo, hi, hl, hh } = c;
-  const tp = sparkPath(tA, w, h, lo - 0.3, hi + 0.3), hp = sparkPath(hA, w, h, hl - 2, hh + 2), ap = sparkPath(eA, w, h, hl - 2, hh + 2);
-  svg.innerHTML = `<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a4c" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a4c" stop-opacity="0"/></linearGradient></defs>
-    <path d="${tp}" fill="none" stroke="#ff8a4c" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    <path d="${hp}" fill="none" stroke="#5cc8ff" stroke-width="1.5" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>
-    <path d="${ap}" fill="none" stroke="#6fe0b0" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
-  $("#cmin").textContent = fmt(lo) + "° min";
-  $("#cah").textContent = c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "";
-  $("#cah").style.color = "var(--ok)";
-  $("#cmax").textContent = fmt(hi) + "° max";
+// The room chart: small in the panel, and full screen to look closer, as
+// in Grafana: drag over it to zoom into a time span (the data comes again
+// in finer steps), double-click or Reset to zoom out, click a series in
+// the legend to hide it. Both share this markup and drawing.
+const SERIES = [["t", "temperature", "var(--warm)"], ["h", "humidity", "var(--cool)"], ["w", "water in air", "var(--ok)"]];
+const chartUI = { hide: new Set(), zoom: [] };
+function chartHTML(big) {
+  return `<div class="lab"><span class="ranges">${PERIODS.map(([v, l]) => `<button data-r="${v}" aria-pressed="${!chartUI.zoom.length && state.range === v}">${l}</button>`).join("")}</span>
+    <span class="clegend">${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
+    ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button></span>`}</div>
+    <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div><div class="cempty" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
+    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div>`;
 }
+const fmtWhen = (d, long) => long ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// Draws history `data` into a chart root made by chartHTML. `span` is the
+// time on screen; the full-screen chart loads more on both sides of it, so
+// it can widen at once while the rest comes. The lines are drawn over the
+// whole data and the view box shows the span; the scales fit what is on
+// screen.
+function renderChart(root, data, span) {
+  const q1 = (sel) => root.querySelector(sel);
+  const big = root.classList.contains("big"), svg = q1(".csvg"), w = 300, h = 90;
+  // A failed load keeps what was there.
+  if (!data && root._data) data = root._data;
+  root._data = data;
+  const c = data && chartView(data), empty = q1(".cempty");
+  q1(".czoom")?.toggleAttribute("hidden", !chartUI.zoom.length);
+  const [vf, vt] = span || (data ? [data.from, data.to] : [0, 0]);
+  if (data) root._span = [vf, vt];
+  // The span on screen, in the custom range fields (local time).
+  const local = (t) => { const d = new Date(t * 1000); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  if (data && q1(".cfrom") && document.activeElement?.closest(".crange") == null) { q1(".cfrom").value = local(vf); q1(".cto").value = local(Math.min(vt, Date.now() / 1000)); }
+  if (c) {
+    const n = c.tA.length, ds = data.to - data.from || 1;
+    const i0 = Math.max(0, Math.floor(((vf - data.from) / ds) * n)), i1 = Math.min(n - 1, Math.ceil(((vt - data.from) / ds) * n));
+    if (!c.tA.slice(i0, i1 + 1).some((v) => v != null)) c.none = true;
+  }
+  empty.hidden = !!c && !c.none;
+  // Nothing to draw: an empty grid with the time axis, so the wheel and
+  // dragging still work, and a word on why it is empty.
+  if (!c || c.none) {
+    empty.textContent = !data ? "No data yet" : (data.points.length ? "No readings in this span" : chartUI.zoom.length ? "No readings in this span" : "No data yet");
+    svg.setAttribute("viewBox", "0 -6 300 102");
+    svg.innerHTML = '<g stroke="rgba(255,255,255,.14)" stroke-width="1">' + [1, 2, 3].map((i) => `<line x1="0" x2="${w}" y1="${(h * i) / 4}" y2="${(h * i) / 4}" vector-effect="non-scaling-stroke"/>`).join("") + "</g>";
+    for (const k of [".cmin", ".cah", ".cmax", ".ytl", ".yhl"]) q1(k).textContent = "";
+    if (data) { timeAxis(root, vf, vt); if (!c) data = { ...data, points: [] }; }
+    else q1(".xax").textContent = "";
+    if (data) wireChart(root, { tA: [], hA: [], eA: [], h, ts: [0, 1], hs: [0, 1], from: data.from, to: data.to });
+    if (data) root._data = data;
+    return;
+  }
+  const { tA, hA, eA } = c, n = tA.length, ds = data.to - data.from || 1;
+  // The scales from the readings on screen.
+  const i0 = Math.max(0, Math.floor(((vf - data.from) / ds) * n) - 1), i1 = Math.min(n - 1, Math.ceil(((vt - data.from) / ds) * n));
+  const vis = data.points.filter((p) => p.ts + data.step >= vf && p.ts <= vt);
+  const hv = [...hA.slice(i0, i1 + 1), ...eA.slice(i0, i1 + 1)].filter((v) => v != null);
+  const lo = vis.length ? Math.min(...vis.map((p) => p.temperature_min)) : c.lo, hi = vis.length ? Math.max(...vis.map((p) => p.temperature_max)) : c.hi;
+  const hl = hv.length ? Math.min(...hv) : c.hl, hh = hv.length ? Math.max(...hv) : c.hh;
+  const ny = big ? 6 : 4, nx = big ? 8 : 4, show = (k) => !chartUI.hide.has(k);
+  const ts = [lo - 0.3, hi + 0.3], hs = [hl - 2, hh + 2];
+  const X = (t) => ((t - data.from) / ds) * w, x0 = X(vf), xw = X(vt) - x0 || w;
+  svg.setAttribute("viewBox", `${x0} -6 ${xw} 102`);
+  const grid = '<g stroke="rgba(255,255,255,.14)" stroke-width="1">' +
+    Array.from({ length: ny - 1 }, (_, i) => `<line x1="${X(data.from - ds)}" x2="${X(data.to + ds)}" y1="${(h * (i + 1)) / ny}" y2="${(h * (i + 1)) / ny}" vector-effect="non-scaling-stroke"/>`).join("") +
+    Array.from({ length: nx - 1 }, (_, i) => `<line y1="0" y2="${h}" x1="${x0 + (xw * (i + 1)) / nx}" x2="${x0 + (xw * (i + 1)) / nx}" vector-effect="non-scaling-stroke"/>`).join("") + "</g>";
+  svg.innerHTML = grid +
+    (show("t") ? `<path d="${sparkPath(tA, w, h, ...ts)}" fill="none" stroke="#ff8a4c" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "") +
+    (show("h") ? `<path d="${sparkPath(hA, w, h, ...hs)}" fill="none" stroke="#5cc8ff" stroke-width="${big ? 2 : 1.5}" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>` : "") +
+    (show("w") ? `<path d="${sparkPath(eA, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "");
+  // Axes at the grid lines: temperature left, humidity right, time below.
+  // The plot spans y -6..96 of its view box.
+  const at = (i) => (((h * i) / ny + 6) / 102) * 100 + "%", qy = Array.from({ length: ny + 1 }, (_, i) => i);
+  q1(".ytl").innerHTML = show("t") ? qy.map((i) => `<span style="top:${at(i)}">${fmt(ts[1] - (i / ny) * (ts[1] - ts[0]))}°</span>`).join("") : "";
+  q1(".yhl").innerHTML = show("h") || show("w") ? qy.map((i) => `<span style="top:${at(i)}">${Math.round(hs[1] - (i / ny) * (hs[1] - hs[0]))}%</span>`).join("") : "";
+  timeAxis(root, vf, vt);
+  q1(".cmin").textContent = fmt(lo) + "° min";
+  const ah = vis.map((p) => absHum(p.temperature, p.humidity)).filter((v) => v != null);
+  q1(".cah").textContent = ah.length ? `water ${fmt(Math.min(...ah))}–${fmt(Math.max(...ah))} g/m³` : "";
+  q1(".cah").style.color = "var(--ok)";
+  q1(".cmax").textContent = fmt(hi) + "° max";
+  wireChart(root, { tA, hA, eA, h, ts, hs, from: data.from, to: data.to });
+}
+function timeAxis(root, vf, vt) {
+  const big = root.classList.contains("big"), nx = big ? 8 : 4, long = vt - vf > 2 * 86400;
+  root.querySelector(".xax").innerHTML = Array.from({ length: nx + 1 }, (_, i) => {
+    const d = new Date((vf + ((vt - vf) * i) / nx) * 1000);
+    return `<span style="left:${(i * 100) / nx}%">${long ? (big ? fmtWhen(d, true) : d.toLocaleDateString([], { month: "short", day: "numeric" })) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`;
+  }).join("");
+}
+// Shows the span a..b of the loaded data at once, without new scales.
+function setView(root, a, b) {
+  const data = root._data, ds = data.to - data.from || 1;
+  root.querySelector(".csvg").setAttribute("viewBox", `${((a - data.from) / ds) * 300} -6 ${((b - a) / ds) * 300} 102`);
+  timeAxis(root, a, b);
+  root._span = [a, b];
+}
+// Records the span on screen as the current zoom, so loads and the other
+// chart follow it.
+function keepSpan(a, b) {
+  const z = Object.assign([Math.floor(a), Math.ceil(b)], { wheel: true });
+  const top = chartUI.zoom[chartUI.zoom.length - 1];
+  if (top && top.wheel) chartUI.zoom[chartUI.zoom.length - 1] = z; else chartUI.zoom.push(z);
+  for (const zb of document.querySelectorAll(".chart .czoom")) zb.hidden = false;
+}
+// One animation frame of the wheel zoom: the span on screen moves part of
+// the way to its target, the drawing follows through the view box, and the
+// time axis with it. When it arrives, the scales fit the new span.
+function glide(root) {
+  const v = root._view, data = root._data;
+  if (!v || !data) return;
+  v.from += (v.tf - v.from) * 0.32; v.to += (v.tt - v.to) * 0.32;
+  const done = Math.abs(v.tf - v.from) + Math.abs(v.tt - v.to) < (v.tt - v.tf) / 3000;
+  if (done) { v.from = v.tf; v.to = v.tt; }
+  setView(root, v.from, v.to);
+  if (done) { root._view = null; renderChart(root, data, [v.tf, v.tt]); return; }
+  v.raf = requestAnimationFrame(() => glide(root));
+}
+// Hover values, zoom by dragging, and the legend and range buttons.
+function wireChart(root, c) {
+  const q1 = (sel) => root.querySelector(sel), box = q1(".sbox"), cross = q1(".cross"), sel = q1(".csel");
+  const big = root.classList.contains("big"), n = c.tA.length;
+  const yPct = (v, [a, b]) => (((c.h - ((v - a) / (b - a || 1)) * c.h) + 6) / 102) * 100;
+  const frac = (e) => { const r = box.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  const tip = q1(".ctip");
+  const reset = () => { cross.hidden = true; tip.hidden = true; };
+  const tOf = (k) => c.from + ((c.to - c.from) * k) / Math.max(1, n - 1);
+  let drag = null;
+  box.onmouseleave = () => { if (!drag) reset(); };
+  box.onmousemove = (e) => {
+    if (drag) {
+      const a = Math.min(drag, frac(e)), b = Math.max(drag, frac(e));
+      sel.hidden = false; sel.style.left = a * 100 + "%"; sel.style.width = (b - a) * 100 + "%";
+      return;
+    }
+    if (root._view) return reset();
+    const [vf, vt] = root._span, at = vf + (vt - vf) * frac(e);
+    const i = Math.round(((at - c.from) / (c.to - c.from || 1)) * (n - 1));
+    let k = -1;
+    for (let d = 0; d < n && k < 0; d++) { if (c.tA[i - d] != null) k = i - d; else if (c.tA[i + d] != null) k = i + d; }
+    if (k < 0) return reset();
+    const t = c.tA[k], hu = c.hA[k], e2 = c.eA[k], x = ((tOf(k) - vf) / (vt - vf)) * 100;
+    if (x < 0 || x > 100) return reset();
+    cross.hidden = false;
+    const [ln, dT, dH, dW] = cross.children;
+    ln.style.left = x + "%";
+    for (const [dot, v, sc, key] of [[dT, t, c.ts, "t"], [dH, hu, c.hs, "h"], [dW, e2, c.hs, "w"]]) {
+      dot.hidden = v == null || chartUI.hide.has(key);
+      if (!dot.hidden) { dot.style.left = x + "%"; dot.style.top = yPct(v, sc) + "%"; }
+    }
+    // The values at that moment, in a tip next to the pointer; it moves to
+    // the other side near the right edge and stays inside the plot.
+    const ah = absHum(t, hu), row = (key, col, txt) => chartUI.hide.has(key) ? "" : `<div><i style="background:${col}"></i>${txt}</div>`;
+    tip.innerHTML = `<b>${fmtWhen(new Date(tOf(k) * 1000), vt - vf > 2 * 86400)}</b>` +
+      row("t", "var(--warm)", fmt(t) + "°") + row("h", "var(--cool)", hu == null ? "–" : Math.round(hu) + "%") + row("w", "var(--ok)", ah == null ? "–" : fmt(ah) + " g/m³");
+    tip.hidden = false;
+    const r = box.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = (px + 14 + tw > r.width ? px - 14 - tw : px + 14) + "px";
+    tip.style.top = Math.min(Math.max(0, py - th / 2), r.height - th) + "px";
+  };
+  box.onmousedown = (e) => {
+    if (e.button === 0) { drag = frac(e); reset(); e.preventDefault(); }
+    // Dragging with the middle button moves the span in time, like
+    // sideways scrolling, and follows the pointer one to one.
+    if (e.button === 1 && root._data) {
+      e.preventDefault();
+      reset();
+      if (root._view) { cancelAnimationFrame(root._view.raf); root._view = null; }
+      const [sf, st] = root._span, span = st - sf, x0 = e.clientX, w0 = box.getBoundingClientRect().width;
+      box.classList.add("panning");
+      root._panning = true;
+      const move = (ev) => {
+        const now = Math.ceil(Date.now() / 1000);
+        const a = Math.max(0, Math.min(sf - ((ev.clientX - x0) / w0) * span, now - span));
+        setView(root, a, a + span);
+        const d = root._data;
+        if ((a < d.from || a + span > Math.min(d.to, now - 60)) && !root._loading) { keepSpan(a, a + span); loadCharts({ only: root }); }
+      };
+      const up = () => {
+        removeEventListener("mousemove", move);
+        box.classList.remove("panning");
+        root._panning = false;
+        const [a, b] = root._span;
+        keepSpan(a, b);
+        renderChart(root, root._data, [a, b]);
+        loadCharts({ only: root });
+      };
+      addEventListener("mousemove", move);
+      addEventListener("mouseup", up, { once: true });
+    }
+  };
+  box.onauxclick = (e) => { if (e.button === 1) e.preventDefault(); };
+  box.onmouseup = (e) => {
+    if (drag == null) return;
+    const a = Math.min(drag, frac(e)), b = Math.max(drag, frac(e));
+    drag = null; sel.hidden = true;
+    const [vf, vt] = root._span, span = vt - vf;
+    if ((b - a) * box.getBoundingClientRect().width < 6 || span * (b - a) < 600) return;
+    chartUI.zoom.push([Math.floor(vf + span * a), Math.ceil(vf + span * b)]);
+    loadCharts();
+  };
+  box.ondblclick = () => { if (chartUI.zoom.length) { chartUI.zoom.pop(); loadCharts(); } };
+  for (const b of root.querySelectorAll(".ranges button")) b.onclick = () => {
+    state.range = b.dataset.r; localStorage.setItem("range", state.range); chartUI.zoom = []; loadCharts();
+  };
+  for (const b of root.querySelectorAll(".ser")) b.onclick = () => {
+    const k = b.dataset.s;
+    chartUI.hide.has(k) ? chartUI.hide.delete(k) : chartUI.hide.add(k);
+    for (const r of document.querySelectorAll(".chart")) { for (const x of r.querySelectorAll(`.ser[data-s="${k}"]`)) x.setAttribute("aria-pressed", !chartUI.hide.has(k)); if (r._data) renderChart(r, r._data, r._span); }
+  };
+  const z = q1(".czoom"); if (z) z.onclick = () => { chartUI.zoom = []; loadCharts(); };
+  const apply = q1(".capply");
+  if (apply) apply.onclick = (e) => {
+    e.preventDefault();
+    const a = Date.parse(q1(".cfrom").value) / 1000, b = Date.parse(q1(".cto").value) / 1000;
+    if (!(a < b)) return;
+    chartUI.zoom.push([Math.floor(a), Math.ceil(b)]);
+    loadCharts();
+  };
+  // The wheel widens the span (more general) or narrows it (more detail)
+  // around the time under the pointer; sideways scrolling, or Shift with
+  // the wheel, moves the span in time. The drawing glides there at once
+  // from the data already loaded; when the span runs past it, or the
+  // wheel stops, the history for the new span loads.
+  box.onwheel = (e) => {
+    e.preventDefault();
+    const now = Math.ceil(Date.now() / 1000), [sf, st] = root._span;
+    const v = root._view || (root._view = { from: sf, to: st, tf: sf, tt: st });
+    const f = frac(e), span = v.tt - v.tf, px = e.deltaMode === 1 ? 16 : 1;
+    let dx = e.deltaX * px, dy = e.deltaY * px;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    let a, b;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      // Sideways: move the span in time, at the same scale.
+      a = v.tf + (dx / box.getBoundingClientRect().width) * span; b = a + span;
+    } else {
+      const next = Math.min(Math.max(span * Math.exp(dy * 0.002), 600), now);
+      a = v.tf + span * f - next * f; b = a + next;
+    }
+    const w2 = b - a;
+    if (b > now) { b = now; a = b - w2; }
+    if (a < 0) { a = 0; b = w2; }
+    v.tf = a; v.tt = b;
+    reset();
+    if (!v.raf) v.raf = requestAnimationFrame(() => { v.raf = 0; glide(root); });
+    keepSpan(a, b);
+    const d = root._data;
+    clearTimeout(wheelTimer);
+    if (d && (a < d.from || b > Math.min(d.to, now - 60)) && !root._loading) loadCharts({ only: root });
+    else wheelTimer = setTimeout(() => loadCharts({ only: root }), 220);
+  };
+  const x = q1(".cexpand"); if (x) x.onclick = openChart;
+  const cl = q1(".cclose"); if (cl) cl.onclick = closeChart;
+  reset();
+}
+// What the chart shows: the zoomed span or the chosen range. Both charts
+// load one more span on each side of it, so they can widen and move at
+// once.
+function chartSpan(big) {
+  const now = Math.floor(Date.now() / 1000) + 1, z = chartUI.zoom[chartUI.zoom.length - 1];
+  const span = z ? [z[0], z[1]] : [state.range === "all" ? 0 : now - Number(state.range), now];
+  const s = span[1] - span[0];
+  return { span, load: [Math.max(0, span[0] - s), Math.min(now, span[1] + s)], points: big ? 2000 : 900 };
+}
+let chartSensor = null, wheelTimer = null;
+// Fetches and draws every chart on the page: the panel's and, when open,
+// the full-screen one. A newer load wins over one still on its way.
+async function loadCharts(opts = {}) {
+  if (!chartSensor) return;
+  for (const root of document.querySelectorAll(".chart")) {
+    if (opts.only && root !== opts.only) continue;
+    const big = root.classList.contains("big");
+    for (const b of root.querySelectorAll(".ranges button")) b.setAttribute("aria-pressed", !chartUI.zoom.length && state.range === b.dataset.r);
+    const { span, load, points } = chartSpan(big), req = (root._req = (root._req || 0) + 1);
+    root._loading = true;
+    let data = null;
+    try { data = await getJSON(`api/history?sensor=${encodeURIComponent(chartSensor)}&from=${load[0]}&to=${load[1]}&points=${points}`); } catch {}
+    if (req !== root._req) continue;
+    root._loading = false;
+    // While the wheel glides, keep its span: the new data only fills in.
+    if (root._view) { renderChart(root, data, root._span); root._view.raf || (root._view.raf = requestAnimationFrame(() => { root._view && (root._view.raf = 0); glide(root); })); }
+    else renderChart(root, data, root._panning ? root._span : span);
+  }
+}
+async function drawChart(id) {
+  chartSensor = id;
+  await loadCharts();
+}
+function openChart() {
+  if (!chartSensor) return;
+  closeChart();
+  const room = state.plan.rooms.find((r) => r.id === state.sel);
+  const full = el("div", { class: "chartfull", role: "dialog", "aria-label": "Chart" });
+  full.innerHTML = `<h2>${esc(room?.name || "")} <small>${esc(chartSensor)}</small></h2><div class="chart big">${chartHTML(true)}</div><p class="chint">Drag over the chart to zoom into a span, scroll to see more or less around the pointer, scroll sideways, use Shift or drag with the middle button to move in time, double-click to step back. Pick any span above. Click a series to hide it.</p>`;
+  document.body.append(full);
+  document.body.classList.add("noscroll");
+  loadCharts();
+}
+function closeChart() {
+  document.querySelector(".chartfull")?.remove();
+  document.body.classList.remove("noscroll");
+  loadCharts();
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".chartfull")) closeChart(); });
 
 // ---------- air conditioners ----------
 const MODE_ICONS = { HEAT: ["i-sun", "Heat"], COOL: ["i-snow", "Cool"], AUTO: ["i-auto", "Auto"], DRY: ["i-dry", "Dry"], FAN: ["i-fan", "Fan"] };
@@ -1625,7 +1980,7 @@ async function loadSensors() {
   st.classList.toggle("bad", !d.scanning);
 }
 async function loadTimeline() {
-  const d = await getJSON("api/timeline?hours=24&points=96");
+  const d = await getJSON(`api/timeline?range=${state.span}&points=96`);
   const n = Math.round((d.to - d.from) / d.step), t = {}, h = {};
   for (const [id, buckets] of Object.entries(d.sensors)) {
     t[id] = new Array(n).fill(null);
@@ -1653,6 +2008,7 @@ async function loadUser() {
 
 function select(id) {
   state.sel = id;
+  state.acSel = null;
   localStorage.setItem("room", id);
   drawPlan();
   drawDetail();
@@ -1735,7 +2091,7 @@ async function scene() {
     air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
     top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
     legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },
-    timeline: tl && { n: tl.n, idx: state.idx, live: state.idx >= tl.n - 1, series: sp.series.map(r4), lo: r4(sp.lo), hi: r4(sp.hi) },
+    timeline: tl && { n: tl.n, from: tl.from, step: tl.step, idx: state.idx, live: state.idx >= tl.n - 1, series: sp.series.map(r4), lo: r4(sp.lo), hi: r4(sp.hi) },
     panel,
     chart,
   };
@@ -1781,6 +2137,16 @@ async function start() {
   }
   const scrub = $("#scrub");
   scrub.addEventListener("input", () => { state.idx = +scrub.value; drawHeat(); drawPlan(); drawTop(); drawSpark(); drawDetail(); });
+  const spanSel = $("#span");
+  spanSel.innerHTML = PERIODS.map(([v, l]) => `<option value="${v}">${l === "All" ? "All data" : l}</option>`).join("");
+  spanSel.value = state.span;
+  spanSel.addEventListener("change", async () => {
+    state.span = spanSel.value;
+    localStorage.setItem("span", state.span);
+    state.timeline = null;
+    await loadTimeline().catch(() => {});
+    drawHeat(); drawPlan(); drawTop(); drawSpark(); drawDetail();
+  });
   let timer = null;
   $("#play").addEventListener("click", (e) => {
     const btn = e.currentTarget, n = state.timeline?.n;

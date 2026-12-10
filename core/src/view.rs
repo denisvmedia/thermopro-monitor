@@ -184,6 +184,10 @@ pub struct ViewIn {
     pub sel: Option<String>,
     #[serde(default)]
     pub layout: Option<Layout>,
+    /// Columns of heat map samples; the parity scenes use [`HEAT_COLS`],
+    /// the app asks for more to draw a smooth map.
+    #[serde(default)]
+    pub heat_cols: Option<usize>,
 }
 
 /// Everything a scene is built from.
@@ -290,6 +294,10 @@ pub struct Legend {
 #[derive(Debug, Clone, Serialize)]
 pub struct TimelineOut {
     pub n: usize,
+    /// The start of the first step and the step, in seconds: the period
+    /// the timeline covers is `n * step` from `from`.
+    pub from: f64,
+    pub step: f64,
     pub idx: usize,
     pub live: bool,
     pub series: Vec<Option<f64>>,
@@ -531,6 +539,7 @@ pub struct Plan {
 
 struct Timeline {
     n: usize,
+    from: f64,
     step: f64,
     t: Vec<(String, Vec<Option<f64>>)>,
     h: Vec<(String, Vec<Option<f64>>)>,
@@ -585,6 +594,7 @@ impl<'a> Model<'a> {
             }
             Timeline {
                 n,
+                from: d.from,
                 step: d.step,
                 t,
                 h,
@@ -991,6 +1001,8 @@ impl<'a> Model<'a> {
         let idx = self.idx.unwrap_or(0);
         Some(TimelineOut {
             n: tl.n,
+            from: tl.from,
+            step: tl.step,
             idx,
             live: idx + 1 >= tl.n,
             series: series.into_iter().map(|v| v.map(r4)).collect(),
@@ -999,16 +1011,29 @@ impl<'a> Model<'a> {
         })
     }
 
+    /// The sensor whose readings the selected room's panel shows, and whose
+    /// history its chart needs.
+    pub fn panel_sensor(&self) -> Option<String> {
+        let room = self.room(self.sel.as_deref())?;
+        self.input
+            .sensors
+            .sensors
+            .iter()
+            .find(|x| self.sensor_place(&x.sensor).room.as_deref() == Some(&room.id))
+            .map(|s| s.sensor.clone())
+    }
+
     fn panel(&self) -> (Option<Value>, Option<Chart>) {
         let Some(room) = self.room(self.sel.as_deref()) else {
             return (None, None);
         };
+        let panel_sensor = self.panel_sensor();
         let s = self
             .input
             .sensors
             .sensors
             .iter()
-            .find(|x| self.sensor_place(&x.sensor).room.as_deref() == Some(&room.id));
+            .find(|x| Some(&x.sensor) == panel_sensor.as_ref());
         let acs: Vec<String> = self
             .input
             .ac
@@ -1105,13 +1130,14 @@ impl<'a> Model<'a> {
 
     pub fn scene(&self) -> Scene {
         let vb = self.plan.view_box;
-        let rows = (js_round((HEAT_COLS as f64 * vb[3]) / vb[2]) as usize).max(1);
+        let cols = self.input.view.heat_cols.unwrap_or(HEAT_COLS).max(1);
+        let rows = (js_round((cols as f64 * vb[3]) / vb[2]) as usize).max(1);
         let placed = self.heat_sensors();
-        let mut cells = Vec::with_capacity(rows * HEAT_COLS);
+        let mut cells = Vec::with_capacity(rows * cols);
         for j in 0..rows {
-            for i in 0..HEAT_COLS {
+            for i in 0..cols {
                 let p = [
-                    vb[0] + ((i as f64 + 0.5) * vb[2]) / HEAT_COLS as f64,
+                    vb[0] + ((i as f64 + 0.5) * vb[2]) / cols as f64,
                     vb[1] + ((j as f64 + 0.5) * vb[3]) / rows as f64,
                 ];
                 let cell = self.room_at(p).and_then(|room| {
@@ -1236,11 +1262,7 @@ impl<'a> Model<'a> {
                     selected: Some(&r.id) == self.sel.as_ref(),
                 })
                 .collect(),
-            heat: Heat {
-                cols: HEAT_COLS,
-                rows,
-                cells,
-            },
+            heat: Heat { cols, rows, cells },
             pins,
             air_conditioners,
             top: self.top_items(),

@@ -1903,6 +1903,8 @@
  },
  "timeline": {
   "n": 96,
+  "from": 1796764500,
+  "step": 900,
   "idx": 95,
   "live": true,
   "series": [

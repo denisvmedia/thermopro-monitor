@@ -1,0 +1,55 @@
+name: ThermoProMonitor
+options:
+  bundleIdPrefix: uk.vojt.denis
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  ThermoProMonitor:
+    type: application
+    platform: macOS
+    sources:
+      - path: ThermoProMonitor
+      - path: Generated/thermopro_ffi.swift
+        optional: true
+    dependencies:
+      # The Rust core links against these; Swift does not import them all.
+      - sdk: CoreBluetooth.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+    preBuildScripts:
+      - name: Build the Rust core
+        script: '"$SRCROOT/scripts/rust.sh"'
+        basedOnDependencyAnalysis: false
+    info:
+      path: ThermoProMonitor/Info.plist
+      properties:
+        CFBundleDisplayName: ThermoPro Monitor
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.utilities
+        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings.
+    entitlements:
+      path: ThermoProMonitor/ThermoProMonitor.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.device.bluetooth: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.vojt.denis.thermopro-monitor
+        PRODUCT_NAME: ThermoPro Monitor
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Generated
+        OTHER_LDFLAGS: -lthermopro_ffi
+        DEAD_CODE_STRIPPING: YES

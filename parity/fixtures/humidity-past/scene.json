@@ -2386,6 +2386,8 @@
  },
  "timeline": {
   "n": 96,
+  "from": 1796764500,
+  "step": 900,
   "idx": 40,
   "live": false,
   "series": [

@@ -1,0 +1,244 @@
+import SwiftUI
+
+/// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
+/// rooms, the blurred heat map clipped to each room (the blur lets a
+/// neighbor's warmth flow a little past the wall, as on the page), walls,
+/// names, air
+/// conditioners. Sizes are in plan units, tuned on the page for a 440 x 528
+/// plan and scaled by `unit`. The sensor pins are views over the drawing, so
+/// they get the system's material, shadow and tooltip.
+struct PlanView: View {
+    let scene: PlanScene
+    var width: Double = 392
+    var maxHeight: Double = 460
+    /// Whether to mark the selected room; the summary in the menu bar panel does not.
+    var showSelection = true
+    var select: (String?) -> Void
+
+    private var aspect: Double {
+        let vb = scene.viewBox
+        return vb[2] / max(vb[3], 1)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let m = Mapping(viewBox: scene.viewBox, size: geo.size)
+            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, 0.8), 1.25)
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in draw(&ctx, m) }
+                    .contentShape(Rectangle())
+                    .onTapGesture { p in select(roomAt(m.toPlan(p))) }
+                ForEach(scene.pins) { pin in
+                    PinView(pin: pin, selected: showSelection && pin.room != nil && scene.panel?.room == pin.room)
+                        .scaleEffect(k)
+                        .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
+                        .onTapGesture { select(pin.room) }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Floor plan")
+            .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+        }
+        // A GeometryReader in a stack gets no height of its own: give the
+        // plan the height its proportions need for the panel's width.
+        .frame(width: width, height: min(width / aspect, maxHeight))
+    }
+
+    /// The heat samples as an image, one pixel per sample, transparent
+    /// where there is none.
+    private func heatImage() -> Image? {
+        let cols = scene.heat.cols, rows = scene.heat.rows
+        guard cols > 0, rows > 0, scene.heat.cells.count >= cols * rows else { return nil }
+        var px = [UInt8](repeating: 0, count: cols * rows * 4)
+        for (k, cell) in scene.heat.cells.prefix(cols * rows).enumerated() {
+            guard let cell, let c = rgba(cell.color) else { continue }
+            // The page paints each sample as a square three cells wide, so
+            // nine of them overlap at every point: a faint sample (a room
+            // without a sensor) adds up to almost full color.
+            let a = 1 - pow(1 - c.a, 9)
+            // Premultiplied, as the bitmap below says.
+            px[k * 4] = UInt8(c.r * a * 255)
+            px[k * 4 + 1] = UInt8(c.g * a * 255)
+            px[k * 4 + 2] = UInt8(c.b * a * 255)
+            px[k * 4 + 3] = UInt8(a * 255)
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData),
+              let cg = CGImage(width: cols, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cols * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return Image(decorative: cg, scale: 1).resizable().interpolation(.high)
+    }
+
+    private func roomAt(_ p: CGPoint) -> String? {
+        scene.rooms.last(where: { inside(p, $0.points) })?.id
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
+        let placed = Set(scene.pins.compactMap(\.room))
+        let heat = heatImage()
+
+        // Rooms with the heat map, clipped to each room.
+        for room in scene.rooms {
+            let path = m.path(room.points)
+            // The page's dark room color under the heat: the colors keep
+            // their strength in both appearances.
+            ctx.fill(path, with: .color(Palette.roomFill))
+            ctx.drawLayer { layer in
+                layer.clip(to: path)
+                if !placed.contains(room.id) {
+                    let r = path.boundingRect
+                    var hatch = Path()
+                    var d = r.minX - r.height
+                    while d < r.maxX + r.height {
+                        hatch.move(to: CGPoint(x: d, y: r.minY))
+                        hatch.addLine(to: CGPoint(x: d - r.height, y: r.maxY))
+                        d += 7
+                    }
+                    layer.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 1.5)
+                }
+                // The samples as a small picture, scaled up smoothly: the
+                // colors flow from one sample to the next, and a little past
+                // the walls into the next room, as on the page.
+                if let heat {
+                    layer.addFilter(.blur(radius: 8))
+                    layer.addFilter(.saturation(1.2))
+                    layer.draw(heat, in: m.rect(scene.viewBox[0], scene.viewBox[1], scene.viewBox[2], scene.viewBox[3]))
+                }
+            }
+            if showSelection, room.selected {
+                ctx.stroke(path, with: .color(.accentColor), style: StrokeStyle(lineWidth: 5 * unit * m.scale, lineJoin: .round))
+            }
+        }
+        for room in scene.rooms {
+            ctx.stroke(m.path(room.points), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 2.4 * unit * m.scale, lineJoin: .round))
+        }
+        if !scene.outline.isEmpty {
+            ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * unit * m.scale, lineJoin: .round))
+        }
+        for room in scene.rooms {
+            let size = (room.small ? 7 : 9) * unit * m.scale
+            let color: Color = room.outside ? Color(css: "rgba(235,240,255,.85)") : Color(css: "rgba(10,18,28,.7)")
+            let text = Text(room.name).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
+            var c = ctx
+            c.translateBy(x: m.x(room.label[0]), y: m.y(room.label[1]))
+            if room.labelAngle != 0 { c.rotate(by: .degrees(room.labelAngle)) }
+            // The page's text sits on its baseline at the label point.
+            c.draw(text, at: .zero, anchor: UnitPoint(x: 0.5, y: 0.75))
+        }
+
+        for ac in scene.airConditioners { drawAC(&ctx, ac, m, unit) }
+    }
+
+    private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
+        var c = ctx
+        c.translateBy(x: m.x(ac.at[0]), y: m.y(ac.at[1]))
+        c.rotate(by: .degrees(ac.angle))
+        c.scaleBy(x: unit * m.scale, y: unit * m.scale)
+        if ac.past { c.opacity = 0.35 }
+        if ac.on {
+            for (dx, len) in [(-9.0, 24.0), (0, 30), (9, 24)] {
+                var p = Path()
+                p.move(to: CGPoint(x: dx, y: 6))
+                p.addQuadCurve(to: CGPoint(x: dx + dx * 1.4, y: 6 + len), control: CGPoint(x: dx + dx * 0.6, y: 6 + len / 2))
+                c.stroke(p, with: .color(ac.cool ? Palette.cool : Palette.warm), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [3, 7]))
+            }
+        }
+        let body = Path(roundedRect: CGRect(x: -16, y: -5, width: 32, height: 10), cornerRadius: 3)
+        c.fill(body, with: .color(Color(hex: "#f4f7fb")))
+        c.stroke(body, with: .color(Palette.wall), lineWidth: 1.2)
+        c.fill(Path(ellipseIn: CGRect(x: 11 - 1.8, y: -1.8, width: 3.6, height: 3.6)), with: .color(ac.on ? Palette.ok : .gray))
+    }
+}
+
+/// A sensor's reading on the plan.
+struct PinView: View {
+    let pin: Pin
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(Color(css: pin.dot))
+                .frame(width: 7, height: 7)
+                .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 0.5))
+            VStack(spacing: -1) {
+                Text(pin.text)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(selected ? Color(hex: "#0e1622") : pin.stale ? Color(hex: "#8ea3bd") : .white)
+                Text(pin.sub)
+                    .font(.system(size: 8, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(selected ? Color(hex: "#4b5d73") : Color(hex: "#9fb3cb"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        // As on the page: a dark pin, and a white one for the chosen room.
+        .background(selected ? Color.white : pin.stale ? Color(css: "rgba(40,48,60,.86)") : Color(css: "rgba(10,16,26,.86)"), in: Capsule())
+        .overlay(alignment: .topTrailing) {
+            if pin.lowBattery {
+                Image(systemName: "battery.0percent")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(3)
+                    .background(Palette.bad, in: Circle())
+                    .offset(x: 6, y: -6)
+                    .help("Battery low")
+            }
+        }
+        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+        .animation(.snappy, value: pin.text)
+        .help(pin.title)
+    }
+}
+
+/// From plan coordinates (the scene's view box) to the view and back.
+struct Mapping {
+    let viewBox: [Double]
+    let scale: Double
+    let dx: Double
+    let dy: Double
+
+    init(viewBox: [Double], size: CGSize) {
+        self.viewBox = viewBox
+        scale = min(size.width / max(viewBox[2], 1), size.height / max(viewBox[3], 1))
+        dx = (size.width - viewBox[2] * scale) / 2
+        dy = (size.height - viewBox[3] * scale) / 2
+    }
+
+    func x(_ v: Double) -> Double { dx + (v - viewBox[0]) * scale }
+    func y(_ v: Double) -> Double { dy + (v - viewBox[1]) * scale }
+    func rect(_ x0: Double, _ y0: Double, _ w: Double, _ h: Double) -> CGRect {
+        CGRect(x: x(x0), y: y(y0), width: w * scale, height: h * scale)
+    }
+    func path(_ points: [[Double]]) -> Path {
+        var p = Path()
+        for (i, pt) in points.enumerated() {
+            let q = CGPoint(x: x(pt[0]), y: y(pt[1]))
+            if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+        }
+        p.closeSubpath()
+        return p
+    }
+    func toPlan(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: viewBox[0] + (p.x - dx) / scale, y: viewBox[1] + (p.y - dy) / scale)
+    }
+}
+
+/// Whether a point is inside a polygon (even-odd), as `inside` in the core.
+func inside(_ p: CGPoint, _ poly: [[Double]]) -> Bool {
+    var c = false
+    var j = poly.count - 1
+    for i in poly.indices {
+        let (xi, yi, xj, yj) = (poly[i][0], poly[i][1], poly[j][0], poly[j][1])
+        if (yi > p.y) != (yj > p.y), p.x < (xj - xi) * (p.y - yi) / (yj - yi) + xi { c.toggle() }
+        j = i
+    }
+    return c
+}

@@ -39,6 +39,14 @@ struct MainWindow: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    store.editPlan()
+                } label: {
+                    Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                }
+                .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
                     inspector.toggle()
                 } label: {
                     Label("Device", systemImage: "sidebar.trailing")
@@ -52,6 +60,9 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
+        .sheet(isPresented: $store.editingPlan) {
+            PlanEditorSheet().environment(store)
+        }
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)

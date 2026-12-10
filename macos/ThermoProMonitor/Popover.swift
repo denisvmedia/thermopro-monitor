@@ -19,7 +19,7 @@ struct Popover: View {
         .frame(width: 360)
         // A little of the window color over the system material: the panel
         // stays translucent, but less of the desktop shows through.
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.35))
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.15))
     }
 
     @ViewBuilder private var content: some View {

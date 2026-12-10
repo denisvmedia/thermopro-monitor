@@ -21,6 +21,11 @@ struct ThermoProMonitorApp: App {
         }
         .defaultSize(width: 1280, height: 820)
 
+        Window("History", id: ChartWindow.id) {
+            ChartWindow().environment(store).modifier(AppWindow())
+        }
+        .defaultSize(width: 1100, height: 720)
+
         Window("Floor Plan", id: PlanEditorWindow.id) {
             PlanEditorWindow().environment(store).modifier(AppWindow())
         }

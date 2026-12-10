@@ -40,7 +40,7 @@ configuration and runs the same check.
 ## Screenshots
 
 `scripts/screenshots.sh` takes `docs/screenshots/mac-window.png`,
-`mac-popover.png` and `mac-editor.png` from the screen, against a local server with made-up
+`mac-popover.png`, `mac-editor.png` and `mac-chart.png` from the screen, against a local server with made-up
 readings (`scripts/demo/`). It needs screen recording for the shell, so CI
 runs it: put the `ci-screenshots` label on a pull request, and the
 `screenshots` workflow keeps the pictures as an artifact of the run.
@@ -88,6 +88,7 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | `ThermoProMonitor/Popover.swift` | The menu bar panel, tiles, legend |
 | `ThermoProMonitor/Window.swift` | The window: sidebar, timeline, device panel, air conditioner panel |
 | `ThermoProMonitor/PanelView.swift` | The chosen thermometer and its chart |
+| `ThermoProMonitor/ChartWindow.swift` | The chosen room's history in a window of its own |
 | `ThermoProMonitor/AirConditioners.swift` | Air conditioner state and commands |
 | `ThermoProMonitor/SignIn.swift` | The server's sign-in page in a sheet |
 | `ThermoProMonitor/PlanEditor.swift` | The plan editor's window: the drawing and its drags, the inspector |

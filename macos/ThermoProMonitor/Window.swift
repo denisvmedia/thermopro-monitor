@@ -31,13 +31,12 @@ struct MainWindow: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Layer", selection: $store.layer) {
-                    // A segmented control shows either a label's icon or its
-                    // title; the symbol inside the text shows both.
-                    Text("\(Image(systemName: "thermometer.medium")) Temperature").tag("t")
-                    Text("\(Image(systemName: "humidity")) Humidity").tag("h")
+                // Two toggles rather than a segmented picker: a segmented
+                // control in a toolbar shows the titles without the symbols.
+                ControlGroup {
+                    layerToggle("Temperature", "thermometer.medium", "t")
+                    layerToggle("Humidity", "humidity", "h")
                 }
-                .pickerStyle(.segmented)
                 .help("What the plan colors")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -80,6 +79,13 @@ struct MainWindow: View {
             }
         }
         #endif
+    }
+
+    private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {
+        Toggle(isOn: Binding(get: { store.layer == layer }, set: { if $0 { store.layer = layer } })) {
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+        }
+        .toggleStyle(.button)
     }
 
     @ViewBuilder private var inspectorPanel: some View {

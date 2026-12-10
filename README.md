@@ -166,7 +166,13 @@ window on that room. The readings refresh every 30 seconds.
   all the history; Space plays it, and the slider picks a moment.
 - **Device panel**: the chosen thermometer's temperature and its change in
   the last hour, humidity, dew point, water in the air, battery and signal,
-  and its history chart for a range you choose.
+  and its history chart for a range you choose. The button next to the
+  range opens the chart in a window of its own, which can go full screen,
+  with a time axis and the reading under the pointer.
+
+While one of its windows is open, the app has a Dock icon and is in
+Command-Tab, so a window behind another app can be found again; with the
+last one closed, it is back in the menu bar only.
 
 ### Air conditioners in the app
 

@@ -192,6 +192,8 @@ Who may change them follows the server's `--control`:
 a server it opens the server's page in your browser instead, since the plan
 lives in the server's config file there.
 
+<img src="docs/screenshots/mac-editor.png" width="880" alt="The Mac app's plan editor: the example flat with the living room picked and its corners shown, the outer walls around all rooms, thermometers with their readings; on the right the room's name, outside and name settings, and the list of thermometers to place">
+
 - **Rooms.** **Draw Room** and drag a rectangle, or **Add Room** in the
   inspector. Drag a room to move it with its name and thermometers, drag
   its corners to shape it, and double-click a wall to add a corner. Delete

@@ -173,21 +173,16 @@ gh secret set MAS_INSTALLER_CERT_PASSWORD                                      -
 base64 -i ThermoPro_Monitor_Mac_App_Store.provisionprofile \
                                        | gh secret set MAS_PROVISIONING_PROFILE -R "$SIGNING_REPO" --env mac-app-store
 gh secret set ASC_API_KEY       -R "$SIGNING_REPO" --env mac-app-store < AuthKey_XXXXXXXXXX.p8
-gh secret set ASC_API_KEY_ID    -R "$SIGNING_REPO" --env mac-app-store
-gh secret set ASC_API_ISSUER_ID -R "$SIGNING_REPO" --env mac-app-store
-gh variable set MAS_TEAM_ID     -R "$SIGNING_REPO" --env mac-app-store --body G663WAP3L2
-gh variable set MAS_BUNDLE_ID   -R "$SIGNING_REPO" --env mac-app-store --body uk.vojt.denis.thermopro-monitor
-gh variable set MAS_APP_ID      -R "$SIGNING_REPO" --env mac-app-store --body 6845429620
 
 # Direct download: repository secrets
 base64 -i DeveloperIDApplication.p12 | gh secret set APPLE_CERTIFICATE_BASE64 -R "$SIGNING_REPO"
 gh secret set APPLE_CERTIFICATE_PASSWORD -R "$SIGNING_REPO"
-gh secret set APPLE_SIGNING_IDENTITY     -R "$SIGNING_REPO"   # Developer ID Application: <name> (<Team ID>)
-gh secret set APPLE_TEAM_ID              -R "$SIGNING_REPO"
 gh secret set APPLE_API_KEY              -R "$SIGNING_REPO" < AuthKey_XXXXXXXXXX.p8
-gh secret set APPLE_API_KEY_ID           -R "$SIGNING_REPO"
-gh secret set APPLE_API_ISSUER_ID        -R "$SIGNING_REPO"
 ```
+
+When replacing a certificate or API key later, also update the matching
+identity, Team ID, key ID, and issuer ID from the configuration table if
+they have changed.
 
 To see the exact name for `APPLE_SIGNING_IDENTITY`:
 

@@ -266,9 +266,9 @@ if not (loose_icon or asset_icon):
     raise SystemExit("App Store upload requires an app icon configured in Info.plist and included in the app's Resources")
 PY
     API_PRIVATE_KEYS_DIR="$work_dir" xcrun altool --validate-app -f "$package" \
-      --type macos --apiKey "$api_key_id" --apiIssuer "$api_issuer_id"
+      --type osx --apiKey "$api_key_id" --apiIssuer "$api_issuer_id"
     API_PRIVATE_KEYS_DIR="$work_dir" xcrun altool --upload-package "$package" \
-      --type macos --apple-id "$MAS_APP_ID" --bundle-id "$bundle_id" \
+      --type osx --apple-id "$MAS_APP_ID" --bundle-id "$bundle_id" \
       --bundle-short-version-string "$APP_VERSION" --bundle-version "$APP_BUILD_NUMBER" \
       --apiKey "$api_key_id" --apiIssuer "$api_issuer_id"
   fi

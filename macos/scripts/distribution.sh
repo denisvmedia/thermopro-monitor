@@ -149,6 +149,9 @@ if [[ "$target" != unsigned ]]; then
   security import "$work_dir/app.p12" -k "$keychain" -P "$app_password" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
   unset app_password keychain_password
+  # Include rejected identities to explain signing setup failures in the job log.
+  security find-identity -p codesigning "$keychain" || true
+  security find-certificate -a -Z "$keychain" || true
   security find-identity -v -p codesigning "$keychain" > "$work_dir/app-identities"
   if [[ "$target" == developer-id ]]; then
     app_identity=$(find_identity "$work_dir/app-identities" developer-id)
@@ -219,9 +222,11 @@ app="$here/build/distribution/Build/Products/Release/ThermoPro Monitor.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
 lipo "$app/Contents/MacOS/ThermoPro Monitor" -verify_arch arm64 x86_64
 codesign --verify --deep --strict --verbose=2 "$app"
+# Exercise these commands in PR builds too; ad-hoc signatures have no
+# certificate chain, so only distribution builds check its contents below.
+codesign --display --extract-certificates="$work_dir/signed-" "$app"
+codesign --display --entitlements - --xml "$app" > "$work_dir/signed-entitlements.plist"
 if [[ "$target" != unsigned ]]; then
-  codesign --display --extract-certificates "$work_dir/signed-" "$app"
-  codesign --display --entitlements - --xml "$app" > "$work_dir/signed-entitlements.plist"
   python3 - "$work_dir" "$app_identity" "$target" <<'PY'
 import hashlib, pathlib, plistlib, sys
 directory, identity, target = sys.argv[1:]

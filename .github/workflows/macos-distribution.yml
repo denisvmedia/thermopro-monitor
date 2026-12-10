@@ -1,0 +1,162 @@
+name: macOS distribution
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos-distribution.yml
+      - macos/**
+      - ffi/**
+      - core/**
+      - Cargo.toml
+      - Cargo.lock
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Distribution channel
+        type: choice
+        options: [developer-id, mac-app-store]
+        required: true
+      version:
+        description: App version, for example 0.1.0
+        type: string
+        required: true
+      upload:
+        description: Upload the Mac App Store package to App Store Connect
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-distribution-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target || 'unsigned' }}
+  cancel-in-progress: false
+
+jobs:
+  check-branch:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'Run macOS distribution from the main branch.' >&2
+          exit 1
+
+  unsigned:
+    name: Universal app build
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      APP_VERSION: 0.1.0
+      APP_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check build inputs
+        run: bash macos/scripts/distribution.sh check unsigned
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> macos/build/rust
+      - run: brew install xcodegen
+      - name: Build both architectures without distribution credentials
+        run: bash macos/scripts/distribution.sh build unsigned
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-unsigned-${{ github.run_number }}
+          path: macos/dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary signing files
+        if: always()
+        run: bash macos/scripts/distribution.sh cleanup
+
+  developer-id:
+    name: Developer ID and notarization
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'developer-id'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      UPLOAD_TO_APP_STORE: ${{ inputs.upload }}
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check signing inputs
+        run: bash macos/scripts/distribution.sh check developer-id
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> macos/build/rust
+      - run: brew install xcodegen
+      - name: Sign, notarize and staple the universal app
+        run: bash macos/scripts/distribution.sh build developer-id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-developer-id-${{ github.run_number }}
+          path: macos/dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove temporary signing files
+        if: always()
+        run: bash macos/scripts/distribution.sh cleanup
+
+  mac-app-store:
+    name: Mac App Store package
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'mac-app-store'
+    environment: mac-app-store
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      UPLOAD_TO_APP_STORE: ${{ inputs.upload }}
+      MAS_BUNDLE_ID: ${{ vars.MAS_BUNDLE_ID }}
+      MAS_TEAM_ID: ${{ vars.MAS_TEAM_ID }}
+      MAS_APP_ID: ${{ vars.MAS_APP_ID }}
+      MAS_APP_CERT_P12: ${{ secrets.MAS_APP_CERT_P12 }}
+      MAS_APP_CERT_PASSWORD: ${{ secrets.MAS_APP_CERT_PASSWORD }}
+      MAS_INSTALLER_CERT_P12: ${{ secrets.MAS_INSTALLER_CERT_P12 }}
+      MAS_INSTALLER_CERT_PASSWORD: ${{ secrets.MAS_INSTALLER_CERT_PASSWORD }}
+      MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+      ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check signing inputs
+        run: bash macos/scripts/distribution.sh check mac-app-store
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> macos/build/rust
+      - run: brew install xcodegen
+      - name: Sign and package the universal app
+        run: bash macos/scripts/distribution.sh build mac-app-store
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app-store-${{ github.run_number }}
+          path: macos/dist/*.pkg
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove temporary signing files
+        if: always()
+        run: bash macos/scripts/distribution.sh cleanup

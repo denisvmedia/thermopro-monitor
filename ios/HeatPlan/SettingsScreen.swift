@@ -79,6 +79,7 @@ struct SettingsScreen: View {
         do {
             store.showDemo(false)
             try store.useConfig(plan.data)
+            store.welcomeDone()
             dismiss()
         } catch {
             problem = Store.text(error)

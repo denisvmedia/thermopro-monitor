@@ -270,6 +270,8 @@ final class Store {
         guard demo != on else { return }
         demo = on
         idx = nil
+        // Its thermometers are not the person's own.
+        device = nil
         restart()
     }
 
@@ -357,6 +359,9 @@ final class Store {
         try Task.checkCancellation()
         serverURL = info.url
         source = .server
+        demo = false
+        // Whoever chose a server has set the app up.
+        welcomeDone()
         UserDefaults.standard.set(serverURL, forKey: "serverURL")
         UserDefaults.standard.set(source.rawValue, forKey: "source")
         restart()
@@ -367,6 +372,7 @@ final class Store {
     func useBluetooth() {
         guard source != .local else { return }
         source = .local
+        demo = false
         UserDefaults.standard.set(source.rawValue, forKey: "source")
         restart()
     }

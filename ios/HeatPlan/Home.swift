@@ -29,6 +29,10 @@ struct Home: View {
                 SignInSheet(url: url).environment(store)
             }
         }
+        .onChange(of: store.source) {
+            // Another source has other thermometers.
+            store.device = nil
+        }
         .onAppear {
             if Pictures.screen == "settings" { settings = true }
             if Pictures.screen == "editor" { editing = true }

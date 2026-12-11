@@ -1,8 +1,25 @@
 import SwiftUI
 
+/// What the pictures have of the full version: all of it, or with
+/// `-snapshotFree YES` the free version with the example home, which has
+/// only four thermometers, so two are shown. Only a debug build takes
+/// pictures of the full version without the purchase.
+@MainActor
+enum Pictures {
+    #if DEBUG
+    static let screen = UserDefaults.standard.string(forKey: "snapshot")
+    static let free = screen != nil && UserDefaults.standard.bool(forKey: "snapshotFree")
+    #else
+    static let screen: String? = nil
+    static let free = false
+    #endif
+    static var full: Bool? { screen.map { _ in !free } }
+    static var limit: Int? { free ? 2 : nil }
+}
+
 /// Shows the window or the menu bar panel for a screenshot:
 /// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
-/// the floor plan editor, `chart` for a room's history, `settings`, or `welcome`) opens it once the
+/// the floor plan editor, `chart` for a room's history, `settings`, `full` for the purchase, or `welcome`) opens it once the
 /// scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials
@@ -23,7 +40,7 @@ enum Screenshots {
         case "chart": window(MainWindow.id) { store.chartOpen = true }
         case "about": window(AboutWindow.id, resize: false)
         case "welcome": window(WelcomeWindow.id, resize: false)
-        case "settings": window("com_apple_SwiftUI_Settings", resize: false)
+        case "settings", "full": window("com_apple_SwiftUI_Settings", resize: false)
         default: window(MainWindow.id)
         }
     }
@@ -109,11 +126,13 @@ enum Screenshots {
 /// Opens the main window at launch for `-snapshotScreen window`: the menu
 /// bar label is the one view that exists at launch.
 struct ScreenshotOpener: ViewModifier {
+    let store: Store
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content.task {
+            if Pictures.free { store.showDemo(true) }
             if Screenshots.kind == "window" {
                 openWindow(id: MainWindow.id)
             } else if Screenshots.kind == "editor" {
@@ -124,7 +143,7 @@ struct ScreenshotOpener: ViewModifier {
                 openWindow(id: WelcomeWindow.id)
             } else if Screenshots.kind == "about" {
                 openWindow(id: AboutWindow.id)
-            } else if Screenshots.kind == "settings" {
+            } else if Screenshots.kind == "settings" || Screenshots.kind == "full" {
                 openSettings()
             }
         }

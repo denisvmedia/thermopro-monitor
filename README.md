@@ -132,7 +132,8 @@ The Mac app is called **HeatPlan**.
 The app is the whole setup. It listens to the thermometers over this Mac's
 Bluetooth and keeps their history in SQLite on this Mac, in
 `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
-No server is needed, and the app does not use the network.
+No server is needed, and the app uses the network only to ask the App Store
+about the purchase.
 
 The first start opens a welcome window. It asks for Bluetooth access, shows
 the thermometers as the app hears them, and leads to the floor plan
@@ -150,12 +151,17 @@ Spotlight shows its window.
 - **Reset everything…** in Settings, Advanced deletes the plan, the names and
   all settings, and the recorded history if you ask for it. The app then
   starts again as new.
+- The app is free for up to four thermometers. One purchase opens the rest,
+  here and in [HeatPlan on an iPhone and iPad](#the-iphone-and-ipad-app) with
+  the same Apple Account: more thermometers, the history as a CSV file, and a
+  server. The history of the thermometers that are not shown is recorded too.
 - There are no air conditioners: they need the air conditioner service,
   which only a server is pointed at.
 
 ### With a server
 
-The app can read a thermopro-monitor that runs elsewhere instead. The
+The app can read a thermopro-monitor that runs elsewhere instead, as a part
+of the full version. The
 history, the plan and the names then come from the server, and nothing is
 kept on this Mac. The server records also while the Mac sleeps.
 
@@ -305,7 +311,8 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
   chosen in Settings. Settings also saves the whole history as a **CSV file**.
   The Mac app has both too.
 - The app is free for up to four thermometers. One purchase opens the rest:
-  more thermometers, widgets, the CSV file and a server.
+  more thermometers, widgets, the CSV file and a server. The same purchase
+  opens the full version of the Mac app.
 - **Widgets** show one room, the plan, or inside and outside on the lock
   screen. They always say when the reading was heard: over Bluetooth new ones
   come only while the app is open. With a server the widgets ask it

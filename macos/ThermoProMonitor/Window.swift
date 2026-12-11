@@ -155,6 +155,7 @@ struct DeviceList: View {
                         }
                         .tag(Device.sensor(pin.sensor))
                     }
+                    HiddenThermometers()
                 }
                 if !scene.airConditioners.isEmpty {
                     Section("Air conditioners") {

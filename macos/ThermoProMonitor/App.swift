@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ThermoProMonitorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store()
+    @State private var purchase = Purchase()
 
     var body: some Scene {
         MenuBarExtra {
@@ -19,8 +20,10 @@ struct ThermoProMonitorApp: App {
                     Label(store.menuTitle, systemImage: store.menuIcon).labelStyle(.titleAndIcon)
                 }
             }
-            .modifier(ScreenshotOpener())
+            .modifier(ScreenshotOpener(store: store))
             .modifier(WelcomeOpener(store: store))
+            // The one view that exists from the start.
+            .task { purchase.follow(store) }
         }
         .menuBarExtraStyle(.window)
 
@@ -33,7 +36,7 @@ struct ThermoProMonitorApp: App {
         .commandsRemoved()
 
         Window("HeatPlan", id: MainWindow.id) {
-            MainWindow().environment(store).modifier(AppWindow())
+            MainWindow().environment(store).environment(purchase).modifier(AppWindow())
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
@@ -53,7 +56,7 @@ struct ThermoProMonitorApp: App {
         .defaultSize(width: 1440, height: 940)
 
         Settings {
-            SettingsView().environment(store).modifier(AppWindow())
+            SettingsView().environment(store).environment(purchase).modifier(AppWindow())
         }
     }
 }
@@ -105,7 +108,8 @@ struct SettingsView: View {
                     Text("Inside, average").tag("")
                     ForEach(store.sensors, id: \.id) { Text($0.title).tag($0.id) }
                     if !store.menuSensor.isEmpty, !store.sensors.contains(where: { $0.id == store.menuSensor }) {
-                        Text("\(store.menuSensor) (not heard yet)").tag(store.menuSensor)
+                        let hidden = store.thermometers.contains { $0.id == store.menuSensor }
+                        Text("\(store.menuSensor) (\(hidden ? "not shown" : "not heard yet"))").tag(store.menuSensor)
                     }
                 }
                 .disabled(store.menuIconOnly)
@@ -117,6 +121,8 @@ struct SettingsView: View {
             if let error = store.error {
                 Text(error).foregroundStyle(.red).font(.callout)
             }
+
+            FullVersionSettings()
 
             AdvancedSettings()
 

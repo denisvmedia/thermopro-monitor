@@ -57,7 +57,9 @@ own, and they share a folder with the app through an app group.
 ## Once: the purchase
 
 The app is free, and one purchase opens the full version: more than four
-thermometers, widgets, the CSV file and an own server.
+thermometers, widgets, the CSV file and an own server. The Mac app has the
+same limits and sells the same product, so whoever buys it on one device has
+it on the others with the same Apple Account.
 
 1. App Store Connect, **Business**: accept the agreement for paid apps and
    fill in the bank and tax forms. Without it the app gets no price.
@@ -71,8 +73,8 @@ thermometers, widgets, the CSV file and an own server.
 4. Add the purchase to the first version that you submit. Apple reviews the
    first purchase only together with a version of the app.
 
-In a simulator, `ios/HeatPlan.storekit` stands in for the App Store, with a
-made-up price. In TestFlight a purchase costs nothing.
+In a simulator, `ios/HeatPlan.storekit` stands in for the App Store. Its
+price is only for tests. In TestFlight a purchase costs nothing.
 
 ## Each release
 
@@ -125,8 +127,9 @@ What to check on a device:
 > - Send your plan between your Mac, iPhone and iPad as a file.
 >
 > The free version shows up to four thermometers. One purchase, with no
-> subscription, opens the full version: as many thermometers as you have,
-> widgets, the CSV file, and your own thermopro-monitor server.
+> subscription, opens the full version on your iPhone, iPad and Mac: as many
+> thermometers as you have, widgets, the CSV file, and your own
+> thermopro-monitor server.
 >
 > Works with ThermoPro TP357, TP357S, TP358, TP358S, TP359, TP393 and similar.
 >

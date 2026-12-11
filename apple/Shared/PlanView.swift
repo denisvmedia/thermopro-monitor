@@ -41,7 +41,7 @@ struct PlanView: View {
             let near = CGRect(origin: .zero, size: geo.size).insetBy(dx: -30, dy: -20)
             let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, pins.lowerBound), pins.upperBound)
             ZStack(alignment: .topLeading) {
-                Canvas { ctx, _ in draw(&ctx, m) }
+                Canvas { ctx, size in draw(&ctx, m, size) }
                     .contentShape(Rectangle())
                     .onTapGesture { p in
                         // An air conditioner, or else the room's thermometer,
@@ -81,8 +81,10 @@ struct PlanView: View {
         }?.name
     }
 
-    private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
+    private func draw(_ ctx: inout GraphicsContext, _ m: Mapping, _ area: CGSize) {
         let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
+        // Up close the walls grow slower than the rooms.
+        let wall = unit * m.scale / sqrt(zoom.scale)
         let placed = Set(scene.pins.compactMap(\.room))
         let heat = HeatPicture.image(for: scene).map { Image(decorative: $0, scale: 1).resizable().interpolation(.high) }
 
@@ -117,10 +119,10 @@ struct PlanView: View {
             }
         }
         for room in scene.rooms {
-            ctx.stroke(m.path(room.points), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 2.4 * unit * m.scale, lineJoin: .round))
+            ctx.stroke(m.path(room.points), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 2.4 * wall, lineJoin: .round))
         }
         if !scene.outline.isEmpty {
-            ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * unit * m.scale, lineJoin: .round))
+            ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * wall, lineJoin: .round))
         }
         for room in scene.rooms {
             let plain = (room.small ? 7 : 9) * unit * m.scale
@@ -139,8 +141,25 @@ struct PlanView: View {
             if room.labelAngle != 0 { c.rotate(by: .degrees(room.labelAngle)) }
             // The page's text sits on its baseline at the label point.
             c.draw(text, at: .zero, anchor: UnitPoint(x: 0.5, y: 0.75))
+            if zoom.scale > 1 { sign(room, color, &ctx, m, area) }
         }
 
+    }
+
+    /// Up close, a room whose name and reading are out of view has them in
+    /// the middle of the part that is in view.
+    private func sign(_ room: Room, _ color: Color, _ ctx: inout GraphicsContext, _ m: Mapping, _ size: CGSize) {
+        let view = CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 10)
+        let pin = scene.pins.first { $0.room == room.id }
+        guard !view.contains(CGPoint(x: m.x(room.label[0]), y: m.y(room.label[1]))),
+              !(pin.map { view.contains(CGPoint(x: m.x($0.at[0]), y: m.y($0.at[1]))) } ?? false) else { return }
+        let part = m.path(room.points).boundingRect.intersection(view)
+        let at = CGPoint(x: part.midX, y: part.midY)
+        let text = ctx.resolve(Text([room.name, pin?.text].compactMap { $0 }.joined(separator: "  "))
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(color))
+        let needs = text.measure(in: CGSize(width: 1000, height: 100))
+        guard !part.isNull, part.width > needs.width + 8, part.height > needs.height + 4, inside(m.toPlan(at), room.points) else { return }
+        ctx.draw(text, at: at)
     }
 
     /// The air conditioners, over the drawing: the airflow of one that is

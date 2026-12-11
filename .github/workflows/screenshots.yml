@@ -1,7 +1,7 @@
 name: screenshots
 
-# The Mac app's screenshots for the docs, taken from the screen of a runner
-# against made-up readings. A macOS runner is slow and costly, so this runs
+# The apps' screenshots: the Mac app's from the screen of a runner, the
+# iPhone and iPad app's from the simulators, all with made-up readings. A macOS runner is slow and costly, so this runs
 # only on a pull request with the ci-screenshots label: when the label is
 # added, and on each push while it stays. The pictures come out as an
 # artifact; a person looks at them and commits them.
@@ -25,4 +25,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mac-screenshots
+          path: ${{ runner.temp }}/screenshots
+
+  ios:
+    if: contains(github.event.pull_request.labels.*.name, 'ci-screenshots')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install xcodegen
+      - run: ios/scripts/screenshots.sh "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
           path: ${{ runner.temp }}/screenshots

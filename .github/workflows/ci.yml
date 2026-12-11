@@ -59,6 +59,27 @@ jobs:
       - run: macos/scripts/editor-test.sh
       - run: macos/scripts/chart-test.sh
 
+  # The iPhone and iPad app for a device, without signing.
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> ios/build/rust"
+      - run: brew install xcodegen
+      - run: ios/scripts/rust.sh
+      - run: xcodegen generate
+        working-directory: ios
+      - run: >-
+          xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Release
+          -sdk iphoneos -destination generic/platform=iOS
+          -derivedDataPath build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios
+
   # Pull requests build the image too, without pushing it, so a change that
   # breaks the Dockerfile shows up before it reaches main.
   image:

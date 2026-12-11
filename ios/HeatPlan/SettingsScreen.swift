@@ -209,7 +209,7 @@ struct AboutScreen: View {
             }
             if let licenses {
                 Section("Open source components") {
-                    NavigationLink("HeatPlan") { LicenseText(name: "HeatPlan", url: Self.source, text: licenses.app) }
+                    NavigationLink("HeatPlan core") { LicenseText(name: "HeatPlan core", url: Self.source, text: licenses.app) }
                     ForEach(licenses.components) { c in
                         NavigationLink {
                             LicenseText(name: c.name, url: URL(string: c.url), text: licenses.texts[c.text])

@@ -53,7 +53,7 @@ struct AboutWindow: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 List {
-                    if search.isEmpty { Entry(name: "HeatPlan", detail: "MIT", url: Self.source, text: licenses.app) }
+                    if search.isEmpty { Entry(name: "HeatPlan core", detail: "MIT", url: Self.source, text: licenses.app) }
                     ForEach(shown) { c in
                         Entry(name: c.version.isEmpty ? c.name : "\(c.name) \(c.version)", detail: c.license, url: URL(string: c.url), text: licenses.texts[c.text])
                     }

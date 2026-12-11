@@ -7,7 +7,7 @@
 [![CI](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-informational)](#how-it-works)
 [![Container](https://img.shields.io/badge/container-ghcr.io-blue)](https://github.com/denisvmedia/thermopro-monitor/pkgs/container/thermopro-monitor)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT, apps PolyForm Strict](https://img.shields.io/badge/license-MIT%2C%20apps%20PolyForm%20Strict-blue)](#license)
 
 <img src="docs/readme/hero.gif" width="880" alt="The page replays a made-up day in an example flat, first as temperature and then as humidity. The sun warms the living room at noon, the air conditioner heats it in the evening and dries the air, dinner makes the kitchen warm and damp, and the bedroom window is open for half an hour before sleep. The room panel on the right follows the time slider.">
 
@@ -396,4 +396,18 @@ health, food or safety. There is no warranty, as the license says.
 
 ## License
 
-MIT
+Two licenses, by folder:
+
+- **The server, the page and the core** (everything outside the folders
+  below) are open source under the [MIT license](LICENSE).
+- **The apps for the Mac, iPhone and iPad** (`apple/`, `ios/` and `macos/`)
+  are source-available under the
+  [PolyForm Strict License 1.0.0](apple/LICENSE) (SPDX:
+  `PolyForm-Strict-1.0.0`). You may read the code, and build and use the apps
+  for personal and other noncommercial purposes. Changing them, sharing
+  copies, reusing their code and any commercial use need written permission
+  from the author.
+
+App code published before this change was released under MIT, and those
+versions stay under it. This summary helps you read the licenses; their
+texts are what applies.

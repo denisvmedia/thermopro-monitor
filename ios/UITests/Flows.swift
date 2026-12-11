@@ -39,7 +39,9 @@ final class Flows: XCTestCase {
         back.tap()
         wait(app.staticTexts["Now"], "now")
 
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kitchen' AND NOT label BEGINSWITH 'Kitchen:'")).firstMatch
+        // "Kitchen, Battery 100%, …" is the row; "Kitchen (9C0D): …" is the
+        // pin as VoiceOver has it, which is not where it is drawn.
+        let row = button("Kitchen,")
         wait(row, "the kitchen in the list")
         row.tap()
         let large = app.buttons["Show the chart large"]

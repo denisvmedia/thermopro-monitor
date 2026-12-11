@@ -62,7 +62,9 @@ thermometers, widgets, the CSV file and an own server.
    `uk.vojt.denis.thermopro-monitor.full`, with a name, a description and the
    price. Turn on Family Sharing if you want it: it cannot be turned off again.
 3. The review asks for a picture of the purchase: take `phone-buy.png` from
-   the `ios-screenshots` artifact.
+   the `ios-screenshots` artifact. If it is not there, the test store of the
+   build machine did not answer: run the UI test `testPurchase` on a Mac with
+   Xcode 27.
 4. Add the purchase to the first version that you submit. Apple reviews the
    first purchase only together with a version of the app.
 

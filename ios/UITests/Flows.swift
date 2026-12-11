@@ -1,3 +1,4 @@
+import StoreKit
 import StoreKitTest
 import XCTest
 
@@ -22,6 +23,14 @@ final class Flows: XCTestCase {
 
     private func button(_ start: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// Scrolls a form until it has the row: rows out of view do not exist.
+    private func find(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        _ = e.waitForExistence(timeout: 5)
+        for _ in 0..<6 where !e.exists || !e.isHittable { app.swipeUp() }
+        XCTAssertTrue(e.exists, "missing: \(what)", file: file, line: line)
+        return e
     }
 
     /// From the welcome to the example, a room, its large chart and back.
@@ -113,7 +122,7 @@ final class Flows: XCTestCase {
     }
 
     /// The purchase opens what was closed, and a refund closes it again.
-    func testPurchase() throws {
+    func testPurchase() async throws {
         let session = try SKTestSession(configurationFileNamed: "HeatPlan")
         session.resetToDefaultState()
         session.clearTransactions()
@@ -125,9 +134,19 @@ final class Flows: XCTestCase {
         if button("Not now").waitForExistence(timeout: 20) { button("Not now").tap() }
         wait(app.buttons["Settings"], "the app")
         app.buttons["Settings"].tap()
-        wait(button("Full version"), "the way to the full version")
-        button("Full version").tap()
-        wait(button("Buy for"), "the price")
+        find(button("Full version"), "the way to the full version").tap()
+        // The test store may need a moment, or not work on a build machine
+        // at all. Then this test cannot say anything about the app.
+        let again = app.buttons["Try again"]
+        for _ in 0..<4 where !button("Buy for").waitForExistence(timeout: 10) {
+            if !again.exists { app.swipeUp() }
+            if again.exists { again.tap() }
+        }
+        if !button("Buy for").exists {
+            let here = try? await Product.products(for: ["uk.vojt.denis.thermopro-monitor.full"])
+            try XCTSkipIf(here?.isEmpty ?? true, "the test store of this Xcode does not answer")
+        }
+        _ = find(button("Buy for"), "the price")
         try picture("\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone")-buy")
         button("Buy for").tap()
         wait(app.staticTexts["You have the full version. Thank you!"], "the full version")
@@ -166,7 +185,7 @@ final class Flows: XCTestCase {
         app.buttons["Settings"].tap()
         wait(button("Send your plan"), "the kept plan")
 
-        app.staticTexts["Advanced"].tap()
+        find(app.staticTexts["Advanced"], "the advanced settings").tap()
         let reset = app.buttons["Reset everything…"]
         wait(reset, "the reset")
         if !reset.isHittable { app.swipeUp() }

@@ -13,6 +13,8 @@
 //! thermometers are never paired or connected. On Apple systems the app
 //! connects to read what they remember, see `memory`.
 
+#[cfg(target_vendor = "apple")]
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -97,9 +99,9 @@ async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
 }
 
 // On Apple systems a program sees no device addresses, so a sensor is known by the
-// ID in its advertised name (see `frame::id_from_name`). CoreBluetooth
-// delivers every advertisement with its own manufacturer data, so there is
-// no cache to clear. The first scan asks for Bluetooth access: allow it for
+// ID in its advertised name (see `frame::id_from_name`). btleplug collects the
+// manufacturer data of a device, see `frame::Newest`, so its list of devices
+// is cleared whenever one has two entries. The first scan asks for Bluetooth access: allow it for
 // the terminal or the app that runs this program.
 //
 // iOS delivers advertisements only while the app is in front. `Live::rescan`
@@ -139,11 +141,15 @@ async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
     // Thermometers in range, for the task that reads their memory. While it
     // is busy with one, what does not fit is dropped: they send again.
     let (seen, heard) = tokio::sync::mpsc::channel(32);
+    // Held during a connection: clearing the devices would end it.
+    let connection = Arc::new(tokio::sync::Mutex::new(()));
+    let mut newest: HashMap<_, crate::frame::Newest> = HashMap::new();
     let _reading = memory.map(|m| {
         AbortOnDrop(tokio::spawn(fill(
             live.clone(),
             m.clone(),
             central.clone(),
+            connection.clone(),
             heard,
         )))
     });
@@ -160,7 +166,7 @@ async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
                 continue;
             }
         };
-        let id = match event {
+        let (id, data) = match event {
             CentralEvent::StateUpdate(state) => {
                 let on = state == CentralState::PoweredOn;
                 live.scanning.store(on, Ordering::Relaxed);
@@ -169,9 +175,10 @@ async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
                 }
                 continue;
             }
-            CentralEvent::DeviceDiscovered(id)
-            | CentralEvent::DeviceUpdated(id)
-            | CentralEvent::ManufacturerDataAdvertisement { id, .. } => id,
+            CentralEvent::ManufacturerDataAdvertisement {
+                id,
+                manufacturer_data,
+            } => (id, manufacturer_data),
             _ => continue,
         };
         live.scanning.store(true, Ordering::Relaxed);
@@ -189,7 +196,14 @@ async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
             tracing::debug!("no ID in the name {name:?}");
             continue;
         };
-        if let Some(f) = crate::frame::decode(&props.manufacturer_data) {
+        let last = newest.entry(id.clone()).or_default().of(&data);
+        if data.len() > 1
+            && let Ok(_free) = connection.try_lock()
+        {
+            central.clear_peripherals().await?;
+            newest.clear();
+        }
+        if let Some(f) = last.and_then(|l| crate::frame::decode(&l)) {
             live.hear(&sensor, f, props.rssi, crate::live::now());
             if crate::memory::remembers(&name) && live.records(&sensor) {
                 let _ = seen.try_send((sensor, id));
@@ -217,6 +231,7 @@ async fn fill(
     live: Arc<Live>,
     memory: Memory,
     central: btleplug::platform::Adapter,
+    connection: Arc<tokio::sync::Mutex<()>>,
     mut heard: tokio::sync::mpsc::Receiver<(String, btleplug::platform::PeripheralId)>,
 ) {
     use btleplug::api::{Central, Peripheral};
@@ -240,6 +255,7 @@ async fn fill(
         if !plan.due(&sensor, crate::live::now()) {
             continue;
         }
+        let _connection = connection.lock().await;
         let Ok(p) = central.peripheral(&id).await else {
             continue;
         };

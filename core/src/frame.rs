@@ -14,11 +14,13 @@
 //! one manufacturer data entry per ID it has seen, so a device object that
 //! has seen two temperatures holds two entries, and nothing tells which one
 //! is newer. [`decode`] refuses that case; the scanner removes the device
-//! from BlueZ's cache after each reading instead.
+//! from BlueZ's cache after each reading instead. btleplug collects the
+//! entries in the same way on Apple systems; there [`Newest`] finds the one
+//! that came last.
 //!
 //! The format follows thermopro-ble and bleparser (both MIT).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Model name prefixes that use this frame.
 pub const NAME_PREFIXES: &[&str] = &["TP34", "TP35", "TP39", "TP59"];
@@ -30,6 +32,36 @@ pub struct Frame {
     pub humidity: f64,
     /// 1 (low), 50 or 100 percent; `None` for an unknown level.
     pub battery: Option<u8>,
+}
+
+/// Tells which entry of one device's collected manufacturer data came last:
+/// the one that was not there before. Without it a thermometer would fall
+/// silent as soon as its temperature changes.
+#[derive(Default)]
+pub struct Newest {
+    seen: HashSet<u16>,
+    last: Option<u16>,
+}
+
+impl Newest {
+    /// The newest entry alone, ready for [`decode`].
+    pub fn of(&mut self, collected: &HashMap<u16, Vec<u8>>) -> Option<HashMap<u16, Vec<u8>>> {
+        if collected.len() == 1 {
+            // The collection started anew.
+            *self = Newest::default();
+        }
+        let mut new = collected.keys().filter(|id| !self.seen.contains(id));
+        match (new.next(), new.next()) {
+            (Some(id), None) => self.last = Some(*id),
+            // Two at once: a report was missed, and their order is unknown.
+            (Some(_), Some(_)) => self.last = None,
+            // The same again, or one from before: take it for the same.
+            (None, _) => {}
+        }
+        self.seen.extend(collected.keys());
+        let id = self.last?;
+        Some(HashMap::from([(id, collected.get(&id)?.clone())]))
+    }
 }
 
 /// Whether a device name belongs to a supported thermometer.
@@ -124,6 +156,43 @@ mod tests {
         assert_eq!(decode(&two), None);
         assert_eq!(decode(&one(0x1cc2, &[0])), None);
         assert_eq!(decode(&one(0xff00, &[0xff, 0xff, 0x00, 0x00])), None);
+    }
+
+    #[test]
+    fn a_changing_temperature_is_followed() {
+        let mut newest = Newest::default();
+        let mut collected = HashMap::new();
+        let mut hear = |tenths: i16, humidity: u8, anew: bool| {
+            if anew {
+                collected.clear();
+            }
+            let t = tenths.to_le_bytes();
+            collected.insert(
+                u16::from_le_bytes([0xc2, t[0]]),
+                vec![t[1], humidity, 0x22, 0x1b, 0x01],
+            );
+            let f = decode(&newest.of(&collected)?)?;
+            Some((f.temperature, f.humidity))
+        };
+        assert_eq!(hear(219, 50, false), Some((21.9, 50.0)));
+        assert_eq!(hear(219, 51, false), Some((21.9, 51.0)));
+        assert_eq!(hear(220, 52, false), Some((22.0, 52.0)));
+        assert_eq!(hear(221, 53, false), Some((22.1, 53.0)));
+        // Started anew, back at an old temperature.
+        assert_eq!(hear(219, 54, true), Some((21.9, 54.0)));
+        assert_eq!(hear(220, 55, false), Some((22.0, 55.0)));
+    }
+
+    #[test]
+    fn two_new_entries_at_once_tell_nothing() {
+        let mut newest = Newest::default();
+        let mut c = one(0x1cc2, &[0x00, 0x4c, 0x22, 0x1b]);
+        assert!(newest.of(&c).is_some());
+        c.insert(0x1dc2, vec![0x00, 0x4c, 0x22, 0x1b]);
+        c.insert(0x1ec2, vec![0x00, 0x4c, 0x22, 0x1b]);
+        assert!(newest.of(&c).is_none());
+        c.insert(0x1fc2, vec![0x00, 0x4c, 0x22, 0x1b]);
+        assert_eq!(decode(&newest.of(&c).unwrap()).unwrap().temperature, 3.1);
     }
 
     #[test]

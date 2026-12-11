@@ -1,6 +1,6 @@
 #!/bin/sh
 # Takes pictures of the app in the simulators of an iPhone and an iPad, with
-# the example home. Needs Xcode with an iOS simulator, xcodegen and rustup
+# the example home, and runs the tests in UITests there. Needs Xcode with an iOS simulator, xcodegen and rustup
 # with the target aarch64-apple-ios-sim.
 #
 # Usage: ios/scripts/screenshots.sh OUT_DIR
@@ -36,7 +36,7 @@ server="$server $!"
 (cd ios && PLATFORM_NAME=iphonesimulator ./scripts/rust.sh && xcodegen generate -q &&
   xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Debug \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath build/xcode -quiet build)
+    -derivedDataPath build/xcode -quiet build-for-testing)
 app=ios/build/xcode/Build/Products/Debug-iphonesimulator/HeatPlan.app
 
 # The newest runtime, and the largest phone and tablet it has: the store
@@ -88,6 +88,22 @@ shot() {
   echo "$name"
 }
 
+# taps DEVICE: the tests that use the app as a person does. They can also
+# turn the device, which simctl cannot, so they take the wide pictures.
+taps() {
+  xcrun simctl uninstall "$1" "$bundle"
+  (cd ios && TEST_RUNNER_PICTURES="$out" TEST_RUNNER_CONFIG="$config" \
+    xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Debug \
+    -destination "id=$1" -derivedDataPath build/xcode \
+    -resultBundlePath "$out/tests-$1.xcresult" test-without-building >"$work/tests.log" 2>&1) || {
+    grep -E "error:|Test Case|failed" "$work/tests.log" | tail -60 >&2
+    failed=yes
+  }
+  grep -E "^Test Case.*(passed|failed)" "$work/tests.log" || true
+  xcrun simctl install "$1" "$app"
+}
+failed=""
+
 config=$(base64 <examples/config.json | tr -d '\n')
 served="-source server -serverURL http://127.0.0.1:$port"
 phone=$(start heatplan-phone 'iPhone (\d+) Pro Max')
@@ -102,8 +118,7 @@ shot "$phone" phone-editor editor -pictureConfig "$config"
 shot "$phone" phone-settings settings
 # shellcheck disable=SC2086 # several arguments
 shot "$phone" phone-ac ac $served
-shot "$phone" phone-landscape home -pictureLandscape YES
-shot "$phone" phone-chart-landscape chart -pictureLandscape YES
+taps "$phone"
 # The largest text a person can choose without the accessibility sizes.
 xcrun simctl ui "$phone" content_size extra-extra-extra-large
 shot "$phone" phone-large-text home
@@ -114,7 +129,6 @@ phone=""
 pad=$(start heatplan-pad 'iPad Pro 13-inch \(M(\d+)\)')
 shot "$pad" pad-home home
 shot "$pad" pad-room room
-shot "$pad" pad-landscape room -pictureLandscape YES
-shot "$pad" pad-landscape-dark room -pictureLandscape YES -appearance dark
-shot "$pad" pad-editor editor -pictureConfig "$config" -pictureLandscape YES
 shot "$pad" pad-welcome welcome
+taps "$pad"
+[ -z "$failed" ] || exit 1

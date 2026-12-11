@@ -18,16 +18,24 @@ struct HistoryChart: View {
     /// The person is typing a span: it is not replaced by the one on screen.
     @State private var typing = false
 
+    #if os(iOS)
+    /// A phone on its side has room for the plots only.
+    @Environment(\.verticalSizeClass) private var vertical
+    private var low: Bool { big && vertical == .compact }
+    #else
+    private let low = false
+    #endif
+
     private var temperature: Bool { !model.hidden.contains(.temperature) }
     private var humidity: Bool { !model.hidden.contains(.humidity) }
     private var water: Bool { !model.hidden.contains(.water) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: low ? 6 : 12) {
             header
             plots
             legend
-            if big {
+            if big, !low {
                 Text(ChartInput.hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -137,14 +145,14 @@ struct HistoryChart: View {
                 Plot(model: model, title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
                      value: \.temperature, scale: model.extent(\.low, \.high, \.temperatureLine), pad: 0.5,
                      lines: temperature ? [.init(values: \.temperatureLine, color: Palette.warm)] : [],
-                     big: big, axis: big || !lower)
+                     big: big, low: low, axis: !low && big || !lower)
             }
             if lower {
                 Plot(model: model, title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
                      value: \.humidity, scale: model.extent(\.humidity, \.water, \.humidityLine, \.waterLine), pad: 2,
                      lines: (water ? [.init(values: \.waterLine, color: Palette.water, dashed: true)] : [])
                          + (humidity ? [.init(values: \.humidityLine, color: Palette.cool)] : []),
-                     big: big, axis: true)
+                     big: big, low: low, axis: true)
             }
         }
         .overlay {
@@ -276,6 +284,7 @@ private struct Plot: View {
     let pad: Double
     let lines: [Line]
     let big: Bool
+    let low: Bool
     let axis: Bool
 
     private func text(_ v: Double) -> String { unit == "°" ? String(format: "%.1f°", v) : "\(Int(v.rounded()))%" }
@@ -310,7 +319,7 @@ private struct Plot: View {
         }
     }
 
-    private var height: CGFloat { 92 + (axis ? 18 : 0) }
+    private var height: CGFloat { (low ? 40 : 92) + (axis ? 18 : 0) }
 
     private func draw(_ c: inout GraphicsContext, _ size: CGSize, _ view: TimeSpan, _ data: HistoryData?,
                       _ bounds: ClosedRange<Double>?, _ hovered: Int?, _ selection: ClosedRange<Double>?) {

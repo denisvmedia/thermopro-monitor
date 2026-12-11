@@ -29,11 +29,6 @@ enum Pictures {
 
     static func start(_ store: Store) {
         guard let screen else { return }
-        // A simulator cannot be turned from the command line.
-        if UserDefaults.standard.bool(forKey: "pictureLandscape"),
-           let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-        }
         Task { await tell(store) }
         guard screen != "welcome" else { return }
         // With a server from `-source` and `-serverURL` the example stays out.

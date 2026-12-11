@@ -45,7 +45,7 @@ struct Home: View {
             VStack(spacing: 0) {
                 VStack(spacing: 10) {
                     header(wide: false)
-                    notices
+                    notices.padding(.horizontal, 8)
                     if store.device == nil { LayerPicker() }
                     plan(width: size.width - 16, height: size.height * 0.46)
                     if store.device == nil { timeline.padding(.horizontal, 8) }
@@ -60,14 +60,18 @@ struct Home: View {
             let low = size.height < 500
             HStack(spacing: 0) {
                 VStack(spacing: low ? 6 : 14) {
-                    header(wide: true)
-                    notices
-                    plan(width: size.width - panel - 32, height: size.height - (low ? 124 : 190))
+                    header(wide: true, low: low)
+                    // A low window leaves the height to the plan.
+                    if !(low && store.demo) { notices }
+                    // Whatever the rest leaves.
+                    GeometryReader { geo in
+                        plan(width: geo.size.width, height: geo.size.height)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     timeline
-                    if !low { Spacer(minLength: 0) }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, low ? 4 : 12)
+                .padding(.vertical, low ? 4 : 12)
                 Card(below: false) { ScrollView { lower.padding(16) } }
                     .frame(width: panel)
                     .ignoresSafeArea(edges: .bottom)
@@ -110,7 +114,7 @@ struct Home: View {
         }
     }
 
-    private func header(wide: Bool) -> some View {
+    private func header(wide: Bool, low: Bool = false) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(store.scene?.title ?? "HeatPlan").font(.title2.weight(.bold)).lineLimit(1)
@@ -119,7 +123,10 @@ struct Home: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if wide { LayerPicker().frame(maxWidth: 260) }
+            if low, store.demo {
+                Button("Leave example") { store.showDemo(false) }.buttonStyle(.bordered).lineLimit(1)
+            }
+            if wide { LayerPicker().frame(maxWidth: low ? 220 : 260) }
             if store.source == .local, !store.demo {
                 round("pencil", "Edit the floor plan") { editing = true }
             }
@@ -143,8 +150,9 @@ struct Home: View {
 
     @ViewBuilder private func plan(width: Double, height: Double) -> some View {
         if let scene = store.scene {
-            let fit = min(width, max(height, 120) * scene.viewBox[2] / max(scene.viewBox[3], 1))
-            PlanView(scene: scene, width: fit, maxHeight: max(height, 120), device: store.device) { d in
+            let height = max(height, 60)
+            let fit = min(max(width, 60), height * scene.viewBox[2] / max(scene.viewBox[3], 1))
+            PlanView(scene: scene, width: fit, maxHeight: height, device: store.device) { d in
                 store.device = d == store.device ? nil : d
             }
             .frame(maxWidth: .infinity)
@@ -259,7 +267,6 @@ struct Notice<Action: View>: View {
         }
         .padding(12)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 8)
         .accessibilityElement(children: .contain)
     }
 }

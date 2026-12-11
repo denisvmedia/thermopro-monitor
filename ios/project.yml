@@ -64,3 +64,15 @@ targets:
         PRODUCT_NAME: HeatPlan
         OTHER_LDFLAGS: -lthermopro_ffi
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [HeatPlanUITests]
+  HeatPlanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: HeatPlan
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.vojt.denis.thermopro-monitor.uitests
+        GENERATE_INFOPLIST_FILE: YES

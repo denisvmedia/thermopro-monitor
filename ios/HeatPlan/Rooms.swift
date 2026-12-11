@@ -49,7 +49,11 @@ struct RoomList: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(store.device == device ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .background {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(store.device == device ? Color.accentColor.opacity(0.12) : .clear)
+                .padding(.horizontal, -8)
+        }
         .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(store.device == device ? [.isButton, .isSelected] : .isButton)

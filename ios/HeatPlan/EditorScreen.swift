@@ -119,6 +119,7 @@ struct EditorScreen: View {
             } label: {
                 face("photo", "Trace", chosen: false)
             }
+            .tint(.primary)
             .accessibilityHint("Put a picture of the floor plan under the rooms, to draw over it")
         }
         .padding(.horizontal, 6)

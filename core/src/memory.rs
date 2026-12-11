@@ -60,6 +60,7 @@ pub struct Clock {
 }
 
 impl Clock {
+    /// The device's local time.
     #[cfg(unix)]
     pub fn local(ts: i64) -> Option<Clock> {
         let time = ts as libc::time_t;
@@ -80,6 +81,11 @@ impl Clock {
             second: (tm.tm_sec as u8).min(59),
             weekday: (tm.tm_wday as u8 + 6) % 7 + 1,
         })
+    }
+
+    #[cfg(not(unix))]
+    pub fn local(_ts: i64) -> Option<Clock> {
+        None
     }
 
     fn date_time(&self) -> [u8; 6] {

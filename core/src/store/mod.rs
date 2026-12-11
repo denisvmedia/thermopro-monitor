@@ -164,6 +164,17 @@ impl Store {
         }
     }
 
+    /// At most `limit` samples of a sensor since `from`, oldest first.
+    pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
+        match self {
+            Store::Sqlite(s) => s.samples(sensor, from, limit).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.samples(sensor, from, limit).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.samples(sensor, from, limit).await,
+        }
+    }
+
     /// The times of a sensor's samples since `from`, oldest first.
     pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
         match self {
@@ -410,6 +421,14 @@ pub(crate) mod tests {
         assert_eq!(
             h.iter().map(|b| b.temperature).collect::<Vec<_>>(),
             [19.0, 21.0, 20.0]
+        );
+        assert_eq!(
+            store.samples("C3D4", 0, 2).await.unwrap(),
+            [kept(0, 19.0), sample("C3D4", 60, 21.0)]
+        );
+        assert_eq!(
+            store.samples("C3D4", 61, 2).await.unwrap(),
+            [kept(120, 20.0)]
         );
         assert_eq!(store.memory_read("C3D4").await.unwrap(), None);
         store.set_memory_read("C3D4", 60).await.unwrap();

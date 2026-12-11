@@ -297,6 +297,9 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 - Settings, **Advanced** can point it to a server instead, as in the Mac app.
   The history then has no gaps, and air conditioners appear if the server has
   them.
+- The temperatures are in °C or °F, as the region of the device has it, or as
+  chosen in Settings. Settings also saves the whole history as a **CSV file**.
+  The Mac app has both too.
 - **Look at an example** on the first screen shows a made-up home, for a look
   without thermometers.
 

@@ -118,6 +118,28 @@ impl Duck {
         .await
     }
 
+    pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
+        let sensor = sensor.to_string();
+        self.with(move |c| {
+            let mut stmt = c.prepare(
+                "SELECT sensor, ts, temperature, humidity, battery, rssi FROM samples \
+                 WHERE sensor = ? AND ts >= ? ORDER BY ts LIMIT ?",
+            )?;
+            let rows = stmt.query_map(params![sensor, from, limit], |r| {
+                Ok(Sample {
+                    sensor: r.get(0)?,
+                    ts: r.get(1)?,
+                    temperature: r.get(2)?,
+                    humidity: r.get(3)?,
+                    battery: r.get::<_, Option<i16>>(4)?.map(|b| b as u8),
+                    rssi: r.get(5)?,
+                })
+            })?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+    }
+
     pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
         let sensor = sensor.to_string();
         self.with(move |c| {

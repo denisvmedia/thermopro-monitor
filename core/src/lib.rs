@@ -12,6 +12,7 @@
 pub mod aircon;
 pub mod config;
 pub mod demo;
+pub mod export;
 pub mod frame;
 pub mod live;
 pub mod memory;

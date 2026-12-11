@@ -97,6 +97,29 @@ impl Postgres {
         Ok(())
     }
 
+    pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
+        let rows = sqlx::query(
+            "SELECT sensor, ts, temperature, humidity, battery, rssi FROM samples \
+             WHERE sensor = $1 AND ts >= $2 ORDER BY ts LIMIT $3",
+        )
+        .bind(sensor)
+        .bind(from)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .iter()
+            .map(|r| Sample {
+                sensor: r.get(0),
+                ts: r.get(1),
+                temperature: r.get(2),
+                humidity: r.get(3),
+                battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
+                rssi: r.get(5),
+            })
+            .collect())
+    }
+
     pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
         Ok(
             sqlx::query("SELECT ts FROM samples WHERE sensor = $1 AND ts >= $2 ORDER BY ts")

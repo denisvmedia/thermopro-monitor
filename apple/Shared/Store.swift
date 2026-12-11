@@ -244,6 +244,12 @@ final class Store {
         }.value
     }
 
+    /// The history on this device, to save or send. A server keeps its own.
+    var historyFile: HistoryFile? {
+        guard let monitor, source == .local || demo else { return nil }
+        return HistoryFile(monitor: monitor, fahrenheit: degrees == .fahrenheit)
+    }
+
     /// Deletes the config and everything else the app keeps, and the
     /// recorded history too if asked.
     static func deleteFiles(history: Bool) {

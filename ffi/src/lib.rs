@@ -160,6 +160,21 @@ impl Monitor {
         serde_json::to_string(&scene).map_err(failed)
     }
 
+    /// Writes the whole history on this device to a CSV file, with the
+    /// temperatures in the person's degrees. Returns the number of rows.
+    pub fn export_csv(&self, path: String, fahrenheit: bool) -> Result<u64, MonitorError> {
+        match &self.source {
+            Source::Local(svc) => {
+                let file = std::fs::File::create(path).map_err(failed)?;
+                let mut out = std::io::BufWriter::new(file);
+                self.rt
+                    .block_on(thermopro_core::export::csv(svc, &mut out, fahrenheit))
+                    .map_err(failed)
+            }
+            Source::Server { .. } => Err(failed("only this device's history can be exported")),
+        }
+    }
+
     /// Deletes a thermometer's history on this computer. One that still
     /// sends comes back as new; to keep it out, put it under `ignored` in
     /// the config. A server's history is not this app's to delete.

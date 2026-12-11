@@ -94,6 +94,7 @@ struct SettingsView: View {
                 if store.source == .local {
                     Text("The app records while it runs and the Mac is awake. It reads missed time from the models that remember it, the TP357S and TP358S, and sets their clock. With other models it stays empty in the charts.")
                         .font(.caption).foregroundStyle(.secondary)
+                    ExportHistory()
                 }
             }
 

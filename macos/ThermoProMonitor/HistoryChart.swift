@@ -8,11 +8,11 @@ import SwiftUI
 struct HistoryChart: View {
     let model: ChartModel
     @Binding var range: String
-    /// In the chart window: tall plots, and fields for any span of time.
+    /// In the large chart: tall plots, and fields for any span of time.
     var big = false
     /// Off for a picture without a window, which cannot draw AppKit views.
     var mouse = true
-    @Environment(\.openWindow) private var openWindow
+    @Environment(Store.self) private var store
     @State private var pointer: CGPoint?
     @State private var from = Date()
     @State private var to = Date()
@@ -29,7 +29,7 @@ struct HistoryChart: View {
             plots
             legend
             if big {
-                Text("Drag over the chart to zoom into a span. Scroll to see more or less around the pointer. Scroll sideways, hold Shift, or drag with the middle button to move in time. Double-click to step back. Click a series to hide it. Esc closes the window.")
+                Text("Drag over the chart to zoom into a span. Scroll to see more or less around the pointer. Scroll sideways, hold Shift, or drag with the middle button to move in time. Double-click to step back. Click a series to hide it. Esc closes the chart.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -46,7 +46,7 @@ struct HistoryChart: View {
             Text("History").font(.headline)
             Spacer()
             if model.zoomed {
-                Button("Reset Zoom") { model.resetZoom() }
+                Button("Reset zoom") { model.resetZoom() }
                     .controlSize(.small)
                     .help("Back to the chosen range; a double-click steps back once")
             }
@@ -60,12 +60,12 @@ struct HistoryChart: View {
             .fixedSize()
             if !big {
                 Button {
-                    openWindow(id: ChartWindow.id)
+                    store.chartOpen = true
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
                 .buttonStyle(.borderless)
-                .help("Open the chart in a window of its own")
+                .help("Show the chart large")
             }
         }
     }

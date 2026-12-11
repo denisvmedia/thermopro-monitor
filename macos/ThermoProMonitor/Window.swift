@@ -7,7 +7,15 @@ struct MainWindow: View {
     static let id = "main"
     @Environment(Store.self) private var store
     @State private var inspector = true
+    @State private var size = CGSize(width: 1280, height: 820)
     @Environment(\.openWindow) private var openWindow
+
+    /// Within the screen too: macOS makes a sheet no wider than that and
+    /// cuts off the rest.
+    private var chartSize: CGSize {
+        let screen = NSScreen.main?.visibleFrame.size ?? size
+        return CGSize(width: max(min(size.width, screen.width) - 60, 800), height: max(min(size.height, screen.height) - 40, 440))
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -41,17 +49,13 @@ struct MainWindow: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    #if STANDALONE
-                    openWindow(id: PlanEditorWindow.id)
-                    #else
                     if store.source == .server {
                         store.openServerPage()
                     } else {
                         openWindow(id: PlanEditorWindow.id)
                     }
-                    #endif
                 } label: {
-                    Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                    Label("Edit plan", systemImage: "square.split.bottomrightquarter")
                         .labelStyle(.titleAndIcon)
                 }
                 .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
@@ -60,25 +64,31 @@ struct MainWindow: View {
                 Button {
                     inspector.toggle()
                 } label: {
-                    Label(inspector ? "Hide Device" : "Show Device", systemImage: "sidebar.trailing")
+                    Label(inspector ? "Hide device" : "Show device", systemImage: "sidebar.trailing")
                         .labelStyle(.titleAndIcon)
                 }
                 .help(inspector ? "Hide the device" : "Show the device")
             }
         }
-        .navigationTitle(store.scene?.title ?? "ThermoPro Monitor")
+        // Not while the chart is open: its sheet keeps the size it opened
+        // with, and a larger chart would not fit into it.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { if !store.chartOpen { size = $0 } }
+        .sheet(isPresented: $store.chartOpen) {
+            ChartSheet().environment(store)
+                // Nearly the whole window, as the page's full screen chart.
+                .frame(width: chartSize.width, height: chartSize.height)
+        }
+        .navigationTitle(store.scene?.title ?? "HeatPlan")
         .navigationSubtitle(store.scene?.status ?? "")
-        .frame(minWidth: 1120, minHeight: 700)
+        .frame(minWidth: 960, minHeight: 520)
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
-        #if !STANDALONE
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)
             }
         }
-        #endif
     }
 
     private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {
@@ -91,16 +101,12 @@ struct MainWindow: View {
     @ViewBuilder private var inspectorPanel: some View {
         @Bindable var store = store
             if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                #if STANDALONE
-                ContentUnavailableView(ac.name, systemImage: "air.conditioner.horizontal")
-                #else
                 AcPanel(ac: ac, scene: scene)
-                #endif
             } else if case .sensor = store.device, let panel = store.scene?.panel {
                 PanelView(panel: panel, chart: store.chart, range: $store.range)
             } else {
                 ContentUnavailableView("No device selected", systemImage: "sensor",
-                                       description: Text("Click a thermometer or an air conditioner on the plan or in the sidebar."))
+                                       description: Text(store.hasAirConditioners ? "Click a thermometer or an air conditioner on the plan or in the sidebar." : "Click a thermometer on the plan or in the sidebar."))
                     .frame(maxHeight: .infinity)
             }
     }
@@ -108,7 +114,9 @@ struct MainWindow: View {
     @ViewBuilder private var detail: some View {
         if let scene = store.scene {
             DetailView(scene: scene)
-        } else if let message = store.bluetooth ?? store.error {
+        } else if let message = store.bluetooth {
+            BluetoothNotice(text: message)
+        } else if let message = store.error {
             Notice(text: message, button: nil) {}
         } else {
             ProgressView()
@@ -131,12 +139,20 @@ struct DeviceList: View {
                             Circle().fill(Color(css: pin.dot)).frame(width: 8, height: 8)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(place(pin.room, scene)).lineLimit(1).truncationMode(.tail)
-                                Text(pin.sensor).font(.caption2).foregroundStyle(.secondary)
+                                Text(pin.stale ? "\(pin.sensor), offline" : pin.sensor).font(.caption2).foregroundStyle(.secondary)
                             }
                             .layoutPriority(1)
                             Spacer(minLength: 4)
                             Text(pin.text).monospacedDigit().foregroundStyle(pin.stale ? .secondary : .primary).fixedSize()
                             Text(pin.sub).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                            if let level = pin.battery.map({ Int($0) }) {
+                                Image(systemName: Battery.symbol(level))
+                                    .font(.caption)
+                                    // The selected row is blue: white reads better on it.
+                                    .foregroundStyle(selection == .sensor(pin.sensor) ? AnyShapeStyle(.primary) : AnyShapeStyle(Battery.color(level)))
+                                    .help("Battery: \(Battery.text(level))")
+                                    .accessibilityLabel("Battery \(Battery.text(level))")
+                            }
                         }
                         .tag(Device.sensor(pin.sensor))
                     }
@@ -166,7 +182,6 @@ struct DeviceList: View {
     }
 }
 
-#if !STANDALONE
 /// An air conditioner: where it is, what it does now, and its controls,
 /// as on the page. The controls work when the server lets anyone change
 /// the units (`--control open`); with sign-in they are shown read-only.
@@ -326,14 +341,14 @@ struct AcPanel: View {
                     Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Sign Out") { store.signOut() }.controlSize(.small)
+                    Button("Sign out") { store.signOut() }.controlSize(.small)
                 }
             } else {
                 HStack {
                     Label("View only until you sign in.", systemImage: "lock")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Sign In…") { store.signingIn = true }
+                    Button("Sign in…") { store.signingIn = true }
                         .disabled(store.acs?.signIn == nil)
                 }
             }
@@ -364,7 +379,6 @@ struct AcPanel: View {
     }
 }
 
-#endif
 
 struct DetailView: View {
     @Environment(Store.self) private var store

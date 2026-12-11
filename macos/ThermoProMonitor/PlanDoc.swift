@@ -8,9 +8,14 @@ struct PlanDoc: Codable, Equatable {
     var plan: Plan?
     var sensors: [String: SensorPlace] = [:]
     var airConditioners: [String: AcPlace] = [:]
+    /// Thermometers to leave out everywhere, such as a neighbor's.
+    var ignored: Set<String> = []
+    /// Thermometers to delete with their history when the plan is kept.
+    /// Not part of the file; here, so Undo brings them back.
+    var deleted: Set<String> = []
 
     enum CodingKeys: String, CodingKey {
-        case title, plan, sensors
+        case title, plan, sensors, ignored
         case airConditioners = "air_conditioners"
     }
 
@@ -22,6 +27,7 @@ struct PlanDoc: Codable, Equatable {
         plan = try c.decodeIfPresent(Plan.self, forKey: .plan)
         sensors = try c.decodeIfPresent([String: SensorPlace].self, forKey: .sensors) ?? [:]
         airConditioners = try c.decodeIfPresent([String: AcPlace].self, forKey: .airConditioners) ?? [:]
+        ignored = try c.decodeIfPresent(Set<String>.self, forKey: .ignored) ?? []
     }
 
     func encode(to e: Encoder) throws {
@@ -30,6 +36,7 @@ struct PlanDoc: Codable, Equatable {
         try c.encodeIfPresent(plan, forKey: .plan)
         try c.encode(sensors, forKey: .sensors)
         if !airConditioners.isEmpty { try c.encode(airConditioners, forKey: .airConditioners) }
+        if !ignored.isEmpty { try c.encode(ignored.sorted(), forKey: .ignored) }
     }
 
     struct Plan: Codable, Equatable {
@@ -129,6 +136,22 @@ struct PlanDoc: Codable, Equatable {
             y = try c.decodeIfPresent(Double.self, forKey: .y)
             angle = try c.decodeIfPresent(Double.self, forKey: .angle) ?? 0
         }
+    }
+
+    /// Whether two configs say the same. A text field that was entered and
+    /// left leaves an empty title or an empty entry behind, which is no
+    /// change to the person.
+    func same(as other: PlanDoc) -> Bool { tidy == other.tidy }
+
+    private var tidy: PlanDoc {
+        func blank(_ s: String?) -> Bool { s?.trimmingCharacters(in: .whitespaces).isEmpty ?? true }
+        var d = self
+        if blank(d.title) { d.title = nil }
+        for (id, s) in d.sensors {
+            if blank(s.name) { d.sensors[id]?.name = nil }
+            if d.sensors[id] == SensorPlace() { d.sensors[id] = nil }
+        }
+        return d
     }
 
     static func decode(_ data: Data) throws -> PlanDoc {

@@ -1,4 +1,3 @@
-#if !STANDALONE
 import SwiftUI
 import WebKit
 
@@ -60,4 +59,3 @@ private struct SignInPage: NSViewRepresentable {
         }
     }
 }
-#endif

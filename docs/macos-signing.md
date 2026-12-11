@@ -4,9 +4,8 @@ The macOS app can be built and run on your own Mac without any of this:
 a local build is signed ad hoc, and macOS runs it after you allow it once.
 This guide is for the two ways of giving the app to other people:
 
-- **Mac App Store**: the standalone build (the `AppStore` configuration:
-  Bluetooth only, no server mode, no air conditioners, no network access)
-  is signed for the store and uploaded to App Store Connect.
+- **Mac App Store**: the app is signed for the store and uploaded to App
+  Store Connect.
 - **Direct download**: the app is signed with Developer ID, notarized by
   Apple, and downloaded as a ZIP from GitHub Actions. You can attach that
   ZIP to a GitHub release.
@@ -62,7 +61,7 @@ company name, and under
 
 1. Choose **App IDs**, then type **App**.
 2. Bundle ID: **Explicit**, `uk.vojt.denis.thermopro-monitor`.
-   Description: "ThermoPro Monitor". The current Apple portal lists macOS
+   Description: "HeatPlan". The current Apple portal lists macOS
    together with the other supported platforms on this form.
 3. Leave the capabilities alone. The sandbox and Bluetooth access are
    entitlements in the app itself, not capabilities here.
@@ -114,7 +113,7 @@ password manager, not in the repository or in Downloads.
    from step 1.
 3. Certificate: the **Apple Distribution** certificate from step 2. It
    has to be the same one that goes into `MAS_APP_CERT_P12`.
-4. Name it, such as "ThermoPro Monitor Mac App Store", then Generate and
+4. Name it, such as "HeatPlan Mac App Store", then Generate and
    Download. You get a `.provisionprofile` file.
 
 Direct download needs no profile: the Developer ID certificate is enough.
@@ -150,9 +149,17 @@ is already created with SKU `thermopro-monitor`; `MAS_APP_ID` is set to
 `6845429620`. Its current state is a draft for macOS. Creating this record
 does not submit a build for review.
 
-Review the public app name and description before submitting it for
-review. "ThermoPro" is the sensor maker's brand; the draft app name does
-not establish permission to use that brand.
+Set the public name to **HeatPlan for ThermoPro** before submitting. It must
+be free in the store; App Store Connect says so at once.
+
+"ThermoPro" is the sensor maker's brand, and guideline 4.1(c) does not allow
+another developer's brand in a name without approval. "For" a brand is
+sometimes accepted and sometimes not. So the app itself is called only
+"HeatPlan": if App Review refuses the name, change it to a free one without
+the brand in App Store Connect, such as "HeatPlan: Room Temperatures", and
+submit the same build again. Keep the brand out of the subtitle, the keywords
+and the icon, and say in the description that the app works with ThermoPro
+thermometers and is not made or endorsed by their maker.
 
 ## 6. Put everything into GitHub
 
@@ -248,6 +255,33 @@ The app icon requirement does not prevent a Developer ID build or a store
 package with `upload=false`. Store screenshots, product-page text, privacy
 answers, pricing, and the eventual review submission are completed in App
 Store Connect separately.
+
+### Tell App Review about the server mode
+
+The app can read a thermopro-monitor server, under Settings, Advanced, and
+it shows air conditioners only with a server that has them. A reviewer has
+no such server and cannot find this alone, and the review guidelines ask
+for hidden or unusual features to be described. So explain it in **App
+Review Information, Notes** in App Store Connect, for example:
+
+> The app works on its own: it listens to ThermoPro Bluetooth thermometers
+> near the Mac and shows their readings. It needs no account and no server.
+>
+> Optional: people who run the open source thermopro-monitor server at home
+> can read it instead. Open Settings, Advanced, choose Server, type the
+> address and press Connect. The app checks the address before it keeps it.
+> If the server controls air conditioners, the app shows them and their
+> controls; otherwise it shows nothing about air conditioners.
+>
+> You can try this with our demo server with made-up readings: <address>.
+> Source code: https://github.com/denisvmedia/thermopro-monitor
+
+Give the address of a demo server with made-up data (`macos/scripts/demo/`
+has a seed and fake devices), never of your own home: the reviewer sees
+everything the server shows. Remove the last paragraph's address if you
+run no demo server, and expect a question about it. The reviewer probably
+has no thermometer either, so attach a short video of the app with real
+readings.
 
 ### Diagnose failures
 

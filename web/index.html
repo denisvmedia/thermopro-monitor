@@ -2193,7 +2193,7 @@ async function scene() {
     outline: state.plan.outline.map(pt4),
     rooms: state.plan.rooms.map((r) => ({ id: r.id, name: r.name, points: r.points.map(pt4), label: pt4(r.label), label_angle: r.label_angle || 0, small: !!r.small, outside: !!r.outside, selected: r.id === state.sel })),
     heat: { cols: HEAT_COLS, rows, cells: heat },
-    pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, title: p.title })),
+    pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, battery: state.sensors.find((x) => x.sensor === s.sensor)?.reading?.battery ?? null, title: p.title })),
     air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
     top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
     legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },

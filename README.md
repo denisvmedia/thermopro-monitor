@@ -101,6 +101,9 @@ Give a JSON file with `--config`. The smallest one only names the sensors:
 { "sensors": { "A1B2": { "name": "Living room" }, "C3D4": { "name": "Balcony" } } }
 ```
 
+`"ignored": ["E5F6"]` next to `sensors` leaves a thermometer out, such as a
+neighbor's: it is neither shown nor recorded.
+
 With a `plan` the page draws your rooms instead of tiles. You draw it on
 the page: press **Edit layout**, then **Draw rooms**. Add rooms as
 rectangles and drag their corners, optionally over a picture of your floor
@@ -121,44 +124,77 @@ tiles and texts to the page's numbers.
 |---|---|
 | <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
 
-### Two modes
+The Mac app is called **HeatPlan**.
 
-Choose one in Settings (Command-comma), under **Readings from**.
+### On its own
 
-- **This Mac's Bluetooth** (the default). The app is the whole setup: it
-  listens to the thermometers itself and keeps their history in SQLite on
-  this Mac, in
-  `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
-  No server is needed. macOS asks for Bluetooth access at the first start; if
-  it was refused, the panel has a button to the right page of System
-  Settings.
-  - The app records only while it runs. To keep the history without gaps,
-    add it to System Settings, General, Login Items, and keep the Mac awake
-    and in range of the thermometers.
-  - Without a config file, every thermometer gets a square of its own.
-    Draw the plan with **Edit Plan** (below), or load a `config.json` in
-    Settings.
-  - There are no air conditioners in this mode: they need the air
-    conditioner service, which only a server is pointed at.
-  - This is the only mode of the Mac App Store build (see
-    [The Mac App Store build](#the-mac-app-store-build)).
-- **Server**. The app reads the API of a thermopro-monitor that runs
-  elsewhere, such as `http://climate:8080`. The history, the plan, the names
-  and the air conditioners all come from the server, and nothing is kept on
-  this Mac. The server records also while the Mac sleeps.
+The app is the whole setup. It listens to the thermometers over this Mac's
+Bluetooth and keeps their history in SQLite on this Mac, in
+`~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
+No server is needed, and the app does not use the network.
+
+The first start opens a welcome window. It asks for Bluetooth access, shows
+the thermometers as the app hears them, and leads to the floor plan
+editor. If Bluetooth
+was refused, the panel has a button to the right page of System Settings.
+After that the app stays in the menu bar; opening it again from Finder or
+Spotlight shows its window.
+
+- The app records only while it runs. To keep the history without gaps, turn
+  on **Open at login** in the welcome window or in Settings, and keep the Mac
+  awake and in range of the thermometers.
+- Without a config file, every thermometer gets a square of its own. Draw
+  the plan with **Edit plan** (below), or load a `config.json` in Settings.
+- **Reset everything…** in Settings, Advanced deletes the plan, the names and
+  all settings, and the recorded history if you ask for it. The app then
+  starts again as new.
+- There are no air conditioners: they need the air conditioner service,
+  which only a server is pointed at.
+
+### With a server
+
+The app can read a thermopro-monitor that runs elsewhere instead. The
+history, the plan and the names then come from the server, and nothing is
+kept on this Mac. The server records also while the Mac sleeps.
+
+Open Settings (Command-comma), **Advanced**, which is closed until you need
+it. Choose **Server**, type its address, such as `http://climate:8080`, and
+press **Connect**. The app keeps the address only if a thermopro-monitor
+answers there with everything the app needs. If not, it says what is wrong
+and goes on as before.
+
+#### Set up a server
+
+1. Take a computer that is always on and within Bluetooth range of the
+   thermometers, such as a Raspberry Pi, and start the server on it, with
+   Docker as in [Run it](#run-it).
+2. Open its address in a browser, `http://` with the computer's name or IP
+   address and `:8080`. The thermometers must show up.
+3. Draw the plan there and keep it in the config file, see
+   [Name the sensors and draw your home](#name-the-sensors-and-draw-your-home).
+4. Type the same address in the app.
+
+The server decides about air conditioners. With `--aircon-url` set on it,
+the app shows the units with all their controls (see
+[below](#air-conditioners-in-the-app)); without it, the app has nothing
+about air conditioners.
+
+The Mac App Store and the direct download have the same app.
 
 ### Menu bar
 
 The icon shows the inside average or one thermometer, with its temperature,
-its humidity or both (Settings, **Menu bar**). A click opens a panel with the
-summary tiles and the plan. A click on a room, or **Open Window**, opens the
+its humidity or both (Settings, **Menu bar**). With both turned off, only
+the icon stays. A click opens a panel with the
+summary tiles and the plan. A click on a room, or **Open window**, opens the
 window on that room. The readings refresh every 30 seconds.
 
 ### The window
 
-- **Sidebar**: every thermometer with its reading, and the air conditioners.
+- **Sidebar**: every thermometer with its reading, and a server's air
+  conditioners.
 - **Toolbar**: the layer the plan colors (temperature or humidity),
-  **Edit Plan**, and the button that shows or hides the device panel.
+  **Edit plan**, and the button that shows or hides the device panel.
 - **Middle**: the tiles, the heat map and the timeline. A room without a
   thermometer is hatched, and its color is estimated from the rooms around
   it. A running air conditioner shows its airflow and warms or cools the air
@@ -167,8 +203,7 @@ window on that room. The readings refresh every 30 seconds.
 - **Device panel**: the chosen thermometer's temperature and its change in
   the last hour, humidity, dew point, water in the air, battery and signal,
   and its history chart for a range you choose. The button next to the
-  range opens the chart in a window of its own, which can go full screen,
-  and Esc closes it.
+  range shows the chart large over the window, and Esc closes it.
 - **Charts**: the pointer shows the same moment on both charts. As on the
   page, drag over a chart to zoom into a span, scroll to see more or less
   time around the pointer, and scroll sideways, hold Shift or drag with the
@@ -181,8 +216,7 @@ last one closed, it is back in the menu bar only.
 
 ### Air conditioners in the app
 
-In server mode, with `--aircon-url` set on the server, an air conditioner's
-panel shows its state, the room and outside temperatures, and the energy it
+With a server that has `--aircon-url` set, an air conditioner's panel shows its state, the room and outside temperatures, and the energy it
 used. It has the controls too: power, the target temperature, the mode and
 the fan speed. A change is sent after a short pause, so a few presses become
 one command, and the panel shows it as pending until the unit confirms it.
@@ -190,28 +224,28 @@ one command, and the panel shows it as pending until the unit confirms it.
 Who may change them follows the server's `--control`:
 
 - `open`: anyone, the app included.
-- `header`: the panel is view only until you press **Sign In…**. The
+- `header`: the panel is view only until you press **Sign in…**. The
   server's sign-in page (oauth2-proxy and what stands behind it) opens in a
   sheet of the app. The app keeps the session and brings it back at the next
-  start; **Sign Out** forgets it. The sheet is a browser inside the app, so
+  start; **Sign out** forgets it. The sheet is a browser inside the app, so
   Safari's saved passwords and passkeys may not be offered there.
 - `off`: view only.
 
 ### The floor plan in the app
 
-**Edit Plan** opens the app's own plan editor, in a window of its own. With
+**Edit plan** opens the app's own plan editor, in a window of its own. With
 a server it opens the server's page in your browser instead, since the plan
 lives in the server's config file there.
 
 <img src="docs/screenshots/mac-editor.png" width="880" alt="The Mac app's plan editor: the example flat with the living room picked and its corners shown, the outer walls around all rooms, thermometers with their readings; on the right the room's name, outside and name settings, and the list of thermometers to place">
 
-- **Rooms.** **Draw Room** and drag a rectangle, or **Add Room** in the
+- **Rooms.** **Draw room** and drag a rectangle, or **Add room** in the
   inspector. Drag a room to move it with its name and thermometers, drag
   its corners to shape it, and double-click a wall to add a corner. Delete
   removes the picked corner or room. With **Snap** on, corners stay on a
   grid and stick to the corners of other rooms. The inspector names the
   room, marks it as outside (a balcony or loggia) and turns its name.
-- **Outer walls.** **Add Outer Walls** draws them along the outside edge of
+- **Outer walls.** **Add outer walls** draws them along the outside edge of
   all rooms; for rooms with straight walls this is the exact outline of the
   flat. Click a wall to pick them, then drag corners or the whole outline,
   double-click a wall to add a corner. The heat map takes the outside
@@ -219,31 +253,28 @@ lives in the server's config file there.
 - **Thermometers.** The inspector lists every thermometer the app hears,
   with its reading, so warming one in your hand shows which it is. Name it,
   **Place** it, and drag it into its room.
-- **Trace Picture…** puts a picture of your floor plan under the rooms, to
+- **Trace picture…** puts a picture of your floor plan under the rooms, to
   draw over it. Drag an empty spot to move it; the inspector sets its size
   and opacity. The picture stays on this Mac and is not part of the config.
-- **Use This Plan** (Command-S) keeps the plan and the names as the app's
+- Without a plan, the editor starts with a simple flat and a guide of four
+  steps above it. **Guide** in the toolbar shows or hides it.
+- **Use this plan** (Command-S) keeps the plan and the names as the app's
   config file, after the same checks the server makes. Undo and Redo
   (Command-Z, Shift-Command-Z) step through the changes.
 - The **Config** menu starts from a `config.json` you already have, such as
-  a server's (**Open Config…**, **Paste Config**), or copies the whole
-  config for a server's config file (**Copy Config**): a plan kept in the
+  a server's (**Open config…**, **Paste config**), or copies the whole
+  config for a server's config file (**Copy config**): a plan kept in the
   app stays on this Mac.
-
-### The Mac App Store build
-
-The app comes in two builds from the same code:
-
-- The **full** build, as described above, for direct download and local
-  builds: both modes and the air conditioner controls.
-- The **standalone** build for the Mac App Store: only this Mac's
-  Bluetooth. It has no server mode and no air conditioners, and it has no
-  network access at all: its sandbox does not allow it, and the Rust core
-  is built without an HTTP client. A server's config still works in it,
-  without the air conditioners.
-
-The Xcode configuration `AppStore` makes the standalone build; how to build
-it is in [macos/README.md](macos/README.md).
+- The app finds the thermometers by itself: they send their readings to
+  everyone in range, with no pairing. Each goes by the four characters on
+  its display. Not sure which one it is? Hold it in your hand: in a minute or
+  so its row lights up in the list.
+- A thermometer that was heard once stays in the list and on the plan, marked
+  as offline while it is silent. Its **…** menu ignores it, if it is a
+  neighbor's, or deletes it with its history. Ignored ones are neither shown
+  nor recorded; the list at the bottom brings them back.
+- Air conditioners in a server's config stay in the file and move with their
+  rooms, but the editor does not show them: place them on the server's page.
 
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).
@@ -312,6 +343,14 @@ without scanning.
 
 The frame format follows [thermopro-ble](https://github.com/Bluetooth-Devices/thermopro-ble)
 and bleparser (both MIT).
+
+## Trademarks and warranty
+
+This is an independent project. It is not affiliated with, endorsed by or
+supported by ThermoPro, TempPro or iTronics Co., Limited. ThermoPro is a
+trademark of its owner; the name only says which thermometers the program
+works with. Readings can be late, missing or wrong: do not rely on them for
+health, food or safety. There is no warranty, as the license says.
 
 ## License
 

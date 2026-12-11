@@ -11,7 +11,6 @@ pub mod config;
 pub mod frame;
 pub mod live;
 pub mod model;
-#[cfg(feature = "net")]
 pub mod remote;
 pub mod scanner;
 pub mod service;

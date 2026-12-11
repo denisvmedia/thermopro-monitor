@@ -7,7 +7,6 @@ enum EditorPick: Equatable {
     case room(String)
     case corner(String, Int)
     case sensor(String)
-    case ac(String)
     /// The outer walls, or one corner of them.
     case outline
     case outlineCorner(Int)
@@ -36,7 +35,11 @@ final class PlanEditorModel {
     /// Option is held: corners go exactly where the pointer is, off the
     /// grid and off other corners.
     var free = false
-    var heard: [HeardSensor] = []
+    private(set) var heard: [HeardSensor] = []
+    /// Every thermometer with a recorded history, heard now or not.
+    var recorded: Set<String> = []
+    /// The temperatures of the last minutes, to see which one is warming up.
+    private var warming: [String: [(at: Date, t: Double)]] = [:]
     /// The last saved or loaded config, to tell whether there are changes.
     private(set) var saved: PlanDoc
 
@@ -64,16 +67,14 @@ final class PlanEditorModel {
         loadPicture()
     }
 
-    /// A config as the editor needs it: a plan to draw on, and in the
-    /// standalone build no air conditioners.
+    /// A config as the editor needs it: with a plan to draw on. The app
+    /// alone has no air conditioners, so the editor shows none, but a
+    /// server's config keeps its own, and they move with their rooms.
     private static func prepare(_ d: inout PlanDoc) {
         if d.plan == nil { d.plan = PlanDoc.Plan(viewBox: [0, 0, 1000, 700]) }
-        #if STANDALONE
-        d.airConditioners = [:]
-        #endif
     }
 
-    var dirty: Bool { doc != saved }
+    var dirty: Bool { !doc.same(as: saved) }
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !future.isEmpty }
     var plan: PlanDoc.Plan { doc.plan ?? PlanDoc.Plan(viewBox: [0, 0, 1000, 700]) }
@@ -128,7 +129,64 @@ final class PlanEditorModel {
         lastKind = nil
     }
 
-    func markSaved() { saved = doc }
+    func markSaved() {
+        doc.deleted = []
+        saved = doc
+        starter = nil
+    }
+
+    // MARK: The first plan
+
+    /// The plan a person without one starts from, while they change it.
+    private(set) var starter: PlanDoc?
+
+    /// Whether closing the editor would lose work.
+    var unsaved: Bool { dirty && !(starter.map(doc.same) ?? false) }
+
+    /// A simple flat to change into one's own, if there is no plan yet:
+    /// easier than an empty sheet, and it shows what a plan is.
+    func startIfEmpty() {
+        guard plan.rooms.isEmpty else { return }
+        func room(_ id: String, _ name: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double) -> PlanDoc.Room {
+            PlanDoc.Room(id: id, name: name, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]])
+        }
+        var p = PlanDoc.Plan(viewBox: [0, 0, 1000, 700])
+        p.rooms = [
+            room("living-room", "Living room", 100, 80, 460, 320),
+            room("kitchen", "Kitchen", 560, 80, 340, 220),
+            room("hallway", "Hallway", 560, 300, 340, 100),
+            room("bedroom", "Bedroom", 100, 400, 460, 220),
+            room("bathroom", "Bathroom", 560, 400, 340, 220),
+        ]
+        p.outline = Geometry.outline(of: p.rooms.map(\.cgPoints)).map { [$0.x, $0.y] }
+        doc.plan = p
+        starter = doc
+        past = []
+        future = []
+    }
+
+    /// An empty sheet instead, as one undo step.
+    func clearPlan() {
+        change { d in
+            d.plan?.rooms = []
+            d.plan?.outline = []
+            for k in d.sensors.keys {
+                d.sensors[k]?.room = nil
+                d.sensors[k]?.x = nil
+                d.sensors[k]?.y = nil
+            }
+        }
+        endChange()
+        pick = nil
+    }
+
+    /// What the person has done of the guide's steps.
+    var shaped: Bool { starter.map { $0.plan?.rooms.map(\.points) != plan.rooms.map(\.points) } ?? false }
+    var named: Bool {
+        guard let before = starter?.plan?.rooms.map(\.name) else { return false }
+        return plan.rooms.contains { !before.contains($0.name) && !$0.name.hasPrefix("Room ") }
+    }
+    var placedAny: Bool { doc.sensors.values.contains(where: \.placed) }
 
     private func dropStalePick() {
         switch pick {
@@ -136,8 +194,6 @@ final class PlanEditorModel {
             if roomIndex(id) == nil { pick = nil }
         case .sensor(let id):
             if doc.sensors[id]?.placed != true { pick = nil }
-        case .ac(let name):
-            if doc.airConditioners[name] == nil { pick = nil }
         case .outline, .outlineCorner:
             if plan.outline.count < 3 { pick = nil }
         case nil:
@@ -284,10 +340,49 @@ final class PlanEditorModel {
 
     // MARK: Thermometers and units
 
-    /// Every thermometer to show in the list: the ones in the config and
-    /// the ones heard now.
+    /// Every thermometer to show in the list: the ones in the config, the
+    /// ones heard now and the ones heard before.
     var sensorIDs: [String] {
-        Array(Set(doc.sensors.keys).union(heard.map(\.sensor))).sorted()
+        Set(doc.sensors.keys).union(heard.map(\.sensor)).union(recorded)
+            .subtracting(doc.ignored).subtracting(doc.deleted).sorted()
+    }
+
+    /// Leaves a thermometer out of the app: off the plan, not recorded. Its
+    /// name stays for the list of the ignored ones.
+    func ignore(_ id: String) {
+        change { d in
+            d.sensors[id]?.x = nil
+            d.sensors[id]?.y = nil
+            d.sensors[id]?.room = nil
+            d.ignored.insert(id)
+        }
+        endChange()
+        if pick == .sensor(id) { pick = nil }
+    }
+
+    func stopIgnoring(_ id: String) {
+        change { d in d.ignored.remove(id) }
+        endChange()
+    }
+
+    func hear(_ sensors: [HeardSensor], at now: Date = .now) {
+        heard = sensors
+        for s in sensors {
+            let recent = (warming[s.sensor] ?? []).filter { now.timeIntervalSince($0.at) < 300 }
+            warming[s.sensor] = recent + [(now, s.temperature)]
+        }
+    }
+
+    /// How much a thermometer has warmed up in the last five minutes.
+    func rise(_ id: String) -> Double {
+        guard let h = heard(id), let low = warming[id]?.map(\.t).min() else { return 0 }
+        return h.temperature - low
+    }
+
+    /// The thermometer someone is holding: the one that warms up most, and
+    /// faster than a room does. The server's page finds it the same way.
+    var inHand: String? {
+        heard.map(\.sensor).filter { rise($0) >= 0.35 }.max { rise($0) < rise($1) }
     }
 
     func heard(_ id: String) -> HeardSensor? { heard.first { $0.sensor == id } }
@@ -327,9 +422,13 @@ final class PlanEditorModel {
         if pick == .sensor(id) { pick = nil }
     }
 
-    /// Drops a thermometer from the config: no name, no place.
-    func forget(_ id: String) {
-        change { d in d.sensors[id] = nil }
+    /// Deletes a thermometer: no name, no place, and no history once the
+    /// plan is kept.
+    func delete(_ id: String) {
+        change { d in
+            d.sensors[id] = nil
+            d.deleted.insert(id)
+        }
         endChange()
         if pick == .sensor(id) { pick = nil }
     }
@@ -340,19 +439,6 @@ final class PlanEditorModel {
             s.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : name
             d.sensors[id] = s
         }
-    }
-
-    func moveAc(_ name: String, to p: CGPoint) {
-        change("ac-\(name)") { d in
-            d.airConditioners[name]?.x = round1(p.x)
-            d.airConditioners[name]?.y = round1(p.y)
-            let room = d.room(at: p)
-            d.airConditioners[name]?.room = room
-        }
-    }
-
-    func turnAc(_ name: String, _ angle: Double) {
-        change("turn-\(name)") { d in d.airConditioners[name]?.angle = angle }
     }
 
     // MARK: Drawing area

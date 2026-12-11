@@ -3,9 +3,7 @@ import AppKit
 import CoreBluetooth
 import Foundation
 import Observation
-#if !STANDALONE
 import WebKit
-#endif
 
 /// The app's appearance: the system's, or one the person chose.
 enum Appearance: String, CaseIterable, Identifiable {
@@ -27,8 +25,8 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// Where the readings come from. The standalone build (the AppStore
-/// configuration) has only this Mac's Bluetooth.
+/// Where the readings come from: this Mac by itself, or a server chosen in
+/// Settings, Advanced. Only a server can have air conditioners.
 enum Source: String, CaseIterable, Identifiable {
     case local, server
     var id: String { rawValue }
@@ -58,6 +56,24 @@ final class Store {
     /// Settings can fix it.
     var bluetooth: String?
     var bluetoothDenied = false
+    /// macOS has not asked the person about Bluetooth yet. It asks only
+    /// after a button here, so its question does not come out of nowhere.
+    var bluetoothAsk = false
+
+    /// The app has never been set up on this Mac: no choice of a source,
+    /// no readings, and the welcome was not finished.
+    private(set) var firstRun = false
+
+    func welcomeDone() {
+        firstRun = false
+        UserDefaults.standard.set(true, forKey: "welcomed")
+    }
+
+    func allowBluetooth() {
+        bluetoothAsk = false
+        bluetooth = "Waiting for you to allow Bluetooth…"
+        access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
+    }
 
     var layer = "t" { didSet { refresh() } }
     var idx: Int? { didSet { refresh() } }
@@ -76,7 +92,7 @@ final class Store {
             chart.choose(range: range)
         }
     }
-    /// The chosen room's chart, in the panel and in the chart window.
+    /// The chosen room's chart, in the panel and large.
     let chart = ChartModel(range: UserDefaults.standard.string(forKey: "range") ?? "86400")
     /// The timeline's period: seconds, or "all".
     var span = UserDefaults.standard.string(forKey: "span") ?? "86400" {
@@ -87,21 +103,14 @@ final class Store {
         }
     }
 
-    var source: Source {
-        didSet {
-            UserDefaults.standard.set(source.rawValue, forKey: "source")
-            restart()
-        }
-    }
+    private(set) var source: Source
     var appearance: Appearance {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
             NSApplication.shared.appearance = appearance.appearance
         }
     }
-    var serverURL: String {
-        didSet { UserDefaults.standard.set(serverURL, forKey: "serverURL") }
-    }
+    private(set) var serverURL: String
 
     private var monitor: Monitor?
     /// The air conditioners, live, with the person's changes shown at once
@@ -109,6 +118,8 @@ final class Store {
     var acs: AcState?
     /// A failed change, shown in the air conditioner's panel.
     var acError: String?
+    /// Whether the chosen room's chart is open large, over the window.
+    var chartOpen = false
     /// Whether the sign-in sheet is open.
     var signingIn = false
     private var acLocal: [String: AcLocal] = [:]
@@ -123,20 +134,66 @@ final class Store {
 
     private let access = BluetoothAccess()
     private var timer: Timer?
+    private var early: Timer?
+    /// When the current source started to answer.
+    private var opened = Date.distantPast
     private var generation = 0
 
+    /// Forgets the settings, the plan, the names and the sign-in, and the
+    /// recorded history too if asked, and starts the app again as new. The
+    /// new start does the deleting (`finishReset`), when this one no longer
+    /// has the files open.
+    func reset(history: Bool) {
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+            MainActor.assumeIsolated {
+                UserDefaults.standard.set(history ? "all" : "settings", forKey: "reset")
+                UserDefaults.standard.set(Int(ProcessInfo.processInfo.processIdentifier), forKey: "resetAfter")
+                let how = NSWorkspace.OpenConfiguration()
+                how.createsNewApplicationInstance = true
+                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: how) { _, error in
+                    let failed = error?.localizedDescription
+                    DispatchQueue.main.async {
+                        // Without a new instance the reset waits for the
+                        // next start.
+                        if let failed { self.error = "Open the app again to finish the reset: \(failed)" } else { NSApp.terminate(nil) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The second half of `reset`, before anything is read. True after one.
+    private static func finishReset() -> Bool {
+        let defaults = UserDefaults.standard
+        guard let what = defaults.string(forKey: "reset") else { return false }
+        // Wait until the old instance has closed the database, 10 s at most.
+        let old = pid_t(defaults.integer(forKey: "resetAfter"))
+        for _ in 0..<100 where old > 0 && old != getpid() {
+            if kill(old, 0) != 0, errno == ESRCH { break }
+            usleep(100_000)
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(at: dataFolder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where what == "all" || !f.lastPathComponent.hasPrefix("history.db") {
+            try? FileManager.default.removeItem(at: f)
+        }
+        if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
+        return true
+    }
+
     init() {
-        #if STANDALONE
-        source = .local
-        #else
-        source = Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
-        #endif
-        serverURL = UserDefaults.standard.string(forKey: "serverURL") ?? ""
+        let wasReset = Self.finishReset()
+        let url = UserDefaults.standard.string(forKey: "serverURL") ?? ""
+        serverURL = url
+        source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
         NSApplication.shared.appearance = appearance.appearance
+        firstRun = wasReset || UserDefaults.standard.string(forKey: "snapshot") == nil
+            && !UserDefaults.standard.bool(forKey: "welcomed")
+            && UserDefaults.standard.string(forKey: "source") == nil
+            && !FileManager.default.fileExists(atPath: Self.dataFolder.appendingPathComponent("history.db").path)
         // The editor's picture needs only the config file.
         if UserDefaults.standard.bool(forKey: "snapshotEditor"), let path = UserDefaults.standard.string(forKey: "snapshot") {
             DispatchQueue.main.async { PlanEditorWindow.snapshot(store: self, to: path) }
@@ -155,6 +212,14 @@ final class Store {
             if let d = UserDefaults.standard.string(forKey: "snapshotDevice"), let colon = d.firstIndex(of: ":") {
                 let v = String(d[d.index(after: colon)...])
                 device = d.hasPrefix("ac:") ? .ac(v) : .sensor(v)
+            }
+        }
+        // Right after a start, thermometers are heard one by one: show each
+        // soon, not at the next half minute.
+        early = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.source == .local, Date().timeIntervalSince(self.opened) < 120 else { return }
+                self.refresh()
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -180,6 +245,7 @@ final class Store {
     /// app's sandbox container.
     static var dataFolder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // The app's first name: the data of those who had it stays in place.
         let dir = base.appendingPathComponent("ThermoPro Monitor", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -194,13 +260,11 @@ final class Store {
     }
     var menuTemperature: Bool {
         didSet {
-            if !menuTemperature && !menuHumidity { menuHumidity = true }
             UserDefaults.standard.set(menuTemperature, forKey: "menuTemperature")
         }
     }
     var menuHumidity: Bool {
         didSet {
-            if !menuTemperature && !menuHumidity { menuTemperature = true }
             UserDefaults.standard.set(menuHumidity, forKey: "menuHumidity")
         }
     }
@@ -209,6 +273,7 @@ final class Store {
     /// a pin's text is its temperature and its second line its humidity;
     /// the average comes from the tiles.
     var menuTitle: String {
+        if menuIconOnly { return "" }
         guard let s = live else { return "–" }
         var t: String?, h: String?
         if menuSensor.isEmpty {
@@ -224,15 +289,56 @@ final class Store {
         return parts.isEmpty ? "–" : parts.joined(separator: " ")
     }
 
-    var menuIcon: String { menuTemperature ? "thermometer.medium" : "drop" }
+    /// Neither the temperature nor the humidity: no text at all.
+    var menuIconOnly: Bool { !menuTemperature && !menuHumidity }
+
+    var menuIcon: String { menuHumidity && !menuTemperature ? "drop" : "thermometer.medium" }
 
     /// The sensors to choose from, by the names the plan gives them.
     var sensors: [(id: String, title: String)] {
         (live?.pins ?? []).map { ($0.sensor, $0.title) }
     }
 
+    /// Reads a server from now on, if a thermopro-monitor answers there
+    /// with everything the app needs. If not, nothing changes.
+    func useServer(_ url: String) async throws -> ServerInfo {
+        let info = try await Task.detached { try checkServer(url: url) }.value
+        try Task.checkCancellation()
+        serverURL = info.url
+        source = .server
+        UserDefaults.standard.set(serverURL, forKey: "serverURL")
+        UserDefaults.standard.set(source.rawValue, forKey: "source")
+        restart()
+        return info
+    }
+
+    /// Back to this Mac's own Bluetooth. The address stays for the next time.
+    func useBluetooth() {
+        guard source != .local else { return }
+        source = .local
+        UserDefaults.standard.set(source.rawValue, forKey: "source")
+        restart()
+    }
+
+    /// Whether the server has air conditioners to show. Without them the app
+    /// says nothing about any.
+    var hasAirConditioners: Bool { acs?.enabled == true }
+
+    /// An error of the core as a sentence.
+    static func text(_ e: Error) -> String {
+        if case MonitorError.Failed(let message) = e { return message }
+        return e.localizedDescription
+    }
+
+    private func dropAcSelection() {
+        if case .ac = device { device = nil }
+        signingIn = false
+    }
+
     func restart() {
         monitor = nil
+        chartOpen = false
+        dropAcSelection()
         live = nil
         scene = nil
         acs = nil
@@ -241,22 +347,20 @@ final class Store {
         error = nil
         bluetooth = nil
         bluetoothDenied = false
+        bluetoothAsk = false
         chart.clear()
         generation += 1
         switch source {
         case .local:
-            access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
-        case .server:
-            #if STANDALONE
-            source = .local
-            #else
-            let url = serverURL.trimmingCharacters(in: .whitespaces)
-            guard !url.isEmpty else {
-                error = "Enter the address of your thermopro-monitor in Settings."
-                return
+            if CBManager.authorization == .notDetermined {
+                bluetoothAsk = true
+                bluetooth = "The thermometers send their readings over Bluetooth. Allow the app to listen to them."
+            } else {
+                access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
             }
+        case .server:
+            let url = serverURL
             open { try Monitor.server(url: url) }
-            #endif
         }
     }
 
@@ -300,14 +404,11 @@ final class Store {
                 switch result {
                 case .success(let m):
                     self.monitor = m
-                    #if STANDALONE
-                    self.refresh()
-                    #else
+                    self.opened = Date()
                     // A sign-in from before: WebKit keeps its cookies.
                     self.restoreSession()
-                    #endif
                 case .failure(let e):
-                    self.error = "\(e)"
+                    self.error = Self.text(e)
                 }
             }
         }
@@ -349,7 +450,6 @@ final class Store {
     private var windowBusy = false
     private var windowPending: [String: Any]?
 
-    #if !STANDALONE
     /// The server's host, whose cookies are the session.
     private var serverHost: String? {
         source == .server ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
@@ -399,7 +499,6 @@ final class Store {
             }
         }
     }
-    #endif
 
     /// The air conditioners as shown: the core's answer with the changes
     /// not yet sent on top.
@@ -413,10 +512,6 @@ final class Store {
     }
 
     private func loadAcs(then: (@MainActor () -> Void)? = nil) {
-        #if STANDALONE
-        // No air conditioners in this build.
-        then?()
-        #else
         guard let monitor, !acBusy else { return }
         acBusy = true
         let gen = generation
@@ -426,10 +521,10 @@ final class Store {
                 self.acBusy = false
                 guard gen == self.generation else { return }
                 self.acs = state
+                if state?.enabled == false { self.dropAcSelection() }
                 then?()
             }
         }
-        #endif
     }
 
     /// A change shows at once and goes to the server after a short pause,
@@ -453,7 +548,6 @@ final class Store {
     }
 
     private func sendAc(_ name: String) {
-        #if !STANDALONE
         guard let monitor, var l = acLocal[name],
               let body = try? JSONEncoder().encode(l.cmd), let json = String(data: body, encoding: .utf8) else { return }
         let sent = l.cmd
@@ -467,7 +561,7 @@ final class Store {
                 l.inFlight = false
                 let rest = l.cmd.minus(sent)
                 if case .failure(let e) = result {
-                    self.acError = "\(e)"
+                    self.acError = Self.text(e)
                     self.acLocal[name] = nil
                     // A session that ran out shows as signed out.
                     self.loadAcs()
@@ -486,7 +580,6 @@ final class Store {
                 self.pollAcs()
             }
         }
-        #endif
     }
 
     private func pollAcs() {
@@ -525,21 +618,19 @@ final class Store {
                     done(s)
                     self.error = nil
                 case .failure(let e):
-                    self.error = "\(e)"
+                    self.error = Self.text(e)
                     self.windowBusy = false
                 }
             }
         }
     }
 
-    #if !STANDALONE
     /// The server's page, which is its plan editor, in the browser.
     func openServerPage() {
         if let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)) {
             NSWorkspace.shared.open(url)
         }
     }
-    #endif
 
     /// The service's answer to one of its API paths, such as
     /// /api/discover for the plan editor, or nil.
@@ -552,6 +643,19 @@ final class Store {
         return await Task.detached { try? Data(monitor.answer(path: path).utf8) }.value
     }
 
+    /// The thermometers heard in the last ten minutes.
+    func heardNow() async -> [HeardSensor]? {
+        struct Answer: Decodable { let sensors: [HeardSensor] }
+        guard let data = await answer("/api/discover") else { return nil }
+        return try? JSONDecoder().decode(Answer.self, from: data).sensors
+    }
+
+    /// Deletes a thermometer's history.
+    func forget(_ sensor: String) async throws {
+        guard let monitor else { throw MonitorError.Failed(message: "The app is still starting. Try again in a moment.") }
+        try await Task.detached { try monitor.forgetSensor(sensor: sensor) }.value
+    }
+
     /// Copies a config file into the app's folder and restarts with it.
     @discardableResult
     func useConfig(_ url: URL) -> Bool {
@@ -560,24 +664,15 @@ final class Store {
         do {
             return try useConfig(Data(contentsOf: url))
         } catch {
-            self.error = "Could not use \(url.lastPathComponent): \(error.localizedDescription)"
+            self.error = "Could not use \(url.lastPathComponent): \(Self.text(error))"
             return false
         }
     }
 
-    /// Keeps a config, after a check that it is a JSON object, and restarts
-    /// with it.
+    /// Keeps a config, after the checks the server makes, and restarts with
+    /// it.
     @discardableResult
     func useConfig(_ data: Data) throws -> Bool {
-        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        var data = data
-        // The standalone build has no air conditioners: a server's config
-        // keeps its plan and names, without the units.
-        if !hasServerSupport(), object.removeValue(forKey: "air_conditioners") != nil {
-            data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
-        }
         try checkConfig(json: String(decoding: data, as: UTF8.self))
         try data.write(to: Self.configFile, options: .atomic)
         restart()
@@ -656,13 +751,9 @@ final class Store {
         let shot = HStack(alignment: .top, spacing: 0) {
             view
             if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                #if !STANDALONE
                 AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
-                #else
-                Text(ac.name)
-                #endif
             } else if chart.sensor != nil {
-                HistoryChart(model: chart, range: .constant(range), mouse: false).padding(20).frame(width: 400)
+                HistoryChart(model: chart, range: .constant(range), mouse: false).environment(self).padding(20).frame(width: 400)
             }
         }
         .environment(self)

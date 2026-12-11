@@ -266,6 +266,8 @@ pub struct Pin {
     pub dot: String,
     pub stale: bool,
     pub low_battery: bool,
+    /// Percent; 1 is low. Null without a reading.
+    pub battery: Option<f64>,
     pub title: String,
 }
 
@@ -1386,6 +1388,7 @@ impl<'a> Model<'a> {
                     dot: v.map_or("#5b7089".into(), |v| css(color(v, &self.layer, 1.0))),
                     stale,
                     low_battery: low,
+                    battery: s.reading.as_ref().and_then(|r| r.battery),
                     title: format!(
                         "{} ({}){}{}",
                         self.sensor_name(&s.sensor),

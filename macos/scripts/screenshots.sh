@@ -25,7 +25,7 @@ trap 'kill $fake $server 2>/dev/null || true' EXIT
 (cd macos && ./scripts/rust.sh && xcodegen generate >/dev/null &&
   xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
     -configuration Debug -derivedDataPath build/xcode build -quiet)
-app="macos/build/xcode/Build/Products/Debug/ThermoPro Monitor.app/Contents/MacOS/ThermoPro Monitor"
+app="macos/build/xcode/Build/Products/Debug/HeatPlan.app/Contents/MacOS/HeatPlan"
 
 i=0
 until curl -fs "http://127.0.0.1:$port/api/sensors" >/dev/null; do
@@ -68,4 +68,13 @@ shot() {
 shot mac-window window -snapshotDevice sensor:A1B2
 shot mac-popover popover -snapshotDevice sensor:A1B2
 shot mac-chart chart -snapshotDevice sensor:A1B2 -snapshotHover 0.4
+shot mac-welcome welcome
+shot mac-about about
+shot mac-editor-first editor -snapshotConfig "$(printf '{}' | base64)"
+# As on a small laptop.
+shot mac-small-window window -snapshotSize 1180x640 -snapshotDevice sensor:A1B2
+shot mac-small-editor editor -snapshotSize 1180x640 -snapshotConfig "$(printf '{}' | base64)"
+shot mac-settings settings
+# The fake services answer on this port, but are no thermopro-monitor.
+shot mac-settings-refused settings -snapshotServer http://127.0.0.1:19502
 shot mac-editor editor -snapshotConfig "$(base64 < examples/config.json | tr -d '\n')"

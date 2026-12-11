@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Shows the window or the menu bar panel for a screenshot:
 /// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
-/// the floor plan editor, or `chart` for a room's history) opens it once the
+/// the floor plan editor, `chart` for a room's history, `settings`, or `welcome`) opens it once the
 /// scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials
@@ -20,24 +20,31 @@ enum Screenshots {
         switch kind {
         case "popover": popover(store)
         case "editor": window(PlanEditorWindow.id)
-        case "chart": window(ChartWindow.id)
+        case "chart": window(MainWindow.id) { store.chartOpen = true }
+        case "about": window(AboutWindow.id, resize: false)
+        case "welcome": window(WelcomeWindow.id, resize: false)
+        case "settings": window("com_apple_SwiftUI_Settings", resize: false)
         default: window(MainWindow.id)
         }
     }
 
     /// A window, opened by the menu bar label at launch.
     @MainActor
-    private static func window(_ id: String) {
+    private static func window(_ id: String, resize: Bool = true, then: @escaping @MainActor () -> Void = {}) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible })
             else { return report(nil) }
-            w.setFrame(NSRect(x: 80, y: 80, width: 1320, height: 840), display: true)
+            // `-snapshotSize 1280x700`: another size, such as a small screen's.
+            let size = (UserDefaults.standard.string(forKey: "snapshotSize") ?? "1320x840").split(separator: "x").compactMap { Double($0) }
+            if resize, size.count == 2 { w.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true) }
             // Above everything: macOS may refuse to activate the app, and a
             // covered window does not draw.
             w.level = .floating
             NSApp.activate()
             w.makeKeyAndOrderFront(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w) }
+            // Once the window has its size.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { then() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w.attachedSheet ?? w) }
         }
     }
 
@@ -103,6 +110,7 @@ enum Screenshots {
 /// bar label is the one view that exists at launch.
 struct ScreenshotOpener: ViewModifier {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content.task {
@@ -111,7 +119,13 @@ struct ScreenshotOpener: ViewModifier {
             } else if Screenshots.kind == "editor" {
                 openWindow(id: PlanEditorWindow.id)
             } else if Screenshots.kind == "chart" {
-                openWindow(id: ChartWindow.id)
+                openWindow(id: MainWindow.id)
+            } else if Screenshots.kind == "welcome" {
+                openWindow(id: WelcomeWindow.id)
+            } else if Screenshots.kind == "about" {
+                openWindow(id: AboutWindow.id)
+            } else if Screenshots.kind == "settings" {
+                openSettings()
             }
         }
     }

@@ -58,7 +58,7 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
 /// chart (`wireChart` in web/index.html): drag to zoom into a span, scroll
 /// to see more or less around the pointer, scroll sideways or drag with the
 /// middle button to move in time, double-click to step back. The panel's
-/// chart and the chart window share it, as they share the zoom on the page.
+/// chart and the large chart share it, as they share the zoom on the page.
 @MainActor @Observable final class ChartModel {
     /// The shortest span to zoom into, in seconds.
     static let shortest = 600.0

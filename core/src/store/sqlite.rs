@@ -55,6 +55,18 @@ impl Sqlite {
             .collect())
     }
 
+    pub async fn forget(&self, sensor: &str) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for sql in [
+            "DELETE FROM samples WHERE sensor = ?",
+            "DELETE FROM sensors WHERE id = ?",
+        ] {
+            sqlx::query(sql).bind(sensor).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn put_samples(&self, samples: &[Sample]) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         for s in samples {

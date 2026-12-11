@@ -13,7 +13,7 @@ struct PanelView: View {
                 header
                 if panel.sensor == nil {
                     ContentUnavailableView("No thermometer", systemImage: "sensor",
-                                           description: Text("Place a thermometer in this room with Edit Plan."))
+                                           description: Text("Place a thermometer in this room with Edit plan."))
                 } else {
                     readings
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -22,7 +22,7 @@ struct PanelView: View {
                             Fact(label: "Water in air", value: panel.water, symbol: "drop.fill", color: Palette.water)
                         }
                         GridRow {
-                            Fact(label: "Battery", value: batteryText, symbol: batterySymbol, color: batteryColor)
+                            Fact(label: "Battery", value: batteryText, symbol: Battery.symbol(panel.battery), color: Battery.color(panel.battery))
                             signal
                         }
                     }
@@ -84,25 +84,7 @@ struct PanelView: View {
     }
 
     private var batteryText: String? {
-        panel.battery.map { $0 <= 1 ? "Low" : "\($0)%" }
-    }
-
-    private var batterySymbol: String {
-        switch panel.battery ?? 100 {
-        case ...1: "battery.0percent"
-        case ...25: "battery.25percent"
-        case ...50: "battery.50percent"
-        case ...75: "battery.75percent"
-        default: "battery.100percent"
-        }
-    }
-
-    private var batteryColor: Color {
-        switch panel.battery ?? 100 {
-        case ...1: Palette.bad
-        case ...50: Palette.warn
-        default: Palette.ok
-        }
+        panel.battery.map(Battery.text)
     }
 
     private var signal: some View {
@@ -135,5 +117,29 @@ struct Fact: View {
         .padding(10)
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How a battery level looks. The thermometers send three: low, half and
+/// full.
+enum Battery {
+    static func text(_ level: Int) -> String { level <= 1 ? "Low" : "\(level)%" }
+
+    static func symbol(_ level: Int?) -> String {
+        switch level ?? 100 {
+        case ...1: "battery.0percent"
+        case ...25: "battery.25percent"
+        case ...50: "battery.50percent"
+        case ...75: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+
+    static func color(_ level: Int?) -> Color {
+        switch level ?? 100 {
+        case ...1: Palette.bad
+        case ...50: Palette.warn
+        default: Palette.ok
+        }
     }
 }

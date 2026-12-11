@@ -1,7 +1,7 @@
 //! The latest reading of each sensor, shared by the scanner, the sampler
 //! and the web server.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -26,6 +26,8 @@ pub struct Live {
     names: BTreeMap<String, String>,
     /// Record only the sensors in the file.
     known_only: bool,
+    /// Sensors to leave out everywhere, from the same file.
+    ignored: BTreeSet<String>,
     latest: RwLock<HashMap<String, Reading>>,
     /// Every thermometer heard, recorded or not, for finding new sensors.
     /// Kept in memory only, for HEARD_FOR seconds.
@@ -44,6 +46,30 @@ impl Live {
         })
     }
 
+    pub fn ignoring(
+        names: BTreeMap<String, String>,
+        known_only: bool,
+        ignored: BTreeSet<String>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            names,
+            known_only,
+            ignored,
+            ..Default::default()
+        })
+    }
+
+    pub fn ignores(&self, sensor: &str) -> bool {
+        self.ignored.contains(sensor)
+    }
+
+    /// Drops what was heard of a sensor.
+    pub fn forget(&self, sensor: &str) {
+        self.latest.write().unwrap().remove(sensor);
+        self.heard.write().unwrap().remove(sensor);
+        self.counts.write().unwrap().remove(sensor);
+    }
+
     pub fn known_only(&self) -> bool {
         self.known_only
     }
@@ -56,6 +82,9 @@ impl Live {
     /// discovery, and records it when this instance records that sensor.
     pub fn hear(&self, address: &str, f: Frame, rssi: Option<i16>, seen: f64) {
         let sensor = frame::short_id(address);
+        if self.ignores(&sensor) {
+            return;
+        }
         self.note_heard(Reading {
             name: sensor.clone(),
             sensor: sensor.clone(),
@@ -72,6 +101,9 @@ impl Live {
 
     /// Takes a thermometer that another instance heard, recorded or not.
     pub fn note_heard(&self, mut r: Reading) {
+        if self.ignores(&r.sensor) {
+            return;
+        }
         if let Some(name) = self.names.get(&r.sensor) {
             r.name = name.clone();
         }
@@ -122,6 +154,9 @@ impl Live {
     /// Takes a reading that another instance decoded. Older or repeated
     /// readings are ignored; the name comes from this instance's config.
     pub fn merge(&self, mut r: Reading) {
+        if self.ignores(&r.sensor) {
+            return;
+        }
         self.note_heard(r.clone());
         if self.known_only && !self.names.contains_key(&r.sensor) {
             return;
@@ -387,5 +422,26 @@ mod tests {
         ] {
             assert!(m.contains(line), "missing {line:?} in\n{m}");
         }
+    }
+
+    #[test]
+    fn an_ignored_sensor_is_nowhere() {
+        let live = Live::ignoring(BTreeMap::new(), false, BTreeSet::from(["A1B2".to_string()]));
+        let f = Frame {
+            temperature: 21.0,
+            humidity: 50.0,
+            battery: None,
+        };
+        live.hear("A1B2", f, None, 100.0);
+        live.hear("C3D4", f, None, 100.0);
+        assert_eq!(live.readings().len(), 1);
+        assert_eq!(live.heard(100.0).len(), 1);
+        live.merge(Reading {
+            sensor: "A1B2".into(),
+            ..live.readings()[0].clone()
+        });
+        assert_eq!(live.readings().len(), 1);
+        live.forget("C3D4");
+        assert!(live.readings().is_empty() && live.heard(100.0).is_empty());
     }
 }

@@ -119,15 +119,12 @@ struct PlanEditorWindow: View {
 
     /// The thermometers heard now, for the list, every few seconds.
     private func listen() async {
-        struct Answer: Decodable { let sensors: [HeardSensor] }
         struct Known: Decodable {
             struct Sensor: Decodable { let sensor: String }
             let sensors: [Sensor]
         }
         while !Task.isCancelled {
-            if let data = await store.answer("/api/discover"), let a = try? JSONDecoder().decode(Answer.self, from: data) {
-                model.hear(a.sensors)
-            }
+            if let now = await store.heardNow() { model.hear(now) }
             if let data = await store.answer("/api/sensors"), let a = try? JSONDecoder().decode(Known.self, from: data) {
                 model.recorded = Set(a.sensors.map(\.sensor))
             }

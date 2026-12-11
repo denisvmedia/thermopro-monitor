@@ -132,6 +132,9 @@ final class Store {
 
     private let access = BluetoothAccess()
     private var timer: Timer?
+    private var early: Timer?
+    /// When the current source started to answer.
+    private var opened = Date.distantPast
     private var generation = 0
 
     /// Forgets the settings, the plan, the names and the sign-in, and the
@@ -207,6 +210,14 @@ final class Store {
             if let d = UserDefaults.standard.string(forKey: "snapshotDevice"), let colon = d.firstIndex(of: ":") {
                 let v = String(d[d.index(after: colon)...])
                 device = d.hasPrefix("ac:") ? .ac(v) : .sensor(v)
+            }
+        }
+        // Right after a start, thermometers are heard one by one: show each
+        // soon, not at the next half minute.
+        early = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.source == .local, Date().timeIntervalSince(self.opened) < 120 else { return }
+                self.refresh()
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -389,6 +400,7 @@ final class Store {
                 switch result {
                 case .success(let m):
                     self.monitor = m
+                    self.opened = Date()
                     // A sign-in from before: WebKit keeps its cookies.
                     self.restoreSession()
                 case .failure(let e):
@@ -625,6 +637,13 @@ final class Store {
         }
         guard let monitor else { return nil }
         return await Task.detached { try? Data(monitor.answer(path: path).utf8) }.value
+    }
+
+    /// The thermometers heard in the last ten minutes.
+    func heardNow() async -> [HeardSensor]? {
+        struct Answer: Decodable { let sensors: [HeardSensor] }
+        guard let data = await answer("/api/discover") else { return nil }
+        return try? JSONDecoder().decode(Answer.self, from: data).sensors
     }
 
     /// Deletes a thermometer's history.

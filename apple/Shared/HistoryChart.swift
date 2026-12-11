@@ -85,11 +85,13 @@ struct HistoryChart: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Picker("Range", selection: Binding(get: { model.zoomed ? "" : range }, set: { if !$0.isEmpty { range = $0 } })) {
-                ForEach(Self.short, id: \.value) { Text($0.label).tag($0.value) }
+            // Letters where the words do not fit, as beside the plan on a
+            // phone on its side.
+            ViewThatFits(in: .horizontal) {
+                ranges(short: false)
+                ranges(short: true)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .frame(maxWidth: .infinity)
             if model.zoomed {
                 Button("Reset") { model.resetZoom() }
                     .buttonStyle(.bordered)
@@ -108,6 +110,16 @@ struct HistoryChart: View {
                 .accessibilityLabel("Show the chart large")
             }
         }
+    }
+
+    private func ranges(short: Bool) -> some View {
+        Picker("Range", selection: Binding(get: { model.zoomed ? "" : range }, set: { if !$0.isEmpty { range = $0 } })) {
+            ForEach(Self.short, id: \.value) { r in
+                Text(short && r.value != "all" ? String(r.label.prefix(1)) : r.label).accessibilityLabel(r.label).tag(r.value)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
     #endif
 

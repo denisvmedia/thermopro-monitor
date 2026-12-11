@@ -24,7 +24,7 @@ final class Flows: XCTestCase {
     }
 
     /// From the welcome to the example, a room, its large chart and back.
-    func testExample() {
+    func testExample() throws {
         app.launch()
         wait(button("Look at an example"), "the welcome")
         button("Look at an example").tap()
@@ -51,8 +51,10 @@ final class Flows: XCTestCase {
         let plot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
         plot.press(forDuration: 0.4, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
         app.pinch(withScale: 2, velocity: 2)
-        wait(app.buttons["Reset"], "the zoomed chart")
-        app.buttons["Reset"].tap()
+        // The small chart under this one has the same button.
+        wait(app.buttons["Reset"].firstMatch, "the zoomed chart")
+        let reset = app.buttons.matching(identifier: "Reset").allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(reset, "a button to tap").tap()
         app.buttons["Done"].tap()
         wait(app.buttons["Back to the list"], "the kitchen again")
         app.buttons["Back to the list"].tap()

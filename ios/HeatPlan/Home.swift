@@ -56,7 +56,7 @@ struct Home: View {
             }
             .animation(.snappy, value: store.device)
         case .side:
-            let panel = min(max(size.width * 0.36, 300), 420)
+            let panel = min(max(size.width * 0.38, 310), 420)
             let low = size.height < 500
             HStack(spacing: 0) {
                 VStack(spacing: low ? 6 : 14) {
@@ -118,15 +118,18 @@ struct Home: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(store.scene?.title ?? "HeatPlan").font(.title2.weight(.bold)).lineLimit(1)
-                Text(store.summary).font(.subheadline.weight(.medium)).foregroundStyle(store.fresh ? Palette.ok : .secondary).lineLimit(1)
+                Text(store.summary).font(.subheadline.weight(.medium)).foregroundStyle(store.fresh ? Palette.ok : .secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if low, store.demo {
-                Button("Leave example") { store.showDemo(false) }.buttonStyle(.bordered).lineLimit(1)
+                Button("Leave") { store.showDemo(false) }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .accessibilityLabel("Leave the example")
             }
-            if wide { LayerPicker().frame(maxWidth: low ? 220 : 260) }
+            if wide { LayerPicker().frame(width: low ? 210 : 260) }
             if store.source == .local, !store.demo {
                 round("pencil", "Edit the floor plan") { editing = true }
             }

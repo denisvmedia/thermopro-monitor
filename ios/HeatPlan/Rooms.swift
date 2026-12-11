@@ -62,7 +62,7 @@ struct RoomList: View {
     @ViewBuilder private func thermometer(_ pin: Pin, _ scene: PlanScene) -> some View {
         Circle().fill(Color(css: pin.dot)).frame(width: 12, height: 12).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 0) {
-            Text(name(pin, scene)).lineLimit(1)
+            Text(name(pin, scene)).lineLimit(1).minimumScaleFactor(0.75)
             if pin.stale {
                 Text("\(pin.sensor), silent\(store.age(pin.sensor).map { ", heard \($0)" } ?? "")").font(.caption).foregroundStyle(.secondary)
             }

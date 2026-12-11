@@ -23,6 +23,7 @@ enum Screenshots {
         case "chart":
             store.chartOpen = true
             window(MainWindow.id)
+        case "about": window(AboutWindow.id, resize: false)
         case "welcome": window(WelcomeWindow.id, resize: false)
         case "settings": window("com_apple_SwiftUI_Settings", resize: false)
         default: window(MainWindow.id)
@@ -121,6 +122,8 @@ struct ScreenshotOpener: ViewModifier {
                 openWindow(id: MainWindow.id)
             } else if Screenshots.kind == "welcome" {
                 openWindow(id: WelcomeWindow.id)
+            } else if Screenshots.kind == "about" {
+                openWindow(id: AboutWindow.id)
             } else if Screenshots.kind == "settings" {
                 openSettings()
             }

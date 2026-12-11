@@ -69,6 +69,7 @@ shot mac-window window -snapshotDevice sensor:A1B2
 shot mac-popover popover -snapshotDevice sensor:A1B2
 shot mac-chart chart -snapshotDevice sensor:A1B2 -snapshotHover 0.4
 shot mac-welcome welcome
+shot mac-about about
 shot mac-editor-first editor -snapshotConfig "$(printf '{}' | base64)"
 # As on a small laptop.
 shot mac-small-window window -snapshotSize 1180x640 -snapshotDevice sensor:A1B2

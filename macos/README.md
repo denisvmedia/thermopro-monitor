@@ -61,6 +61,7 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
 | `ThermoProMonitor/LoginItem.swift` | The switch that opens the app at login |
 | `ThermoProMonitor/Sizes.swift` | Keeps windows within a small screen |
+| `ThermoProMonitor/About.swift` | The About window, with the open source components and their licenses |
 | `ThermoProMonitor/Legal.swift` | The notice that this is an independent app |
 | `ThermoProMonitor/Welcome.swift` | The first start: Bluetooth, the thermometers found, the way to Settings |
 | `ThermoProMonitor/AdvancedSettings.swift` | Settings, Advanced: a server, kept only after a check |
@@ -86,4 +87,5 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | `scripts/chart-test.sh` | Tests the chart's model with `Tests/Chart` |
 | `scripts/editor-test.sh` | Tests the plan editor's model with `Tests/PlanEditor` |
 | `Icon/icon.svg` | The app icon: a floor plan in the heat map's colors, with a thermometer for the wall between the rooms |
+| `scripts/licenses.py` | Lists what is linked into the app, with the licenses, for the About window |
 | `scripts/icon.sh` | Renders `Icon/icon.svg` into `ThermoProMonitor/Assets.xcassets` at every size |

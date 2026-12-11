@@ -37,17 +37,15 @@ struct ThermoProMonitorApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
-            CommandGroup(replacing: .appInfo) {
-                Button("About HeatPlan") {
-                    NSApp.orderFrontStandardAboutPanel(options: [
-                        .credits: NSAttributedString(string: Legal.notice, attributes: [
-                            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
-                            .foregroundColor: NSColor.secondaryLabelColor,
-                        ]),
-                    ])
-                }
-            }
+            CommandGroup(replacing: .appInfo) { AboutButton() }
         }
+
+        Window("About HeatPlan", id: AboutWindow.id) {
+            AboutWindow().modifier(AppWindow())
+        }
+        .defaultSize(width: 580, height: 600)
+        .defaultPosition(.center)
+        .commandsRemoved()
 
         Window("Floor plan", id: PlanEditorWindow.id) {
             PlanEditorWindow().environment(store).modifier(AppWindow())
@@ -118,7 +116,8 @@ struct SettingsView: View {
             AdvancedSettings()
 
             Section {
-                Text(Legal.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                // The app's own menu shows only while a window is open.
+                AboutButton()
             }
         }
         .formStyle(.grouped)
@@ -150,5 +149,13 @@ struct AppWindow: ViewModifier {
                 Self.open = max(0, Self.open - 1)
                 if Self.open == 0 { NSApp.setActivationPolicy(.accessory) }
             }
+    }
+}
+
+struct AboutButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("About HeatPlan") { openWindow(id: AboutWindow.id) }
     }
 }

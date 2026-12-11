@@ -16,6 +16,9 @@ targets:
       - path: ThermoProMonitor
       - path: Generated/thermopro_ffi.swift
         optional: true
+      - path: Generated/licenses.json
+        optional: true
+        buildPhase: resources
     dependencies:
       # The Rust core links against these; Swift does not import them all.
       - sdk: CoreBluetooth.framework

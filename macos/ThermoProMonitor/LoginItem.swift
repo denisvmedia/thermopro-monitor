@@ -10,7 +10,7 @@ struct OpenAtLogin: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle("Open at login", isOn: Binding(get: { on }, set: set))
+            Toggle("Open at login", isOn: Binding(get: { on }, set: { change($0) }))
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(.red)
                 Button("Open Login Items settings…") { SMAppService.openSystemSettingsLoginItems() }.controlSize(.small)
@@ -26,7 +26,7 @@ struct OpenAtLogin: View {
         problem = status == .requiresApproval ? "macOS waits for you to allow it in System Settings." : nil
     }
 
-    private func set(_ wanted: Bool) {
+    private func change(_ wanted: Bool) {
         do {
             if wanted { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             read()

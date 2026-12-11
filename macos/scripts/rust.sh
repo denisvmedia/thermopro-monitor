@@ -38,3 +38,5 @@ cargo run --manifest-path "$root/Cargo.toml" -q -p thermopro-ffi --features bind
   generate --library "$first" --language swift --out-dir "$out"
 # Swift finds a C module by the name module.modulemap in an include path.
 mv "$out/thermopro_ffiFFI.modulemap" "$out/module.modulemap"
+# The components and their licenses, for the About window.
+python3 "$here/scripts/licenses.py" "$out/licenses.json"

@@ -34,6 +34,8 @@ pub struct Live {
     heard: RwLock<HashMap<String, Reading>>,
     counts: RwLock<HashMap<String, u64>>,
     pub scanning: AtomicBool,
+    /// Asks the scanner to start its scan anew, after the app was away.
+    pub rescan: tokio::sync::Notify,
     pub write_errors: AtomicU64,
 }
 

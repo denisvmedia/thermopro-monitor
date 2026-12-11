@@ -24,7 +24,7 @@ duckdb = ["dep:duckdb"]
 bluer = { version = "0.17.4", features = ["bluetoothd"] }
 futures = "0.3.34"
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_vendor = "apple")'.dependencies]
 btleplug = "0.11"
 futures = "0.3.34"
 

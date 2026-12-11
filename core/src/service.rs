@@ -261,6 +261,26 @@ impl Service {
         Ok(Service::new(live, store, o.config, aircon, o.interval))
     }
 
+    /// The example flat with made-up readings, all in memory. `offset` is
+    /// the local time's, in seconds east of UTC.
+    pub async fn demo(offset: i64) -> anyhow::Result<Arc<Self>> {
+        let config = crate::demo::config()?;
+        let store = Arc::new(Store::open("sqlite::memory:").await?);
+        store
+            .put_samples(&crate::demo::samples(now() as i64, offset))
+            .await?;
+        let live = Live::new(config.names(), false);
+        tokio::spawn(crate::demo::run(live.clone(), offset));
+        Ok(Service::new(live, store, config, Aircon::new(None), 60))
+    }
+
+    /// Stores the current readings now, not at the end of the interval: a
+    /// phone may stop the app at any moment once it is in the background.
+    pub async fn save(&self) -> anyhow::Result<()> {
+        let samples = self.live.samples(now(), self.interval);
+        self.store.put_samples(&samples).await
+    }
+
     pub fn scanning(&self) -> bool {
         self.live.scanning.load(Ordering::Relaxed)
     }

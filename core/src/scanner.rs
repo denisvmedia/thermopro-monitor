@@ -1,5 +1,5 @@
 //! Listens to the thermometers: through BlueZ on Linux, through
-//! CoreBluetooth (with btleplug) on macOS.
+//! CoreBluetooth (with btleplug) on macOS and iOS.
 //!
 //! On Linux:
 //!
@@ -84,15 +84,18 @@ async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
     anyhow::bail!("discovery stopped")
 }
 
-// On macOS a program sees no device addresses, so a sensor is known by the
+// On Apple systems a program sees no device addresses, so a sensor is known by the
 // ID in its advertised name (see `frame::id_from_name`). CoreBluetooth
 // delivers every advertisement with its own manufacturer data, so there is
 // no cache to clear. The first scan asks for Bluetooth access: allow it for
 // the terminal or the app that runs this program.
-#[cfg(target_os = "macos")]
+//
+// iOS delivers advertisements only while the app is in front. `Live::rescan`
+// starts the scan anew when it comes back.
+#[cfg(target_vendor = "apple")]
 pub async fn run(live: Arc<Live>, adapter: Option<String>) {
     if adapter.is_some() {
-        tracing::warn!("--adapter is ignored on macOS");
+        tracing::warn!("--adapter is ignored on Apple systems");
     }
     loop {
         if let Err(e) = scan(&live).await {
@@ -103,7 +106,7 @@ pub async fn run(live: Arc<Live>, adapter: Option<String>) {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 async fn scan(live: &Live) -> anyhow::Result<()> {
     use btleplug::api::{
         Central, CentralEvent, CentralState, Manager as _, Peripheral, ScanFilter,
@@ -121,7 +124,19 @@ async fn scan(live: &Live) -> anyhow::Result<()> {
     let mut events = central.events().await?;
     central.start_scan(ScanFilter::default()).await?;
     tracing::info!("scanning with CoreBluetooth");
-    while let Some(event) = events.next().await {
+    loop {
+        let event = tokio::select! {
+            event = events.next() => match event {
+                Some(event) => event,
+                None => break,
+            },
+            () = live.rescan.notified() => {
+                central.stop_scan().await?;
+                central.start_scan(ScanFilter::default()).await?;
+                tracing::debug!("scanning again");
+                continue;
+            }
+        };
         let id = match event {
             CentralEvent::StateUpdate(state) => {
                 let on = state == CentralState::PoweredOn;
@@ -158,9 +173,11 @@ async fn scan(live: &Live) -> anyhow::Result<()> {
     anyhow::bail!("Bluetooth events stopped")
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
 pub async fn run(_live: Arc<Live>, _adapter: Option<String>) {
     let _ = (Ordering::Relaxed, Duration::ZERO);
-    tracing::warn!("Bluetooth scanning needs Linux with BlueZ or macOS; serving stored data only");
+    tracing::warn!(
+        "Bluetooth scanning needs Linux with BlueZ, macOS or iOS; serving stored data only"
+    );
     std::future::pending::<()>().await;
 }

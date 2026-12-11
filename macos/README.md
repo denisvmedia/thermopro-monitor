@@ -59,6 +59,7 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | File | What it does |
 |---|---|
 | `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
+| `ThermoProMonitor/Sizes.swift` | Keeps windows within a small screen |
 | `ThermoProMonitor/Legal.swift` | The notice that this is an independent app |
 | `ThermoProMonitor/Welcome.swift` | The first start: Bluetooth, the thermometers found, the way to Settings |
 | `ThermoProMonitor/AdvancedSettings.swift` | Settings, Advanced: a server, kept only after a check |

@@ -120,7 +120,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .modifier(AsTallAsNeeded())
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
             if case .success(let file) = result { store.useConfig(file) }
         }
@@ -137,6 +137,7 @@ struct AppWindow: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .background(KeepOnScreen())
             .onAppear {
                 Self.open += 1
                 NSApp.setActivationPolicy(.regular)

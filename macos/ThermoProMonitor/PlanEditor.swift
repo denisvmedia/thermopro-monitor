@@ -42,9 +42,13 @@ struct PlanEditorWindow: View {
                 }
                 if guide { PlanGuide(model: model) { guide = false } }
                 PlanCanvas(model: model)
-                    .frame(minWidth: 560, minHeight: 440)
+                    .frame(minWidth: 560, minHeight: 260)
                 hint
             }
+            // Also for the texts above and below: asked for its smallest
+            // size, the window would otherwise wrap them letter by letter
+            // and grow far past the screen.
+            .frame(minWidth: 560)
             EditorInspector(model: model)
                 .frame(minWidth: 300, idealWidth: 330, maxWidth: 420)
         }

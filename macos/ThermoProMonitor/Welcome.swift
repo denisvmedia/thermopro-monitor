@@ -77,8 +77,19 @@ struct WelcomeWindow: View {
             VStack(alignment: .leading, spacing: 10) {
                 step("thermometer.medium", title, hint) { ProgressView().controlSize(.small) }
                 if !heard.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 8)], spacing: 8) {
-                        ForEach(heard) { h in found(h) }
+                    // Three rows, then it scrolls: the buttons stay on a
+                    // small screen.
+                    UpTo(height: 112) {
+                        ScrollView {
+                            VStack(spacing: 8) {
+                                ForEach(Array(stride(from: 0, to: heard.count, by: 2)), id: \.self) { i in
+                                    HStack(spacing: 8) {
+                                        found(heard[i])
+                                        if i + 1 < heard.count { found(heard[i + 1]) } else { Color.clear.frame(height: 1) }
+                                    }
+                                }
+                            }
+                        }
                     }
                     .padding(.leading, 44)
                 }

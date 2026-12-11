@@ -33,7 +33,9 @@ enum Screenshots {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible })
             else { return report(nil) }
-            if resize { w.setFrame(NSRect(x: 80, y: 80, width: 1320, height: 840), display: true) }
+            // `-snapshotSize 1280x700`: another size, such as a small screen's.
+            let size = (UserDefaults.standard.string(forKey: "snapshotSize") ?? "1320x840").split(separator: "x").compactMap { Double($0) }
+            if resize, size.count == 2 { w.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true) }
             // Above everything: macOS may refuse to activate the app, and a
             // covered window does not draw.
             w.level = .floating

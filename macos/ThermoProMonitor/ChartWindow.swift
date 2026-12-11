@@ -18,7 +18,7 @@ struct ChartWindow: View {
                                        description: Text("Choose a thermometer in the main window."))
             }
         }
-        .frame(minWidth: 640, minHeight: 440)
+        .frame(minWidth: 560, minHeight: 360)
         .navigationTitle(store.scene?.panel?.name ?? "History")
         .navigationSubtitle(store.scene?.panel?.sensor ?? "")
     }

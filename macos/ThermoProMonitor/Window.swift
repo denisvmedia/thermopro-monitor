@@ -64,7 +64,7 @@ struct MainWindow: View {
         }
         .navigationTitle(store.scene?.title ?? "HeatPlan")
         .navigationSubtitle(store.scene?.status ?? "")
-        .frame(minWidth: 1120, minHeight: 700)
+        .frame(minWidth: 960, minHeight: 520)
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }

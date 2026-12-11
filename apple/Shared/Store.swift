@@ -461,6 +461,10 @@ final class Store {
         bluetoothAsk = false
         chart.clear()
         generation += 1
+        // A plan still being made is of the old generation and is dropped
+        // when it is done, so nothing waits for it.
+        windowBusy = false
+        windowPending = nil
         if demo {
             let offset = Int64(TimeZone.current.secondsFromGMT())
             return open { try Monitor.demo(utcOffset: offset) }
@@ -734,6 +738,11 @@ final class Store {
               let json = String(data: data, encoding: .utf8) else { return }
         let gen = generation
         Task.detached {
+            #if DEBUG
+            // `-slowPlan 5`: a plan takes 5 seconds, for the tests.
+            let slow = UserDefaults.standard.double(forKey: "slowPlan")
+            if slow > 0 { try? await Task.sleep(for: .seconds(slow)) }
+            #endif
             let result = Result {
                 let scene = try PlanScene.decode(monitor.scene(viewJson: json))
                 // The heat picture is made here, so drawing does not wait.

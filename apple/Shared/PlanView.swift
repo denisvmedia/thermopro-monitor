@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
 /// rooms, the blurred heat map clipped to each room (the blur lets a
@@ -15,6 +14,20 @@ struct PlanView: View {
     /// The chosen device, marked on the plan; the summary in the menu bar
     /// panel marks none.
     var device: Device?
+    /// The part of the plan to show.
+    var zoom = PlanZoom.whole
+    /// How small and how large the readings may get with the plan, and the
+    /// smallest size of the rooms' names: a phone's plan is small, its text
+    /// must not be.
+    #if os(macOS)
+    var pins = 0.8...1.25
+    var names = 0.0
+    #else
+    var pins = 1.12...1.45
+    var names = 11.0
+    #endif
+    /// Whether the rooms have their names: a widget is too small for them.
+    var named = true
     var select: (Device) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -25,10 +38,12 @@ struct PlanView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let m = Mapping(viewBox: scene.viewBox, size: geo.size)
-            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, 0.8), 1.25)
+            let m = Mapping(viewBox: scene.viewBox, size: geo.size, zoom: zoom)
+            // A pin out of view must not take a tap there.
+            let near = CGRect(origin: .zero, size: geo.size).insetBy(dx: -30, dy: -20)
+            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, pins.lowerBound), pins.upperBound)
             ZStack(alignment: .topLeading) {
-                Canvas { ctx, _ in draw(&ctx, m) }
+                Canvas { ctx, size in draw(&ctx, m, size) }
                     .contentShape(Rectangle())
                     .onTapGesture { p in
                         // An air conditioner, or else the room's thermometer,
@@ -42,7 +57,7 @@ struct PlanView: View {
                         }
                     }
                 acLayer(m)
-                ForEach(scene.pins) { pin in
+                ForEach(scene.pins.filter { near.contains(CGPoint(x: m.x($0.at[0]), y: m.y($0.at[1]))) }) { pin in
                     PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
                         .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
@@ -68,8 +83,10 @@ struct PlanView: View {
         }?.name
     }
 
-    private func draw(_ ctx: inout GraphicsContext, _ m: Mapping) {
+    private func draw(_ ctx: inout GraphicsContext, _ m: Mapping, _ area: CGSize) {
         let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528))
+        // Up close the walls grow slower than the rooms.
+        let wall = unit * m.scale / sqrt(zoom.scale)
         let placed = Set(scene.pins.compactMap(\.room))
         let heat = HeatPicture.image(for: scene).map { Image(decorative: $0, scale: 1).resizable().interpolation(.high) }
 
@@ -104,13 +121,21 @@ struct PlanView: View {
             }
         }
         for room in scene.rooms {
-            ctx.stroke(m.path(room.points), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 2.4 * unit * m.scale, lineJoin: .round))
+            ctx.stroke(m.path(room.points), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 2.4 * wall, lineJoin: .round))
         }
         if !scene.outline.isEmpty {
-            ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * unit * m.scale, lineJoin: .round))
+            ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * wall, lineJoin: .round))
         }
-        for room in scene.rooms {
-            let size = (room.small ? 7 : 9) * unit * m.scale
+        for room in scene.rooms where named {
+            let plain = (room.small ? 7 : 9) * unit * m.scale
+            var size = max(plain, room.small ? names * 0.85 : names)
+            if size > plain {
+                // Larger than the drawing has it, but not past the walls.
+                let box = m.path(room.points).boundingRect
+                let wide = ctx.resolve(Text(room.name).font(.system(size: size, weight: .semibold))).measure(in: CGSize(width: 1000, height: 100)).width
+                let space = (abs(room.labelAngle) == 90 ? box.height : box.width) - 8
+                if wide > space { size = max(plain, size * space / wide) }
+            }
             let color: Color = room.outside ? Color(css: "rgba(235,240,255,.85)") : Color(css: "rgba(10,18,28,.7)")
             let text = Text(room.name).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
             var c = ctx
@@ -118,8 +143,25 @@ struct PlanView: View {
             if room.labelAngle != 0 { c.rotate(by: .degrees(room.labelAngle)) }
             // The page's text sits on its baseline at the label point.
             c.draw(text, at: .zero, anchor: UnitPoint(x: 0.5, y: 0.75))
+            if zoom.scale > 1 { sign(room, color, &ctx, m, area) }
         }
 
+    }
+
+    /// Up close, a room whose name and reading are out of view has them in
+    /// the middle of the part that is in view.
+    private func sign(_ room: Room, _ color: Color, _ ctx: inout GraphicsContext, _ m: Mapping, _ size: CGSize) {
+        let view = CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 10)
+        let pin = scene.pins.first { $0.room == room.id }
+        guard !view.contains(CGPoint(x: m.x(room.label[0]), y: m.y(room.label[1]))),
+              !(pin.map { view.contains(CGPoint(x: m.x($0.at[0]), y: m.y($0.at[1]))) } ?? false) else { return }
+        let part = m.path(room.points).boundingRect.intersection(view)
+        let at = CGPoint(x: part.midX, y: part.midY)
+        let text = ctx.resolve(Text([room.name, pin?.text].compactMap { $0 }.joined(separator: "  "))
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(color))
+        let needs = text.measure(in: CGSize(width: 1000, height: 100))
+        guard !part.isNull, part.width > needs.width + 8, part.height > needs.height + 4, inside(m.toPlan(at), room.points) else { return }
+        ctx.draw(text, at: at)
     }
 
     /// The air conditioners, over the drawing: the airflow of one that is
@@ -142,8 +184,9 @@ struct PlanView: View {
     }
 
     /// A snapshot is drawn by ImageRenderer, which leaves out AppKit views:
-    /// there the airflow is drawn still, into the canvas.
-    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
+    /// there the airflow is drawn still, into the canvas. Widgets have none
+    /// either.
+    static let stillLife = Bundle.main.bundlePath.hasSuffix(".appex") || UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
         var c = ctx
@@ -213,11 +256,11 @@ struct Mapping {
     let dx: Double
     let dy: Double
 
-    init(viewBox: [Double], size: CGSize) {
+    init(viewBox: [Double], size: CGSize, zoom: PlanZoom = .whole) {
         self.viewBox = viewBox
-        scale = min(size.width / max(viewBox[2], 1), size.height / max(viewBox[3], 1))
-        dx = (size.width - viewBox[2] * scale) / 2
-        dy = (size.height - viewBox[3] * scale) / 2
+        scale = zoom.scale * min(size.width / max(viewBox[2], 1), size.height / max(viewBox[3], 1))
+        dx = size.width / 2 - viewBox[2] * scale * zoom.center.x
+        dy = size.height / 2 - viewBox[3] * scale * zoom.center.y
     }
 
     func x(_ v: Double) -> Double { dx + (v - viewBox[0]) * scale }
@@ -364,7 +407,7 @@ private final class HeatCache: @unchecked Sendable {
 /// An air conditioner's airflow: three dashed curves under its body, the
 /// dashes running away from it. Core Animation moves the dashes, so the app
 /// does no work per frame.
-struct AirFlow: NSViewRepresentable {
+struct AirFlow {
     let ac: AirConditioner
     let transform: CGAffineTransform
     let scale: Double
@@ -380,6 +423,38 @@ struct AirFlow: NSViewRepresentable {
         return lines
     }
 
+    private func update(_ shape: CAShapeLayer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.path = Self.lines().applying(transform).cgPath
+        let color = ac.cool ? Palette.cool : Palette.warm
+        #if os(macOS)
+        shape.strokeColor = NSColor(color).cgColor
+        #else
+        shape.strokeColor = UIColor(color).cgColor
+        #endif
+        shape.lineWidth = 2.2 * scale
+        shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
+        CATransaction.commit()
+        // As on the page: 20 units of dash in 1.2 s.
+        let run = shape.animation(forKey: "flow") as? CABasicAnimation
+        if moving, (run?.toValue as? Double) != -20 * scale {
+            let flow = CABasicAnimation(keyPath: "lineDashPhase")
+            flow.fromValue = 0
+            flow.toValue = -20 * scale
+            flow.duration = 1.2
+            flow.repeatCount = .infinity
+            // A phone's app comes back from the background with it running.
+            flow.isRemovedOnCompletion = false
+            shape.add(flow, forKey: "flow")
+        } else if !moving {
+            shape.removeAnimation(forKey: "flow")
+        }
+    }
+}
+
+#if os(macOS)
+extension AirFlow: NSViewRepresentable {
     /// A view whose own layer is the shape, so it always has the view's
     /// size. Flipped, as SwiftUI's coordinates are.
     final class FlowView: NSView {
@@ -397,26 +472,23 @@ struct AirFlow: NSViewRepresentable {
     }
 
     func makeNSView(context _: Context) -> FlowView { FlowView() }
-
-    func updateNSView(_ v: FlowView, context _: Context) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        v.shape.path = Self.lines().applying(transform).cgPath
-        v.shape.strokeColor = NSColor(ac.cool ? Palette.cool : Palette.warm).cgColor
-        v.shape.lineWidth = 2.2 * scale
-        v.shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
-        CATransaction.commit()
-        // As on the page: 20 units of dash in 1.2 s.
-        let run = v.shape.animation(forKey: "flow") as? CABasicAnimation
-        if moving, (run?.toValue as? Double) != -20 * scale {
-            let flow = CABasicAnimation(keyPath: "lineDashPhase")
-            flow.fromValue = 0
-            flow.toValue = -20 * scale
-            flow.duration = 1.2
-            flow.repeatCount = .infinity
-            v.shape.add(flow, forKey: "flow")
-        } else if !moving {
-            v.shape.removeAnimation(forKey: "flow")
-        }
-    }
+    func updateNSView(_ v: FlowView, context _: Context) { update(v.shape) }
 }
+#else
+extension AirFlow: UIViewRepresentable {
+    final class FlowView: UIView {
+        var shape: CAShapeLayer { layer as! CAShapeLayer }
+        override class var layerClass: AnyClass { CAShapeLayer.self }
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            shape.fillColor = nil
+            shape.lineCap = .round
+        }
+        required init?(coder: NSCoder) { nil }
+    }
+
+    func makeUIView(context _: Context) -> FlowView { FlowView() }
+    func updateUIView(_ v: FlowView, context _: Context) { update(v.shape) }
+}
+#endif

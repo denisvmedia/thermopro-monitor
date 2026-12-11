@@ -7,7 +7,7 @@
 [![CI](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-informational)](#how-it-works)
 [![Container](https://img.shields.io/badge/container-ghcr.io-blue)](https://github.com/denisvmedia/thermopro-monitor/pkgs/container/thermopro-monitor)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT, apps PolyForm Strict](https://img.shields.io/badge/license-MIT%2C%20apps%20PolyForm%20Strict-blue)](#license)
 
 <img src="docs/readme/hero.gif" width="880" alt="The page replays a made-up day in an example flat, first as temperature and then as humidity. The sun warms the living room at noon, the air conditioner heats it in the evening and dries the air, dinner makes the kitchen warm and damp, and the bedroom window is open for half an hour before sleep. The room panel on the right follows the time slider.">
 
@@ -16,8 +16,9 @@
 thermopro-monitor reads ThermoPro Bluetooth thermometers (TP357, TP358,
 TP359, TP393 and similar), keeps every reading, and shows them on a floor
 plan of your home. The thermometers send their readings in Bluetooth
-advertisements, so nothing connects to them and their batteries last as
-long as without this program.
+advertisements, so there is nothing to pair. The apps for the Mac, iPhone and
+iPad also read what a TP357S or TP358S remembers itself, up to 20 days, see
+[Missed time](#missed-time).
 
 - **A heat map of your rooms**, by temperature or humidity, with a 24-hour
   slider to replay the day.
@@ -142,7 +143,8 @@ Spotlight shows its window.
 
 - The app records only while it runs. To keep the history without gaps, turn
   on **Open at login** in the welcome window or in Settings, and keep the Mac
-  awake and in range of the thermometers.
+  awake and in range of the thermometers. What a TP357S or TP358S measured in
+  between is read from it later, see [Missed time](#missed-time).
 - Without a config file, every thermometer gets a square of its own. Draw
   the plan with **Edit plan** (below), or load a `config.json` in Settings.
 - **Reset everything…** in Settings, Advanced deletes the plan, the names and
@@ -279,6 +281,57 @@ lives in the server's config file there.
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).
 
+## The iPhone and iPad app
+
+HeatPlan for iOS and iPadOS 17 or later has the same plan, timeline, charts
+and plan editor, made for fingers. It is in `ios/` and shares the Rust core
+and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
+
+| The plan | One room | On an iPad |
+| --- | --- | --- |
+| <img src="docs/screenshots/ios-phone.png" alt="The iPhone app: the plan as a heat map, the last day under it, then the averages and the list of rooms" width="220"> | <img src="docs/screenshots/ios-room.png" alt="The kitchen on the iPhone: its temperature, humidity, dew point, water in air, battery and signal, and its chart" width="220"> | <img src="docs/screenshots/ios-pad.png" alt="The iPad app: the plan large, with the timeline and the list of rooms under it" width="360"> |
+
+- It listens to the thermometers over the device's own Bluetooth, with no
+  server and no account. iOS lets it hear them **only while the app is open**.
+  When you open it, it reads the time in between from the thermometers that
+  remember it, see [Missed time](#missed-time).
+- A plan drawn on the Mac opens on the phone: send the config file with
+  AirDrop or Files, then Settings, **Open a plan**. It works the other way
+  too.
+- Settings, **Advanced** can point it to a server instead, as in the Mac app.
+  The history then has no gaps, and air conditioners appear if the server has
+  them.
+- The temperatures are in °C or °F, as the region of the device has it, or as
+  chosen in Settings. Settings also saves the whole history as a **CSV file**.
+  The Mac app has both too.
+- **Widgets** show one room, the plan, or inside and outside on the lock
+  screen. They always say when the reading was heard: over Bluetooth new ones
+  come only while the app is open. With a server the widgets ask it
+  themselves, about every half hour.
+- **Look at an example** on the first screen shows a made-up home, for a look
+  without thermometers.
+
+### Missed time
+
+The TP357S and the TP358S remember a reading for every minute of the last 20
+days. When the Mac, iPhone or iPad app hears one and its history has a hole of
+more than five minutes, the app connects to it, reads what is missing and
+disconnects. The last day comes first. Readings the app heard itself are never
+replaced.
+
+- The thermometer must be in range for some seconds. If it does not answer,
+  the app tries again later and shows no error; the hole stays until then.
+- These thermometers give their history only after their clock is set, so the
+  app sets it to the local time of the device on every read.
+- Other models work without this: their history has holes for the time the app
+  did not hear them.
+- The server on Linux does not do this yet
+  ([#40](https://github.com/denisvmedia/thermopro-monitor/issues/40)).
+
+[docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
+iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the
+privacy policy of both apps.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -354,4 +407,18 @@ health, food or safety. There is no warranty, as the license says.
 
 ## License
 
-MIT
+Two licenses, by folder:
+
+- **The server, the page and the core** (everything outside the folders
+  below) are open source under the [MIT license](LICENSE).
+- **The apps for the Mac, iPhone and iPad** (`apple/`, `ios/` and `macos/`)
+  are source-available under the
+  [PolyForm Strict License 1.0.0](apple/LICENSE) (SPDX:
+  `PolyForm-Strict-1.0.0`). You may read the code, and build and use the apps
+  for personal and other noncommercial purposes. Changing them, sharing
+  copies, reusing their code and any commercial use need written permission
+  from the author.
+
+App code published before this change was released under MIT, and those
+versions stay under it. This summary helps you read the licenses; their
+texts are what applies.

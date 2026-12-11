@@ -1,9 +1,9 @@
-import AppKit
 import CoreBluetooth
+import SwiftUI
 
-/// Asks macOS for Bluetooth access and reports the answer. The Rust scanner
+/// Asks the system for Bluetooth access and reports the answer. The Rust scanner
 /// (btleplug) only works once access is allowed; creating a central manager
-/// is what makes macOS show its prompt.
+/// is what makes the system show its prompt.
 @MainActor
 final class BluetoothAccess: NSObject, CBCentralManagerDelegate {
     private var manager: CBCentralManager?
@@ -26,8 +26,11 @@ final class BluetoothAccess: NSObject, CBCentralManagerDelegate {
     }
 
     static func openSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") {
-            NSWorkspace.shared.open(url)
-        }
+        #if os(macOS)
+        let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+        #else
+        let page = UIApplication.openSettingsURLString
+        #endif
+        if let url = URL(string: page) { Platform.open(url) }
     }
 }

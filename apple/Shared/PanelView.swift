@@ -8,9 +8,20 @@ struct PanelView: View {
     @Binding var range: String
 
     var body: some View {
-        ScrollView {
+        ScrollView { PanelContent(panel: panel, chart: chart, range: $range).padding(16) }
+    }
+}
+
+struct PanelContent: View {
+    let panel: Panel
+    let chart: ChartModel
+    @Binding var range: String
+    /// False where the name already stands above.
+    var titled = true
+
+    var body: some View {
             VStack(alignment: .leading, spacing: 16) {
-                header
+                if titled { header }
                 if panel.sensor == nil {
                     ContentUnavailableView("No thermometer", systemImage: "sensor",
                                            description: Text("Place a thermometer in this room with Edit plan."))
@@ -29,8 +40,6 @@ struct PanelView: View {
                     HistoryChart(model: chart, range: $range)
                 }
             }
-            .padding(16)
-        }
     }
 
     private var header: some View {
@@ -56,7 +65,7 @@ struct PanelView: View {
                         .font(.system(size: 44, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text("°C").font(.title3).foregroundStyle(.secondary)
+                    Text(Degrees.current.title).font(.title3).foregroundStyle(.secondary)
                 }
                 if let delta = panel.delta {
                     Label(delta.text, systemImage: delta.up ? "arrow.up.right" : "arrow.down.right")

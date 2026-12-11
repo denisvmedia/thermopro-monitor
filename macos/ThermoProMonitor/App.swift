@@ -80,6 +80,10 @@ struct SettingsView: View {
                     }
                 }
             }
+            Picker("Temperature", selection: $store.degrees) {
+                ForEach(Degrees.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
             Picker("Appearance", selection: $store.appearance) {
                 ForEach(Appearance.allCases) { Text($0.title).tag($0) }
             }
@@ -88,8 +92,9 @@ struct SettingsView: View {
             Section {
                 OpenAtLogin()
                 if store.source == .local {
-                    Text("The app records only while it runs and the Mac is awake. Time when it does not stays empty in the charts.")
+                    Text("The app records while it runs and the Mac is awake. It reads missed time from the models that remember it, the TP357S and TP358S, and sets their clock. With other models it stays empty in the charts.")
                         .font(.caption).foregroundStyle(.secondary)
+                    ExportHistory()
                 }
             }
 

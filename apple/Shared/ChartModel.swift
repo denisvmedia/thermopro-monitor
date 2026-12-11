@@ -9,19 +9,26 @@ struct HistoryData: Decodable, Sendable {
     /// The span the slots cover, in Unix seconds.
     let from: Double
     let to: Double
-    let temperature: [Double?]
+    private(set) var temperature: [Double?]
     let humidity: [Double?]
     /// Water in air as the relative humidity it would give at the average
     /// temperature, to share the humidity scale, and in g/m³.
     let water: [Double?]
     let grams: [Double?]
     /// The same series smoothed, to draw the lines.
-    let temperatureLine: [Double?]
+    private(set) var temperatureLine: [Double?]
     let humidityLine: [Double?]
     let waterLine: [Double?]
     /// The extremes of the temperature in each slot.
-    let low: [Double?]
-    let high: [Double?]
+    private(set) var low: [Double?]
+    private(set) var high: [Double?]
+
+    /// The temperatures on the person's scale.
+    func onScale() -> HistoryData {
+        var d = self
+        for k in [\Self.temperature, \.temperatureLine, \.low, \.high] { d[keyPath: k] = d[keyPath: k].map { $0.map(Degrees.value) } }
+        return d
+    }
 
     /// The time of slot `i`.
     func time(_ i: Int) -> Double { from + (to - from) * Double(i) / Double(max(1, n - 1)) }
@@ -289,6 +296,18 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
         guard let (x0, s) = panFrom else { return }
         let d = (x - x0) * s.length
         view = inside(TimeSpan(from: s.from - d, to: s.to - d))
+        if let have, view.from < have.from || view.to > have.to + 60, !loading { Task { await load() } }
+    }
+
+    /// Two fingers: `scale` is how far they spread since they touched, at
+    /// the place `a` then and `b` now. The time under them stays there, so
+    /// they zoom and move in time at once. Starts with `panBegan` and ends
+    /// with `panEnded`.
+    func pinched(scale: Double, from a: Double, to b: Double) {
+        guard let (_, s) = panFrom, scale > 0 else { return }
+        let w = min(max(s.length / scale, Self.shortest), now)
+        let t = s.from + s.length * a
+        view = inside(TimeSpan(from: t - w * b, to: t - w * b + w))
         if let have, view.from < have.from || view.to > have.to + 60, !loading { Task { await load() } }
     }
 

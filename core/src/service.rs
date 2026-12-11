@@ -240,7 +240,11 @@ impl Service {
         let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
         match o.scanner.as_str() {
             "local" => {
-                tokio::spawn(scanner::run(live.clone(), o.adapter.clone()));
+                let memory = (o.database_url != "none").then(|| scanner::Memory {
+                    store: store.clone(),
+                    interval: o.interval,
+                });
+                tokio::spawn(scanner::run(live.clone(), o.adapter.clone(), memory));
             }
             "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {
@@ -259,6 +263,26 @@ impl Service {
             ));
         }
         Ok(Service::new(live, store, o.config, aircon, o.interval))
+    }
+
+    /// The example flat with made-up readings, all in memory. `offset` is
+    /// the local time's, in seconds east of UTC.
+    pub async fn demo(offset: i64) -> anyhow::Result<Arc<Self>> {
+        let config = crate::demo::config()?;
+        let store = Arc::new(Store::open("sqlite::memory:").await?);
+        store
+            .put_samples(&crate::demo::samples(now() as i64, offset))
+            .await?;
+        let live = Live::new(config.names(), false);
+        tokio::spawn(crate::demo::run(live.clone(), offset));
+        Ok(Service::new(live, store, config, Aircon::new(None), 60))
+    }
+
+    /// Stores the current readings now, not at the end of the interval: a
+    /// phone may stop the app at any moment once it is in the background.
+    pub async fn save(&self) -> anyhow::Result<()> {
+        let samples = self.live.samples(now(), self.interval);
+        self.store.put_samples(&samples).await
     }
 
     pub fn scanning(&self) -> bool {
@@ -288,7 +312,9 @@ impl Service {
     /// sends comes back as a new sensor.
     pub async fn forget(&self, sensor: &str) -> anyhow::Result<()> {
         self.live.forget(sensor);
-        self.store.forget(sensor).await
+        self.store.forget(sensor).await?;
+        // Its own memory must not bring back what was just deleted.
+        self.store.set_memory_read(sensor, now() as i64).await
     }
 
     pub async fn sensors(&self) -> anyhow::Result<SensorsAnswer> {

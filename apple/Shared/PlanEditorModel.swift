@@ -1,6 +1,6 @@
-import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// What the person picked in the plan editor.
 enum EditorPick: Equatable {
@@ -51,7 +51,7 @@ final class PlanEditorModel {
 
     /// The picture under the plan, kept in the app's folder, and where it
     /// lies in plan units.
-    var picture: NSImage?
+    var picture: PlatformImage?
     var pictureRect: CGRect = .zero { didSet { savePictureRect() } }
     var pictureOpacity: Double = UserDefaults.standard.object(forKey: "tracePictureOpacity") as? Double ?? 0.5 {
         didSet { UserDefaults.standard.set(pictureOpacity, forKey: "tracePictureOpacity") }
@@ -516,7 +516,7 @@ final class PlanEditorModel {
     // MARK: Picture
 
     func setPicture(_ data: Data) throws {
-        guard let img = NSImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+        guard let img = PlatformImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
         try data.write(to: Self.pictureFile, options: .atomic)
         picture = img
         // The picture fills the drawing, keeping its proportions.
@@ -540,7 +540,7 @@ final class PlanEditorModel {
     }
 
     private func loadPicture() {
-        guard let img = NSImage(contentsOf: Self.pictureFile),
+        guard let img = (try? Data(contentsOf: Self.pictureFile)).flatMap(PlatformImage.init(data:)),
               let a = UserDefaults.standard.array(forKey: "tracePictureRect") as? [Double], a.count == 4 else { return }
         picture = img
         pictureRect = CGRect(x: a[0], y: a[1], width: a[2], height: a[3])

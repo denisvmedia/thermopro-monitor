@@ -21,24 +21,24 @@ struct SignInSheet: View {
             Divider()
             SignInPage(url: url) { store.finishSignIn() }
         }
+        #if os(macOS)
         .frame(width: 520, height: 640)
+        #endif
     }
 }
 
-private struct SignInPage: NSViewRepresentable {
+@MainActor private struct SignInPage {
     let url: URL
     let done: @MainActor () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(start: url, done: done) }
 
-    func makeNSView(context: Context) -> WKWebView {
+    private func web(_ coordinator: Coordinator) -> WKWebView {
         let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        web.navigationDelegate = context.coordinator
+        web.navigationDelegate = coordinator
         web.load(URLRequest(url: url))
         return web
     }
-
-    func updateNSView(_: WKWebView, context _: Context) {}
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -59,3 +59,15 @@ private struct SignInPage: NSViewRepresentable {
         }
     }
 }
+
+#if os(macOS)
+extension SignInPage: NSViewRepresentable {
+    func makeNSView(context: Context) -> WKWebView { web(context.coordinator) }
+    func updateNSView(_: WKWebView, context _: Context) {}
+}
+#else
+extension SignInPage: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { web(context.coordinator) }
+    func updateUIView(_: WKWebView, context _: Context) {}
+}
+#endif

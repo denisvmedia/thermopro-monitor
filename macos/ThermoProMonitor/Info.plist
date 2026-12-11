@@ -25,7 +25,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>The app listens to your ThermoPro thermometers over Bluetooth to show their readings.</string>
+	<string>The app listens to your ThermoPro thermometers over Bluetooth to show their readings, and reads the history they store.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Denis Vojtuk</string>
 	<key>NSLocalNetworkUsageDescription</key>

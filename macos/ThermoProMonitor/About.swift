@@ -53,7 +53,7 @@ struct AboutWindow: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 List {
-                    if search.isEmpty { Entry(name: "HeatPlan", detail: "MIT", url: Self.source, text: licenses.app) }
+                    if search.isEmpty { Entry(name: "HeatPlan core", detail: "MIT", url: Self.source, text: licenses.app) }
                     ForEach(shown) { c in
                         Entry(name: c.version.isEmpty ? c.name : "\(c.name) \(c.version)", detail: c.license, url: URL(string: c.url), text: licenses.texts[c.text])
                     }
@@ -88,29 +88,5 @@ struct AboutWindow: View {
                 .onTapGesture { withAnimation { open.toggle() } }
             }
         }
-    }
-}
-
-/// `licenses.json`, which `scripts/licenses.py` writes on every build from
-/// what is linked into the app.
-struct Licenses: Decodable {
-    struct Component: Decodable, Identifiable {
-        let name: String
-        let version: String
-        let license: String
-        let url: String
-        /// The number of its text in `texts`.
-        let text: Int
-        var id: String { "\(name) \(version)" }
-    }
-
-    let app: String
-    let components: [Component]
-    let texts: [String]
-
-    static func load() -> Licenses? {
-        Bundle.main.url(forResource: "licenses", withExtension: "json")
-            .flatMap { try? Data(contentsOf: $0) }
-            .flatMap { try? JSONDecoder().decode(Licenses.self, from: $0) }
     }
 }

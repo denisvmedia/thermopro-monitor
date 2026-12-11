@@ -1,0 +1,76 @@
+name: iOS distribution
+
+# Signs the iPhone and iPad app for the App Store. See docs/ios-release.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: App version, for example 0.1.0
+        type: string
+        required: true
+      upload:
+        description: Upload the build to App Store Connect (TestFlight)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-distribution-${{ github.ref }}
+
+jobs:
+  check-branch:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'Run iOS distribution from the main branch.' >&2
+          exit 1
+
+  app-store:
+    name: App Store build
+    if: github.ref == 'refs/heads/main'
+    # The same certificate, team and API key as the Mac app. Only the
+    # profiles are iOS's own.
+    environment: mac-app-store
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      UPLOAD_TO_APP_STORE: ${{ inputs.upload }}
+      APP_BUNDLE_ID: ${{ vars.MAS_BUNDLE_ID }}
+      APP_TEAM_ID: ${{ vars.MAS_TEAM_ID }}
+      APP_APPLE_ID: ${{ vars.MAS_APP_ID }}
+      APP_CERT_P12: ${{ secrets.MAS_APP_CERT_P12 }}
+      APP_CERT_PASSWORD: ${{ secrets.MAS_APP_CERT_PASSWORD }}
+      IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+      IOS_WIDGETS_PROVISIONING_PROFILE: ${{ secrets.IOS_WIDGETS_PROVISIONING_PROFILE }}
+      ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check signing inputs
+        run: ios/scripts/distribution.sh check
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> ios/build/rust"
+      - run: brew install xcodegen
+      - name: Sign the app, and upload it if asked
+        run: ios/scripts/distribution.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-app-store-${{ github.run_number }}
+          path: ios/dist/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove temporary signing files
+        if: always()
+        run: ios/scripts/distribution.sh cleanup

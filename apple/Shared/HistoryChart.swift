@@ -1,10 +1,9 @@
-import AppKit
 import SwiftUI
 
 /// The sensor's history as two plots on their own scales: temperature in
 /// degrees, humidity in percent with the water in the air as a dashed line
-/// on the same scale. They share the time, the mouse and the moment under
-/// the pointer (see `ChartModel`).
+/// on the same scale. They share the time, the mouse or the fingers, and
+/// the moment under them (see `ChartModel`).
 struct HistoryChart: View {
     let model: ChartModel
     @Binding var range: String
@@ -19,17 +18,25 @@ struct HistoryChart: View {
     /// The person is typing a span: it is not replaced by the one on screen.
     @State private var typing = false
 
+    #if os(iOS)
+    /// A phone on its side has room for the plots only.
+    @Environment(\.verticalSizeClass) private var vertical
+    private var low: Bool { big && vertical == .compact }
+    #else
+    private let low = false
+    #endif
+
     private var temperature: Bool { !model.hidden.contains(.temperature) }
     private var humidity: Bool { !model.hidden.contains(.humidity) }
     private var water: Bool { !model.hidden.contains(.water) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: low ? 6 : 12) {
             header
             plots
             legend
-            if big {
-                Text("Drag over the chart to zoom into a span. Scroll to see more or less around the pointer. Scroll sideways, hold Shift, or drag with the middle button to move in time. Double-click to step back. Click a series to hide it. Esc closes the chart.")
+            if big, !low {
+                Text(ChartInput.hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -41,6 +48,7 @@ struct HistoryChart: View {
 
     // MARK: The header
 
+    #if os(macOS)
     private var header: some View {
         HStack(spacing: 8) {
             Text("History").font(.headline)
@@ -69,6 +77,51 @@ struct HistoryChart: View {
             }
         }
     }
+    #else
+    /// The periods under a finger, side by side.
+    private static let short: [(value: String, label: String)] = [
+        ("86400", "Day"), ("604800", "Week"), ("2592000", "Month"), ("31536000", "Year"), ("all", "All"),
+    ]
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            // Letters where the words do not fit, as beside the plan on a
+            // phone on its side.
+            ViewThatFits(in: .horizontal) {
+                ranges(short: false)
+                ranges(short: true)
+            }
+            .frame(maxWidth: .infinity)
+            if model.zoomed {
+                Button("Reset") { model.resetZoom() }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityHint("Back to the chosen range")
+            }
+            if !big {
+                Button {
+                    store.chartOpen = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show the chart large")
+            }
+        }
+    }
+
+    private func ranges(short: Bool) -> some View {
+        Picker("Range", selection: Binding(get: { model.zoomed ? "" : range }, set: { if !$0.isEmpty { range = $0 } })) {
+            ForEach(Self.short, id: \.value) { r in
+                Text(short && r.value != "all" ? String(r.label.prefix(1)) : r.label).accessibilityLabel(r.label).tag(r.value)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+    #endif
 
     private var spanFields: some View {
         HStack(spacing: 4) {
@@ -104,14 +157,14 @@ struct HistoryChart: View {
                 Plot(model: model, title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
                      value: \.temperature, scale: model.extent(\.low, \.high, \.temperatureLine), pad: 0.5,
                      lines: temperature ? [.init(values: \.temperatureLine, color: Palette.warm)] : [],
-                     big: big, axis: big || !lower)
+                     big: big, low: low, axis: !low && big || !lower)
             }
             if lower {
                 Plot(model: model, title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
                      value: \.humidity, scale: model.extent(\.humidity, \.water, \.humidityLine, \.waterLine), pad: 2,
                      lines: (water ? [.init(values: \.waterLine, color: Palette.water, dashed: true)] : [])
                          + (humidity ? [.init(values: \.humidityLine, color: Palette.cool)] : []),
-                     big: big, axis: true)
+                     big: big, low: low, axis: true)
             }
         }
         .overlay {
@@ -123,7 +176,7 @@ struct HistoryChart: View {
         }
         .overlay {
             GeometryReader { g in
-                if mouse { ChartMouse(model: model, closes: big) { pointer = $0 } }
+                if mouse { ChartInput(model: model, closes: big) { pointer = $0 } }
                 if let k = model.hovered, let data = model.data { tip(data, k, in: g.size) }
             }
         }
@@ -146,7 +199,7 @@ struct HistoryChart: View {
         ].compactMap { $0 }
         let long = model.view.length > 2 * 86_400
         let w: CGFloat = long ? 138 : 96, h = CGFloat(rows.count + 1) * 17 + 12
-        let x = pointer?.x ?? Plot.left + (size.width - Plot.left - Plot.right) * (model.pointer ?? 0)
+        let x = pointer?.x ?? PlotSides.left + (size.width - PlotSides.left - PlotSides.right) * (model.pointer ?? 0)
         let y = pointer?.y ?? size.height / 2
         let left = x + 14 + w > size.width ? x - 14 - w : x + 14
         let top = min(max(0, y - h / 2), size.height - h)
@@ -212,6 +265,13 @@ struct HistoryChart: View {
     }
 }
 
+/// The room beside a plot: for the labels on the left, and for half a dot
+/// on the right.
+enum PlotSides {
+    static let left: CGFloat = 40
+    static let right: CGFloat = 8
+}
+
 /// One plot: its name and reading, the grid, the lines, and the moment
 /// under the pointer.
 private struct Plot: View {
@@ -221,10 +281,9 @@ private struct Plot: View {
         var dashed = false
     }
 
-    /// The room for the labels on the left, and for half a dot on the right:
-    /// the same in every plot, so the pointer means the same time in all.
-    static let left: CGFloat = 40
-    static let right: CGFloat = 8
+    /// The same in every plot, so the pointer means the same time in all.
+    private static let left = PlotSides.left
+    private static let right = PlotSides.right
 
     let model: ChartModel
     let title: String
@@ -237,6 +296,7 @@ private struct Plot: View {
     let pad: Double
     let lines: [Line]
     let big: Bool
+    let low: Bool
     let axis: Bool
 
     private func text(_ v: Double) -> String { unit == "°" ? String(format: "%.1f°", v) : "\(Int(v.rounded()))%" }
@@ -271,7 +331,7 @@ private struct Plot: View {
         }
     }
 
-    private var height: CGFloat { 92 + (axis ? 18 : 0) }
+    private var height: CGFloat { (low ? 40 : 92) + (axis ? 18 : 0) }
 
     private func draw(_ c: inout GraphicsContext, _ size: CGSize, _ view: TimeSpan, _ data: HistoryData?,
                       _ bounds: ClosedRange<Double>?, _ hovered: Int?, _ selection: ClosedRange<Double>?) {
@@ -353,7 +413,7 @@ private struct Plot: View {
             for line in lines {
                 guard let v = data[keyPath: line.values][k] else { continue }
                 let dot = CGRect(x: at - 4, y: y(v) - 4, width: 8, height: 8)
-                c.fill(Path(ellipseIn: dot.insetBy(dx: -2, dy: -2)), with: .color(Color(nsColor: .windowBackgroundColor)))
+                c.fill(Path(ellipseIn: dot.insetBy(dx: -2, dy: -2)), with: .color(Platform.background))
                 c.fill(Path(ellipseIn: dot), with: .color(line.color))
             }
         }
@@ -365,121 +425,6 @@ private struct Plot: View {
         if step >= 300 * 86_400 { return d.formatted(.dateTime.year().month(.abbreviated)) }
         if step >= 86_400 || Calendar.current.startOfDay(for: d) == d { return d.formatted(.dateTime.month(.abbreviated).day()) }
         return d.formatted(date: .omitted, time: .shortened)
-    }
-}
-
-/// The mouse over both plots. SwiftUI has no scroll wheel, no middle button
-/// and no click count while dragging, so an AppKit view takes the events.
-private struct ChartMouse: NSViewRepresentable {
-    let model: ChartModel
-    /// Esc closes the window, as it closes the page's full screen chart.
-    let closes: Bool
-    let moved: (CGPoint?) -> Void
-
-    func makeNSView(context: Context) -> MouseView { MouseView() }
-
-    func updateNSView(_ v: MouseView, context: Context) {
-        v.model = model
-        v.closes = closes
-        v.moved = moved
-    }
-
-    static func dismantleNSView(_ v: MouseView, coordinator: ()) { v.stopKeys() }
-
-    final class MouseView: NSView {
-        var model: ChartModel?
-        var closes = false
-        var moved: (CGPoint?) -> Void = { _ in }
-        private var keys: Any?
-
-        override var isFlipped: Bool { true }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override var mouseDownCanMoveWindow: Bool { false }
-
-        private var width: CGFloat { max(1, bounds.width - Plot.left - Plot.right) }
-        private func part(_ e: NSEvent) -> Double {
-            min(1, max(0, (convert(e.locationInWindow, from: nil).x - Plot.left) / width))
-        }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInActiveApp, .inVisibleRect], owner: self))
-        }
-
-        override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-
-        override func mouseMoved(with e: NSEvent) {
-            moved(convert(e.locationInWindow, from: nil))
-            model?.hover(part(e))
-        }
-
-        override func mouseEntered(with e: NSEvent) { mouseMoved(with: e) }
-
-        override func mouseExited(with e: NSEvent) {
-            moved(nil)
-            model?.hover(nil)
-        }
-
-        override func mouseDown(with e: NSEvent) {
-            if e.clickCount == 2 { model?.stepBack() } else { model?.dragBegan(part(e)) }
-        }
-
-        override func mouseDragged(with e: NSEvent) { model?.dragged(part(e)) }
-
-        override func mouseUp(with e: NSEvent) {
-            moved(convert(e.locationInWindow, from: nil))
-            model?.dragEnded(part(e), width: width)
-        }
-
-        // The middle button is number 2.
-        override func otherMouseDown(with e: NSEvent) {
-            guard e.buttonNumber == 2 else { return super.otherMouseDown(with: e) }
-            model?.panBegan(Double(e.locationInWindow.x / width))
-            NSCursor.closedHand.set()
-        }
-
-        override func otherMouseDragged(with e: NSEvent) { model?.panned(Double(e.locationInWindow.x / width)) }
-
-        override func otherMouseUp(with e: NSEvent) {
-            model?.panEnded()
-            NSCursor.crosshair.set()
-            mouseMoved(with: e)
-        }
-
-        override func scrollWheel(with e: NSEvent) {
-            // Points from a trackpad, lines from a wheel: browsers count 40
-            // points to a line.
-            let k = e.hasPreciseScrollingDeltas ? 1.0 : 40.0
-            var dx = -e.scrollingDeltaX * k, dy = -e.scrollingDeltaY * k
-            if e.modifierFlags.contains(.shift), dx == 0 { (dx, dy) = (dy, 0) }
-            model?.scrolled(dx: dx, dy: dy, at: part(e), width: width)
-        }
-
-        // A browser gives a page a pinch as a scroll.
-        override func magnify(with e: NSEvent) {
-            model?.scrolled(dx: 0, dy: -e.magnification * 500, at: part(e), width: width)
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopKeys()
-            guard window != nil else { return }
-            keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-                let esc = e.keyCode == 53, number = e.windowNumber
-                let mine = MainActor.assumeIsolated { () -> Bool in
-                    guard esc, let self, self.closes, let w = self.window, w.windowNumber == number else { return false }
-                    w.close()
-                    return true
-                }
-                return mine ? nil : e
-            }
-        }
-
-        func stopKeys() {
-            if let keys { NSEvent.removeMonitor(keys) }
-            keys = nil
-        }
     }
 }
 

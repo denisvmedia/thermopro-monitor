@@ -1,8 +1,7 @@
-import SwiftUI
-import AppKit
 import CoreBluetooth
 import Foundation
 import Observation
+import SwiftUI
 import WebKit
 
 /// The app's appearance: the system's, or one the person chose.
@@ -16,38 +15,52 @@ enum Appearance: String, CaseIterable, Identifiable {
         case .dark: "Dark"
         }
     }
-    var appearance: NSAppearance? {
-        switch self {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
-    }
 }
 
-/// Where the readings come from: this Mac by itself, or a server chosen in
+/// Where the readings come from: this device by itself, or a server chosen in
 /// Settings, Advanced. Only a server can have air conditioners.
 enum Source: String, CaseIterable, Identifiable {
     case local, server
     var id: String { rawValue }
-    var title: String { self == .local ? "This Mac's Bluetooth" : "Server" }
+    @MainActor var title: String { self == .local ? "\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst())'s Bluetooth" : "Server" }
 }
 
 /// What the person chose and what the core answered.
-enum Device: Hashable {
-    case sensor(String)
-    case ac(String)
-}
-
 @MainActor
 @Observable
 final class Store {
-    /// The scene of the menu bar panel: now, temperature, nothing selected.
-    var live: PlanScene?
+    /// The scene of now, temperature, nothing selected: for the Mac's menu
+    /// bar and the widgets.
+    var live: PlanScene? { didSet { liveChanged?(live) } }
+    @ObservationIgnored var liveChanged: ((PlanScene?) -> Void)?
     /// The scene of the window, with what the person chose there.
     var scene: PlanScene? {
-        didSet { if let scene, let path = UserDefaults.standard.string(forKey: "snapshot") { snapshot(scene, to: path) } }
+        didSet {
+            #if os(macOS)
+            if let scene, let path = UserDefaults.standard.string(forKey: "snapshot") { snapshot(scene, to: path) }
+            #endif
+        }
     }
+    /// When each thermometer was last heard, to say how old a reading is.
+    private(set) var seen: [String: Date] = [:]
+
+    private func loadSeen() {
+        struct Answer: Decodable {
+            struct Sensor: Decodable {
+                struct Reading: Decodable { let seen: Double }
+                let sensor: String
+                let reading: Reading?
+            }
+            let sensors: [Sensor]
+        }
+        let gen = generation
+        Task {
+            guard let data = await answer("/api/sensors"), gen == generation,
+                  let a = try? JSONDecoder().decode(Answer.self, from: data) else { return }
+            seen = Dictionary(a.sensors.compactMap { s in s.reading.map { (s.sensor, Date(timeIntervalSince1970: $0.seen)) } }, uniquingKeysWith: max)
+        }
+    }
+
     /// Whether the window is open: only then is its scene built.
     var windowOpen = false { didSet { if windowOpen { refresh() } } }
     var error: String?
@@ -60,7 +73,7 @@ final class Store {
     /// after a button here, so its question does not come out of nowhere.
     var bluetoothAsk = false
 
-    /// The app has never been set up on this Mac: no choice of a source,
+    /// The app has never been set up on this device: no choice of a source,
     /// no readings, and the welcome was not finished.
     private(set) var firstRun = false
 
@@ -107,12 +120,30 @@ final class Store {
     var appearance: Appearance {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            #if os(macOS)
             NSApplication.shared.appearance = appearance.appearance
+            #endif
+        }
+    }
+    var degrees: Degrees {
+        didSet {
+            guard degrees != oldValue else { return }
+            Degrees.current = degrees
+            refresh()
+            chart.refresh()
         }
     }
     private(set) var serverURL: String
 
-    private var monitor: Monitor?
+    private(set) var monitor: Monitor?
+    #if os(iOS)
+    /// What the widgets were last told, and when (see `tellWidgets`).
+    @ObservationIgnored var widgetsKey = ""
+    @ObservationIgnored var widgetsTold = Date.distantPast
+    #endif
+    /// The example flat with made-up readings is on screen, not the
+    /// person's own thermometers. Not kept: the next start is the real one.
+    private(set) var demo = false
     /// The air conditioners, live, with the person's changes shown at once
     /// (see `changeAc`). Nil until the core answers.
     var acs: AcState?
@@ -139,66 +170,34 @@ final class Store {
     private var opened = Date.distantPast
     private var generation = 0
 
-    /// Forgets the settings, the plan, the names and the sign-in, and the
-    /// recorded history too if asked, and starts the app again as new. The
-    /// new start does the deleting (`finishReset`), when this one no longer
-    /// has the files open.
-    func reset(history: Bool) {
-        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
-            MainActor.assumeIsolated {
-                UserDefaults.standard.set(history ? "all" : "settings", forKey: "reset")
-                UserDefaults.standard.set(Int(ProcessInfo.processInfo.processIdentifier), forKey: "resetAfter")
-                let how = NSWorkspace.OpenConfiguration()
-                how.createsNewApplicationInstance = true
-                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: how) { _, error in
-                    let failed = error?.localizedDescription
-                    DispatchQueue.main.async {
-                        // Without a new instance the reset waits for the
-                        // next start.
-                        if let failed { self.error = "Open the app again to finish the reset: \(failed)" } else { NSApp.terminate(nil) }
-                    }
-                }
-            }
-        }
-    }
-
-    /// The second half of `reset`, before anything is read. True after one.
-    private static func finishReset() -> Bool {
-        let defaults = UserDefaults.standard
-        guard let what = defaults.string(forKey: "reset") else { return false }
-        // Wait until the old instance has closed the database, 10 s at most.
-        let old = pid_t(defaults.integer(forKey: "resetAfter"))
-        for _ in 0..<100 where old > 0 && old != getpid() {
-            if kill(old, 0) != 0, errno == ESRCH { break }
-            usleep(100_000)
-        }
-        let files = (try? FileManager.default.contentsOfDirectory(at: dataFolder, includingPropertiesForKeys: nil)) ?? []
-        for f in files where what == "all" || !f.lastPathComponent.hasPrefix("history.db") {
-            try? FileManager.default.removeItem(at: f)
-        }
-        if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
-        return true
-    }
-
     init() {
+        #if os(macOS)
         let wasReset = Self.finishReset()
+        #else
+        let wasReset = false
+        #endif
         let url = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         serverURL = url
         source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
+        degrees = Degrees.current
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
+        #if os(macOS)
         NSApplication.shared.appearance = appearance.appearance
+        #endif
         firstRun = wasReset || UserDefaults.standard.string(forKey: "snapshot") == nil
             && !UserDefaults.standard.bool(forKey: "welcomed")
             && UserDefaults.standard.string(forKey: "source") == nil
             && !FileManager.default.fileExists(atPath: Self.dataFolder.appendingPathComponent("history.db").path)
+        #if os(macOS)
         // The editor's picture needs only the config file.
         if UserDefaults.standard.bool(forKey: "snapshotEditor"), let path = UserDefaults.standard.string(forKey: "snapshot") {
             DispatchQueue.main.async { PlanEditorWindow.snapshot(store: self, to: path) }
             return
         }
+        #endif
         chart.fetch = { [weak self] in try await self?.history($0, $1, $2) }
         restart()
         if UserDefaults.standard.string(forKey: "snapshot") != nil {
@@ -214,11 +213,15 @@ final class Store {
                 device = d.hasPrefix("ac:") ? .ac(v) : .sensor(v)
             }
         }
+        startTimers()
+    }
+
+    private func startTimers() {
         // Right after a start, thermometers are heard one by one: show each
         // soon, not at the next half minute.
         early = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.source == .local, Date().timeIntervalSince(self.opened) < 120 else { return }
+                guard let self, self.source == .local || self.demo, Date().timeIntervalSince(self.opened) < 120 else { return }
                 self.refresh()
             }
         }
@@ -237,8 +240,81 @@ final class Store {
             let json = try monitor.chart(sensor: sensor, from: Int64(span.from), to: Int64(span.to), points: Int64(points))
             let d = JSONDecoder()
             d.keyDecodingStrategy = .convertFromSnakeCase
-            return try d.decode(HistoryData?.self, from: Data(json.utf8))
+            return try d.decode(HistoryData?.self, from: Data(json.utf8))?.onScale()
         }.value
+    }
+
+    /// The history on this device, to save or send. A server keeps its own.
+    var historyFile: HistoryFile? {
+        guard let monitor, source == .local || demo else { return nil }
+        return HistoryFile(monitor: monitor, fahrenheit: degrees == .fahrenheit)
+    }
+
+    /// Deletes the config and everything else the app keeps, and the
+    /// recorded history too if asked.
+    static func deleteFiles(history: Bool) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: dataFolder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where history || !f.lastPathComponent.hasPrefix("history.db") {
+            try? FileManager.default.removeItem(at: f)
+        }
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+    }
+
+    /// The app as new, without another start: a phone's app cannot start
+    /// itself again.
+    func startOver(history: Bool) {
+        monitor = nil
+        Self.deleteFiles(history: history)
+        #if os(iOS)
+        forgetWidgets()
+        #endif
+        demo = false
+        serverURL = ""
+        source = .local
+        appearance = .system
+        Degrees.forget()
+        degrees = Degrees.current
+        layer = "t"
+        idx = nil
+        device = nil
+        span = "86400"
+        range = "86400"
+        // The choices above were written down again.
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        firstRun = true
+        restart()
+    }
+
+    /// Shows the example flat, or goes back from it.
+    func showDemo(_ on: Bool) {
+        guard demo != on else { return }
+        demo = on
+        idx = nil
+        // Its thermometers are not the person's own.
+        device = nil
+        restart()
+    }
+
+    /// The app goes to the background: what was heard in this minute is
+    /// kept now, because the system may stop the app at any moment.
+    func pause(then done: @escaping @MainActor () -> Void) {
+        guard let monitor else { return done() }
+        Task {
+            await Task.detached { try? monitor.pause() }.value
+            #if os(iOS)
+            await tellWidgets(now: true)
+            #endif
+            done()
+        }
+    }
+
+    /// The app is in front again: listens anew and shows what is new.
+    func resume() {
+        guard let monitor else { return }
+        monitor.resume()
+        opened = Date()
+        refresh()
+        chart.refresh()
     }
 
     /// The folder for the history database and the config, inside the
@@ -306,16 +382,20 @@ final class Store {
         try Task.checkCancellation()
         serverURL = info.url
         source = .server
+        demo = false
+        // Whoever chose a server has set the app up.
+        welcomeDone()
         UserDefaults.standard.set(serverURL, forKey: "serverURL")
         UserDefaults.standard.set(source.rawValue, forKey: "source")
         restart()
         return info
     }
 
-    /// Back to this Mac's own Bluetooth. The address stays for the next time.
+    /// Back to this device's own Bluetooth. The address stays for the next time.
     func useBluetooth() {
         guard source != .local else { return }
         source = .local
+        demo = false
         UserDefaults.standard.set(source.rawValue, forKey: "source")
         restart()
     }
@@ -341,6 +421,7 @@ final class Store {
         dropAcSelection()
         live = nil
         scene = nil
+        seen = [:]
         acs = nil
         acError = nil
         acLocal = [:]
@@ -350,6 +431,10 @@ final class Store {
         bluetoothAsk = false
         chart.clear()
         generation += 1
+        if demo {
+            let offset = Int64(TimeZone.current.secondsFromGMT())
+            return open { try Monitor.demo(utcOffset: offset) }
+        }
         switch source {
         case .local:
             if CBManager.authorization == .notDetermined {
@@ -365,11 +450,11 @@ final class Store {
     }
 
     private func bluetoothChanged(_ auth: CBManagerAuthorization, _ state: CBManagerState) {
-        guard source == .local else { return }
+        guard source == .local, !demo else { return }
         bluetoothDenied = false
         switch auth {
         case .denied, .restricted:
-            bluetooth = "Bluetooth access is off for this app. Allow it in System Settings, then come back."
+            bluetooth = "Bluetooth access is off for this app. Allow it in \(Platform.settings), then come back."
             bluetoothDenied = true
             return
         case .notDetermined:
@@ -382,7 +467,7 @@ final class Store {
         case .poweredOff:
             bluetooth = "Bluetooth is off. Turn it on to hear the thermometers."
         case .unsupported:
-            bluetooth = "This Mac has no Bluetooth Low Energy."
+            bluetooth = "There is no Bluetooth Low Energy on \(Platform.device)."
         default:
             bluetooth = nil
         }
@@ -417,7 +502,15 @@ final class Store {
     func refresh() {
         guard monitor != nil else { return }
         loadAcs()
-        build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
+        #if os(iOS)
+        loadSeen()
+        #endif
+        build(["layer": "t", "heat_cols": 48]) {
+            self.live = $0
+            #if os(iOS)
+            Task { await self.tellWidgets() }
+            #endif
+        }
         // The window's scene is built ahead once, so the window opens with
         // its plan; after that only while it is open.
         guard windowOpen || scene == nil else { return }
@@ -452,7 +545,7 @@ final class Store {
 
     /// The server's host, whose cookies are the session.
     private var serverHost: String? {
-        source == .server ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
+        source == .server && !demo ? URL(string: serverURL.trimmingCharacters(in: .whitespaces))?.host : nil
     }
 
     private func cookies(_ all: [HTTPCookie]) -> String? {
@@ -600,6 +693,8 @@ final class Store {
     }
 
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
+        var view = view
+        view["fahrenheit"] = degrees == .fahrenheit
         guard let monitor,
               let data = try? JSONSerialization.data(withJSONObject: view),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -628,7 +723,7 @@ final class Store {
     /// The server's page, which is its plan editor, in the browser.
     func openServerPage() {
         if let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)) {
-            NSWorkspace.shared.open(url)
+            Platform.open(url)
         }
     }
 
@@ -677,98 +772,5 @@ final class Store {
         try data.write(to: Self.configFile, options: .atomic)
         restart()
         return true
-    }
-
-    /// For a look at the window without a screen: `-snapshot <name.png>`
-    /// (and `-snapshotDark YES`) renders the window's content into a
-    /// picture once its scene is ready, then quits.
-    /// `-snapshotLive YES`: the plan in a real window off the screen,
-    /// taken from its layers as the screen would show them, so AppKit views
-    /// such as the airflow are in it (ImageRenderer leaves them out).
-    private func liveSnapshot(_ scene: PlanScene, to path: String, dark: Bool) {
-        let host = NSHostingView(rootView: PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
-            .padding(20)
-            .environment(\.colorScheme, dark ? .dark : .light)
-            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
-        let size = host.fittingSize
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = host
-        window.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            guard let layer = host.layer, let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-                let ctx = NSGraphicsContext(bitmapImageRep: rep)
-            else { return NSApp.terminate(nil) }
-            ctx.cgContext.scaleBy(x: 2, y: 2)
-            // Core Animation draws upside down into a bitmap context.
-            ctx.cgContext.translateBy(x: 0, y: size.height)
-            ctx.cgContext.scaleBy(x: 1, y: -1)
-            layer.presentation()?.render(in: ctx.cgContext) ?? layer.render(in: ctx.cgContext)
-            if let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent))
-            }
-            NSApp.terminate(nil)
-        }
-    }
-
-    private func snapshot(_ scene: PlanScene, to path: String, tries: Int = 0) {
-        // An air conditioner's panel needs the units, which come apart.
-        if case .ac = device, acs == nil, tries < 20 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(scene, to: path, tries: tries + 1) }
-            return
-        }
-        if Screenshots.kind != nil {
-            return Screenshots.show(self)
-        }
-        if chart.sensor != nil, !chart.loaded, tries < 20 {
-            Task {
-                await chart.load()
-                snapshot(scene, to: path, tries: tries + 1)
-            }
-            return
-        }
-        let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
-        if UserDefaults.standard.bool(forKey: "snapshotLive") {
-            return liveSnapshot(scene, to: path, dark: dark)
-        }
-        // ImageRenderer draws no scroll views: the plan and the timeline
-        // are rendered on their own.
-        let view = VStack(spacing: 14) {
-            VStack(spacing: 12) {
-                PlanView(scene: scene, width: 900, maxHeight: 640, device: device) { _ in }
-                LegendView(legend: scene.legend)
-            }
-            .graphite()
-            if let tl = scene.timeline {
-                TimelineView(timeline: tl, legend: scene.legend, idx: .constant(nil), span: .constant(span)).graphite()
-            }
-        }
-        .padding(20)
-        .frame(width: 980)
-        let shot = HStack(alignment: .top, spacing: 0) {
-            view
-            if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
-            } else if chart.sensor != nil {
-                HistoryChart(model: chart, range: .constant(range), mouse: false).environment(self).padding(20).frame(width: 400)
-            }
-        }
-        .environment(self)
-        .environment(\.colorScheme, dark ? .dark : .light)
-        .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white))
-        let r = ImageRenderer(content: shot
-            .environment(\.colorScheme, dark ? .dark : .light)
-            .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : .white)))
-        r.scale = 2
-        if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]) {
-            // The app is sandboxed: the picture goes to its own temporary
-            // folder, under the name given.
-            try? png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent((path as NSString).lastPathComponent))
-        }
-        NSApp.terminate(nil)
     }
 }

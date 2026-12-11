@@ -7,6 +7,7 @@
 //! samples (sensor TEXT, ts BIGINT, temperature DOUBLE PRECISION,
 //!          humidity DOUBLE PRECISION, battery SMALLINT, rssi SMALLINT,
 //!          PRIMARY KEY (sensor, ts))
+//! memory_reads (sensor TEXT PRIMARY KEY, ts BIGINT)
 //! ```
 //!
 //! One row per sensor and sample interval, kept forever. At one row a
@@ -33,6 +34,7 @@ pub(crate) const SCHEMA: &[&str] = &[
         rssi SMALLINT,
         PRIMARY KEY (sensor, ts)
     )",
+    "CREATE TABLE IF NOT EXISTS memory_reads (sensor TEXT PRIMARY KEY, ts BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS ac_samples (
         unit TEXT NOT NULL,
         ts BIGINT NOT NULL,
@@ -145,6 +147,65 @@ impl Store {
             Store::Postgres(s) => s.put_samples(samples).await,
             #[cfg(feature = "duckdb")]
             Store::DuckDb(s) => s.put_samples(samples).await,
+        }
+    }
+
+    /// Writes samples where there are none yet: a stored row stays.
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        match self {
+            Store::Sqlite(s) => s.add_samples(samples).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.add_samples(samples).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.add_samples(samples).await,
+        }
+    }
+
+    /// At most `limit` samples of a sensor since `from`, oldest first.
+    pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
+        match self {
+            Store::Sqlite(s) => s.samples(sensor, from, limit).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.samples(sensor, from, limit).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.samples(sensor, from, limit).await,
+        }
+    }
+
+    /// The times of a sensor's samples since `from`, oldest first.
+    pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
+        match self {
+            Store::Sqlite(s) => s.times(sensor, from).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.times(sensor, from).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.times(sensor, from).await,
+        }
+    }
+
+    /// Up to when the sensor's own memory was read. Holes before that stay:
+    /// the thermometer had nothing for them.
+    pub async fn memory_read(&self, sensor: &str) -> Result<Option<i64>> {
+        match self {
+            Store::Sqlite(s) => s.memory_read(sensor).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.memory_read(sensor).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.memory_read(sensor).await,
+        }
+    }
+
+    /// Remembers that the memory was read up to `ts`.
+    pub async fn set_memory_read(&self, sensor: &str, ts: i64) -> Result<()> {
+        match self {
+            Store::Sqlite(s) => s.set_memory_read(sensor, ts).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.set_memory_read(sensor, ts).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.set_memory_read(sensor, ts).await,
         }
     }
 
@@ -341,6 +402,38 @@ pub(crate) mod tests {
         assert_eq!(store.first_ts("A1B2").await.unwrap(), Some(0));
         assert_eq!(store.first_ts("C3D4").await.unwrap(), Some(60));
         assert_eq!(store.first_ts("none").await.unwrap(), None);
+
+        // From a thermometer's memory: only where there is no row yet.
+        let kept = |ts, t| Sample {
+            battery: None,
+            rssi: None,
+            ..sample("C3D4", ts, t)
+        };
+        for _ in 0..2 {
+            store
+                .add_samples(&[kept(120, 20.0), kept(60, 99.0), kept(0, 19.0)])
+                .await
+                .unwrap();
+        }
+        assert_eq!(store.times("C3D4", 0).await.unwrap(), [0, 60, 120]);
+        assert_eq!(store.times("C3D4", 60).await.unwrap(), [60, 120]);
+        let h = store.history("C3D4", 0, 180, 60).await.unwrap();
+        assert_eq!(
+            h.iter().map(|b| b.temperature).collect::<Vec<_>>(),
+            [19.0, 21.0, 20.0]
+        );
+        assert_eq!(
+            store.samples("C3D4", 0, 2).await.unwrap(),
+            [kept(0, 19.0), sample("C3D4", 60, 21.0)]
+        );
+        assert_eq!(
+            store.samples("C3D4", 61, 2).await.unwrap(),
+            [kept(120, 20.0)]
+        );
+        assert_eq!(store.memory_read("C3D4").await.unwrap(), None);
+        store.set_memory_read("C3D4", 60).await.unwrap();
+        store.set_memory_read("C3D4", 120).await.unwrap();
+        assert_eq!(store.memory_read("C3D4").await.unwrap(), Some(120));
 
         store.forget("C3D4").await.unwrap();
         assert_eq!(store.first_ts("C3D4").await.unwrap(), None);

@@ -1,5 +1,4 @@
-//! The Rust core of thermopro-monitor for the native desktop apps, through
-//! UniFFI.
+//! The Rust core of thermopro-monitor for the native apps, through UniFFI.
 //!
 //! An app asks a [`Monitor`] for the scene of what the person chose, as
 //! JSON, and draws it with its own toolkit. The scene is the one the parity
@@ -116,6 +115,40 @@ impl Monitor {
         }))
     }
 
+    /// The example flat with made-up readings, to look at the app without
+    /// thermometers. It keeps nothing on the device. `utc_offset` is the
+    /// local time's, in seconds.
+    #[uniffi::constructor]
+    pub fn demo(utc_offset: i64) -> Result<Arc<Self>, MonitorError> {
+        let rt = runtime()?;
+        let svc = rt.block_on(Service::demo(utc_offset)).map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt,
+            source: Source::Local(svc),
+            session: Mutex::new(None),
+        }))
+    }
+
+    /// The app goes to the background, where a phone may stop it at any
+    /// moment: what was heard in the current minute is stored now.
+    pub fn pause(&self) -> Result<(), MonitorError> {
+        match &self.source {
+            Source::Local(svc) => {
+                svc.live.away.send_replace(true);
+                self.rt.block_on(svc.save()).map_err(failed)
+            }
+            Source::Server { .. } => Ok(()),
+        }
+    }
+
+    /// The app is in front again: the scan starts anew.
+    pub fn resume(&self) {
+        if let Source::Local(svc) = &self.source {
+            svc.live.away.send_replace(false);
+            svc.live.rescan.notify_one();
+        }
+    }
+
     /// The scene, as JSON, for a view as JSON: `layer`, `idx`, `sel`,
     /// `layout`, `heat_cols` (as in parity/README.md), `range`, `span` and
     /// `chart`.
@@ -125,6 +158,21 @@ impl Monitor {
         let extra: Extra = serde_json::from_value(raw).unwrap_or_default();
         let scene = self.rt.block_on(self.build(view, extra))?;
         serde_json::to_string(&scene).map_err(failed)
+    }
+
+    /// Writes the whole history on this device to a CSV file, with the
+    /// temperatures in the person's degrees. Returns the number of rows.
+    pub fn export_csv(&self, path: String, fahrenheit: bool) -> Result<u64, MonitorError> {
+        match &self.source {
+            Source::Local(svc) => {
+                let file = std::fs::File::create(path).map_err(failed)?;
+                let mut out = std::io::BufWriter::new(file);
+                self.rt
+                    .block_on(thermopro_core::export::csv(svc, &mut out, fahrenheit))
+                    .map_err(failed)
+            }
+            Source::Server { .. } => Err(failed("only this device's history can be exported")),
+        }
     }
 
     /// Deletes a thermometer's history on this computer. One that still

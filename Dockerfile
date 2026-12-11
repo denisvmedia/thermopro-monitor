@@ -10,6 +10,8 @@ COPY core core
 # even though the server does not build it.
 COPY ffi ffi
 COPY web web
+# The core holds the example flat.
+COPY examples/config.json examples/config.json
 ARG FEATURES=""
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cargo build --release --locked --features "$FEATURES" && cp target/release/thermopro-monitor /thermopro-monitor

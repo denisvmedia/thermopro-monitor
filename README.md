@@ -300,6 +300,10 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 - The temperatures are in °C or °F, as the region of the device has it, or as
   chosen in Settings. Settings also saves the whole history as a **CSV file**.
   The Mac app has both too.
+- **Widgets** show one room, the plan, or inside and outside on the lock
+  screen. They always say when the reading was heard: over Bluetooth new ones
+  come only while the app is open. With a server the widgets ask it
+  themselves, about every half hour.
 - **Look at an example** on the first screen shows a made-up home, for a look
   without thermometers.
 

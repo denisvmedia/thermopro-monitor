@@ -26,11 +26,6 @@ enum Source: String, CaseIterable, Identifiable {
 }
 
 /// What the person chose and what the core answered.
-enum Device: Hashable {
-    case sensor(String)
-    case ac(String)
-}
-
 @MainActor
 @Observable
 final class Store {
@@ -140,7 +135,12 @@ final class Store {
     }
     private(set) var serverURL: String
 
-    private var monitor: Monitor?
+    private(set) var monitor: Monitor?
+    #if os(iOS)
+    /// What the widgets were last told, and when (see `tellWidgets`).
+    @ObservationIgnored var widgetsKey = ""
+    @ObservationIgnored var widgetsTold = Date.distantPast
+    #endif
     /// The example flat with made-up readings is on screen, not the
     /// person's own thermometers. Not kept: the next start is the real one.
     private(set) var demo = false
@@ -265,6 +265,9 @@ final class Store {
     func startOver(history: Bool) {
         monitor = nil
         Self.deleteFiles(history: history)
+        #if os(iOS)
+        forgetWidgets()
+        #endif
         demo = false
         serverURL = ""
         source = .local
@@ -296,9 +299,12 @@ final class Store {
     /// kept now, because the system may stop the app at any moment.
     func pause(then done: @escaping @MainActor () -> Void) {
         guard let monitor else { return done() }
-        Task.detached {
-            try? monitor.pause()
-            await MainActor.run { done() }
+        Task {
+            await Task.detached { try? monitor.pause() }.value
+            #if os(iOS)
+            await tellWidgets(now: true)
+            #endif
+            done()
         }
     }
 
@@ -499,7 +505,12 @@ final class Store {
         #if os(iOS)
         loadSeen()
         #endif
-        build(["layer": "t", "heat_cols": 48]) { self.live = $0 }
+        build(["layer": "t", "heat_cols": 48]) {
+            self.live = $0
+            #if os(iOS)
+            Task { await self.tellWidgets() }
+            #endif
+        }
         // The window's scene is built ahead once, so the window opens with
         // its plan; after that only while it is open.
         guard windowOpen || scene == nil else { return }

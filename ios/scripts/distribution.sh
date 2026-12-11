@@ -28,7 +28,10 @@ cleanup() {
     security list-keychains -d user -s "${keychains[@]}" >/dev/null 2>&1 || true
   fi
   if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
-  if [[ -f "$work/installed-profile" ]]; then rm -f "$(cat "$work/installed-profile")"; fi
+  if [[ -f "$work/installed-profiles" ]]; then
+    local profile
+    while IFS= read -r profile; do rm -f "$profile"; done < "$work/installed-profiles"
+  fi
   rm -rf "$work"
 }
 case "$step" in
@@ -37,7 +40,7 @@ case "$step" in
   *) fail "usage: $0 check|build|cleanup" ;;
 esac
 
-for name in APP_VERSION APP_BUILD_NUMBER APP_BUNDLE_ID APP_TEAM_ID APP_CERT_P12 APP_CERT_PASSWORD IOS_PROVISIONING_PROFILE; do
+for name in APP_VERSION APP_BUILD_NUMBER APP_BUNDLE_ID APP_TEAM_ID APP_CERT_P12 APP_CERT_PASSWORD IOS_PROVISIONING_PROFILE IOS_WIDGETS_PROVISIONING_PROFILE; do
   require_value "$name"
 done
 [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "APP_VERSION must have three numeric components (for example 0.1.0)"
@@ -96,17 +99,15 @@ unset password
 identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/^.*) \([0-9A-F]\{40\}\) "Apple Distribution: .*/\1/p')
 [[ "$identity" =~ ^[0-9A-F]{40}$ ]] || fail "APP_CERT_P12 must hold exactly one valid Apple Distribution certificate with its private key"
 
-# The profile must be for this app, the store and this certificate.
-decode IOS_PROVISIONING_PROFILE "$work/app.mobileprovision"
-security cms -D -i "$work/app.mobileprovision" -o "$work/profile.plist"
-profile=$(python3 - "$work/profile.plist" "$APP_TEAM_ID" "$APP_BUNDLE_ID" "$identity" <<'PY'
+check_profile() {
+  python3 - "$work/profile.plist" "$APP_TEAM_ID" "$2" "$identity" "$1" "group.$APP_BUNDLE_ID" <<'PY'
 import datetime, hashlib, plistlib, re, sys
-path, team, bundle, certificate = sys.argv[1:]
+path, team, bundle, certificate, name, group = sys.argv[1:]
 with open(path, "rb") as stream:
     p = plistlib.load(stream)
 def need(condition, message):
     if not condition:
-        raise SystemExit("Provisioning profile: " + message)
+        raise SystemExit(f"{name}: {message}")
 e = p.get("Entitlements", {})
 need(p.get("ExpirationDate") > datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None), "expired")
 need("iOS" in p.get("Platform", []), "not for iOS")
@@ -114,17 +115,31 @@ need(team in p.get("TeamIdentifier", []), "of another team")
 need(e.get("application-identifier", "").split(".", 1)[-1] == bundle, "for another app")
 need(not p.get("ProvisionedDevices") and not p.get("ProvisionsAllDevices"), "not of the kind App Store Connect")
 need(not e.get("get-task-allow"), "a development profile")
+need(group in e.get("com.apple.security.application-groups", []), f"without the app group {group}")
 need(certificate in [hashlib.sha1(d).hexdigest().upper() for d in p.get("DeveloperCertificates", [])], "does not include the certificate from APP_CERT_P12")
 need(re.fullmatch(r"[0-9A-Fa-f-]{36}", p.get("UUID", "")), "has no valid UUID")
 print(p["UUID"])
 PY
-)
+}
+
 profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 mkdir -p "$profiles"
-installed="$profiles/$profile.mobileprovision"
-[[ ! -e "$installed" ]] || fail "the provisioning profile is already installed here: use a clean runner"
-printf '%s' "$installed" > "$work/installed-profile"
-cp "$work/app.mobileprovision" "$installed"
+
+# install_profile SECRET BUNDLE_ID: checks that the profile is for this ID,
+# the store and this certificate, installs it and prints its UUID.
+install_profile() {
+  local file="$work/$1.mobileprovision" id installed
+  decode "$1" "$file"
+  security cms -D -i "$file" -o "$work/profile.plist"
+  id=$(check_profile "$1" "$2") || exit 1
+  installed="$profiles/$id.mobileprovision"
+  [[ ! -e "$installed" ]] || fail "the provisioning profile of $2 is already installed here: use a clean runner"
+  printf '%s\n' "$installed" >> "$work/installed-profiles"
+  cp "$file" "$installed"
+  printf '%s' "$id"
+}
+profile=$(install_profile IOS_PROVISIONING_PROFILE "$APP_BUNDLE_ID")
+widgets_profile=$(install_profile IOS_WIDGETS_PROVISIONING_PROFILE "$APP_BUNDLE_ID.widgets")
 
 # The generated Swift file must exist when XcodeGen reads the project.
 PLATFORM_NAME=iphoneos "$here/scripts/rust.sh"
@@ -133,18 +148,18 @@ xcodebuild -project "$here/HeatPlan.xcodeproj" -scheme HeatPlan -configuration R
   -destination generic/platform=iOS -derivedDataPath "$here/build/distribution" \
   -archivePath "$work/HeatPlan.xcarchive" -quiet \
   MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" \
-  PRODUCT_BUNDLE_IDENTIFIER="$APP_BUNDLE_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
-  DEVELOPMENT_TEAM="$APP_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$profile" \
+  APP_ID="$APP_BUNDLE_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
+  DEVELOPMENT_TEAM="$APP_TEAM_ID" APP_PROFILE="$profile" WIDGETS_PROFILE="$widgets_profile" \
   OTHER_CODE_SIGN_FLAGS="--keychain $keychain" archive
 
-python3 - "$work/export.plist" "$APP_TEAM_ID" "$APP_BUNDLE_ID" "$profile" "$identity" <<'PY'
+python3 - "$work/export.plist" "$APP_TEAM_ID" "$APP_BUNDLE_ID" "$profile" "$widgets_profile" "$identity" <<'PY'
 import plistlib, sys
-path, team, bundle, profile, identity = sys.argv[1:]
+path, team, bundle, profile, widgets, identity = sys.argv[1:]
 with open(path, "wb") as stream:
     plistlib.dump({
         "method": "app-store-connect", "destination": "export", "teamID": team,
         "signingStyle": "manual", "signingCertificate": identity,
-        "provisioningProfiles": {bundle: profile},
+        "provisioningProfiles": {bundle: profile, bundle + ".widgets": widgets},
         # The build number comes from CI alone.
         "manageAppVersionAndBuildNumber": False,
     }, stream)

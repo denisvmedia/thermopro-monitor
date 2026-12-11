@@ -21,20 +21,34 @@ A simulator has no Bluetooth, so reception can only be checked on a device.
 XcodeGen writes the project anew, so the team has to be chosen again after
 each `xcodegen generate`.
 
-## Once: the profile and the record
+## Once: the profiles and the record
 
-1. [Profiles → Add](https://developer.apple.com/account/resources/profiles/add):
+The app has widgets. They are a second program inside it, with an ID of its
+own, and they share a folder with the app through an app group.
+
+1. [Identifiers → App Groups → Add](https://developer.apple.com/account/resources/identifiers/add/applicationGroup):
+   `group.uk.vojt.denis.thermopro-monitor`.
+2. [Identifiers → Add](https://developer.apple.com/account/resources/identifiers/add/bundleId):
+   an **App ID** for an app, explicit, `uk.vojt.denis.thermopro-monitor.widgets`.
+   Turn on **App Groups** in it and choose the group with **Configure**. Do
+   the same in the app's own ID, `uk.vojt.denis.thermopro-monitor`. If Apple
+   then says that the profiles of the Mac app became invalid, open each one,
+   press **Edit** and **Save**, and put the new file into its secret.
+3. [Profiles → Add](https://developer.apple.com/account/resources/profiles/add):
    under **Distribution** choose **App Store Connect** (the one for iOS), the
    app's ID, and the same Apple Distribution certificate that is in
-   `MAS_APP_CERT_P12`. Download the `.mobileprovision` file.
-2. Put it into GitHub:
+   `MAS_APP_CERT_P12`. Download the `.mobileprovision` file. Make a second
+   one for the widgets' ID.
+4. Put them into GitHub:
 
    ```sh
    base64 -i HeatPlan_iOS.mobileprovision | gh secret set IOS_PROVISIONING_PROFILE \
      -R denisvmedia/thermopro-monitor --env mac-app-store
+   base64 -i HeatPlan_Widgets.mobileprovision | gh secret set IOS_WIDGETS_PROVISIONING_PROFILE \
+     -R denisvmedia/thermopro-monitor --env mac-app-store
    ```
 
-3. In [App Store Connect](https://appstoreconnect.apple.com/apps), open the
+5. In [App Store Connect](https://appstoreconnect.apple.com/apps), open the
    app and add the platform **iOS** (Add Platform, at the left).
 
 ## Each release
@@ -55,6 +69,8 @@ What to check on a device:
 - the app in the background for a while, then opened: the readings go on, and
   a TP357S or TP358S fills the empty span within a minute or two;
 - out of range of all thermometers;
+- the widgets on the home screen and the lock screen: they have the time of
+  the last reading, and a tap opens the app;
 - the charts and the plan editor with fingers;
 - a plan sent from the Mac with AirDrop or Files and opened in the settings.
 
@@ -78,6 +94,8 @@ What to check on a device:
 > - See at once where it is warm, cold, damp or dry.
 > - Go back in time on the plan, and look closer in the charts.
 > - Dew point, water in the air and battery level for every thermometer.
+> - Widgets for the home screen and the lock screen.
+> - Degrees Celsius or Fahrenheit, and the whole history as a CSV file.
 > - Send your plan between your Mac, iPhone and iPad as a file.
 >
 > Works with ThermoPro TP357, TP357S, TP358, TP358S, TP359, TP393 and similar.

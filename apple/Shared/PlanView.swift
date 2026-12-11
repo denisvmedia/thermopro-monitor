@@ -26,6 +26,8 @@ struct PlanView: View {
     var pins = 1.12...1.45
     var names = 11.0
     #endif
+    /// Whether the rooms have their names: a widget is too small for them.
+    var named = true
     var select: (Device) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -124,7 +126,7 @@ struct PlanView: View {
         if !scene.outline.isEmpty {
             ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * wall, lineJoin: .round))
         }
-        for room in scene.rooms {
+        for room in scene.rooms where named {
             let plain = (room.small ? 7 : 9) * unit * m.scale
             var size = max(plain, room.small ? names * 0.85 : names)
             if size > plain {
@@ -182,8 +184,9 @@ struct PlanView: View {
     }
 
     /// A snapshot is drawn by ImageRenderer, which leaves out AppKit views:
-    /// there the airflow is drawn still, into the canvas.
-    static let stillLife = UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
+    /// there the airflow is drawn still, into the canvas. Widgets have none
+    /// either.
+    static let stillLife = Bundle.main.bundlePath.hasSuffix(".appex") || UserDefaults.standard.string(forKey: "snapshot") != nil && !UserDefaults.standard.bool(forKey: "snapshotLive")
 
     private func drawAC(_ ctx: inout GraphicsContext, _ ac: AirConditioner, _ m: Mapping, _ unit: Double) {
         var c = ctx

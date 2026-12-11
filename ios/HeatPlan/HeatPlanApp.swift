@@ -12,6 +12,10 @@ struct HeatPlanApp: App {
             Root()
                 .environment(store)
                 .preferredColorScheme(store.appearance.scheme)
+                // A tap on a widget.
+                .onOpenURL { url in
+                    if let sensor = WidgetLink.sensor(url), !store.demo { store.device = .sensor(sensor) }
+                }
         }
         .onChange(of: phase) { old, now in
             switch now {
@@ -45,7 +49,9 @@ struct Root: View {
 
     var body: some View {
         Group {
-            if store.firstRun, !store.demo {
+            if Pictures.screen == "widgets" {
+                WidgetPictures()
+            } else if store.firstRun, !store.demo {
                 WelcomeScreen { editing = true }
             } else {
                 Home(editing: $editing)

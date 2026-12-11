@@ -27,7 +27,8 @@ In the advanced settings you can point the app to a
 that you or someone you know runs. The app then exchanges readings and air
 conditioner commands with that server, and keeps the cookies of its sign-in
 page if it has one. Whoever runs the server is responsible for the data on
-it. Without a server the app makes no network connections.
+it. The widgets ask the server too. Without a server the app makes no network
+connections.
 
 ## Deleting your data
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The app as the screenshots need it, from launch arguments:
-/// `-picture home|humidity|room|chart|editor|settings|welcome|ac` shows
+/// `-picture home|humidity|room|chart|editor|settings|welcome|ac|widgets` shows
 /// that screen with the example home. `ios/scripts/screenshots.sh` uses it.
 @MainActor
 enum Pictures {

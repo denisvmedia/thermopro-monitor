@@ -130,6 +130,12 @@ struct Panel: Decodable {
     let water: String?
 }
 
+/// What can be chosen on the plan.
+enum Device: Hashable {
+    case sensor(String)
+    case ac(String)
+}
+
 extension PlanScene {
     static func decode(_ json: String) throws -> PlanScene {
         let d = JSONDecoder()

@@ -38,7 +38,7 @@ struct SettingsScreen: View {
                 }
                 if store.source == .local {
                     Section("History") {
-                        Text("\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The time in between stays empty in the charts.")
+                        Text("\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The app then reads the missed time from the models that remember it, the TP357S and TP358S, and sets their clock. With other models it stays empty in the charts.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

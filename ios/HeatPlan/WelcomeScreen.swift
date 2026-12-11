@@ -28,7 +28,7 @@ struct WelcomeScreen: View {
                         step("thermometer.medium", "Find the thermometers", "They appear by themselves, with no pairing.")
                     }
                     step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home.")
-                    step("clock", "Open it at home", "\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The time in between stays empty in the history.")
+                    step("clock", "Open it at home", "\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The TP357S and TP358S remember the time in between, and the app reads it from them.")
                 }
             }
             .frame(maxWidth: 480)
@@ -63,7 +63,7 @@ struct WelcomeScreen: View {
 
     @ViewBuilder private var bluetooth: some View {
         if store.bluetoothAsk {
-            step("antenna.radiowaves.left.and.right", "Allow Bluetooth", "The thermometers send their readings over Bluetooth. The app only listens: no account, no server.")
+            step("antenna.radiowaves.left.and.right", "Allow Bluetooth", "The thermometers send their readings over Bluetooth. There is no account and no server.")
             Button("Continue") { store.allowBluetooth() }.buttonStyle(.bordered).controlSize(.large).padding(.leading, 46)
         } else if let problem = store.bluetooth {
             step("exclamationmark.triangle", "Bluetooth", problem)
@@ -71,7 +71,7 @@ struct WelcomeScreen: View {
                 Button("Open Settings") { BluetoothAccess.openSettings() }.buttonStyle(.bordered).controlSize(.large).padding(.leading, 46)
             }
         } else {
-            step("checkmark.circle.fill", "Bluetooth is on", "The app only listens. It needs no account and no server.")
+            step("checkmark.circle.fill", "Bluetooth is on", "The app needs no account and no server.")
         }
     }
 

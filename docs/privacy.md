@@ -9,8 +9,10 @@ tracking. The developer receives nothing from it.
 ## What the app reads, and where it keeps it
 
 - **Bluetooth.** The app listens to what ThermoPro thermometers near the
-  device broadcast: temperature, humidity and battery level. It does not use
-  Bluetooth to find out where you are.
+  device broadcast: temperature, humidity and battery level. To fill holes in
+  the history it connects to the models that remember their readings, and sets
+  their clock, which they need for that. It does not use Bluetooth to find out
+  where you are.
 - **The history, the floor plan and the names** you give to rooms and
   thermometers stay on your device, in the app's own storage. They can be
   part of a backup of the device that you make with Apple's services.

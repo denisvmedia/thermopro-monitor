@@ -14,6 +14,7 @@ pub mod config;
 pub mod demo;
 pub mod frame;
 pub mod live;
+pub mod memory;
 pub mod model;
 pub mod remote;
 pub mod scanner;

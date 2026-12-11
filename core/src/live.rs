@@ -36,6 +36,8 @@ pub struct Live {
     pub scanning: AtomicBool,
     /// Asks the scanner to start its scan anew, after the app was away.
     pub rescan: tokio::sync::Notify,
+    /// The app is in the background: thermometers are not connected to.
+    pub away: tokio::sync::watch::Sender<bool>,
     pub write_errors: AtomicU64,
 }
 
@@ -59,6 +61,11 @@ impl Live {
             ignored,
             ..Default::default()
         })
+    }
+
+    /// Whether this instance keeps the history of a sensor.
+    pub fn records(&self, sensor: &str) -> bool {
+        !self.ignores(sensor) && (!self.known_only || self.names.contains_key(sensor))
     }
 
     pub fn ignores(&self, sensor: &str) -> bool {

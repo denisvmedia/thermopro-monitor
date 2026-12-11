@@ -32,7 +32,7 @@ struct WelcomeWindow: View {
                 bluetooth
                 thermometers
                 step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home. Then put the thermometers where they are.") {}
-                step("power", "Keep it running", "The history is recorded only while the app runs and the Mac is awake.") {
+                step("power", "Keep it running", "The history is recorded while the app runs and the Mac is awake. Missed time is read from the TP357S and TP358S, which remember it.") {
                     OpenAtLogin().toggleStyle(.switch).controlSize(.small).fixedSize()
                 }
             }
@@ -71,7 +71,7 @@ struct WelcomeWindow: View {
                 if store.bluetoothDenied { Button("Open System Settings") { BluetoothAccess.openSettings() } }
             }
         } else {
-            step("antenna.radiowaves.left.and.right", "Bluetooth is on", "The app only listens. It needs no account and no server.") { done }
+            step("antenna.radiowaves.left.and.right", "Bluetooth is on", "The app needs no account and no server.") { done }
         }
     }
 

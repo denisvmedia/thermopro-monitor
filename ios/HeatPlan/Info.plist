@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>The app listens to your ThermoPro thermometers over Bluetooth to show their readings.</string>
+	<string>The app listens to your ThermoPro thermometers over Bluetooth to show their readings, and reads the history they store.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of a floor plan on paper, to draw your rooms over it. The photo stays on this device.</string>
 	<key>NSHumanReadableCopyright</key>

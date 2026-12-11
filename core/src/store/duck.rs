@@ -101,6 +101,57 @@ impl Duck {
         .await
     }
 
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+        let samples = samples.to_vec();
+        self.with(move |c| {
+            let tx = c.transaction()?;
+            for s in &samples {
+                tx.execute(
+                    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                     ON CONFLICT (sensor, ts) DO NOTHING",
+                    params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
+        let sensor = sensor.to_string();
+        self.with(move |c| {
+            let mut stmt =
+                c.prepare("SELECT ts FROM samples WHERE sensor = ? AND ts >= ? ORDER BY ts")?;
+            let rows = stmt.query_map(params![sensor, from], |r| r.get(0))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+    }
+
+    pub async fn memory_read(&self, sensor: &str) -> Result<Option<i64>> {
+        let sensor = sensor.to_string();
+        self.with(move |c| {
+            let mut stmt = c.prepare("SELECT ts FROM memory_reads WHERE sensor = ?")?;
+            let mut rows = stmt.query_map(params![sensor], |r| r.get(0))?;
+            Ok(rows.next().transpose()?)
+        })
+        .await
+    }
+
+    pub async fn set_memory_read(&self, sensor: &str, ts: i64) -> Result<()> {
+        let sensor = sensor.to_string();
+        self.with(move |c| {
+            c.execute(
+                "INSERT INTO memory_reads (sensor, ts) VALUES (?, ?) \
+                 ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts",
+                params![sensor, ts],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn put_ac_samples(&self, samples: &[AcSample]) -> Result<()> {
         let samples = samples.to_vec();
         self.with(move |c| {

@@ -240,7 +240,11 @@ impl Service {
         let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
         match o.scanner.as_str() {
             "local" => {
-                tokio::spawn(scanner::run(live.clone(), o.adapter.clone()));
+                let memory = (o.database_url != "none").then(|| scanner::Memory {
+                    store: store.clone(),
+                    interval: o.interval,
+                });
+                tokio::spawn(scanner::run(live.clone(), o.adapter.clone(), memory));
             }
             "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {
@@ -308,7 +312,9 @@ impl Service {
     /// sends comes back as a new sensor.
     pub async fn forget(&self, sensor: &str) -> anyhow::Result<()> {
         self.live.forget(sensor);
-        self.store.forget(sensor).await
+        self.store.forget(sensor).await?;
+        // Its own memory must not bring back what was just deleted.
+        self.store.set_memory_read(sensor, now() as i64).await
     }
 
     pub async fn sensors(&self) -> anyhow::Result<SensorsAnswer> {

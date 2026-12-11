@@ -20,12 +20,15 @@ default = ["postgres"]
 postgres = ["sqlx/postgres", "sqlx/tls-rustls"]
 duckdb = ["dep:duckdb"]
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 bluer = { version = "0.17.4", features = ["bluetoothd"] }
 futures = "0.3.34"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
-btleplug = "0.11"
+btleplug = "0.13.5"
 futures = "0.3.34"
 
 [dev-dependencies]

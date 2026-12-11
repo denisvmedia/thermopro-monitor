@@ -133,7 +133,10 @@ impl Monitor {
     /// moment: what was heard in the current minute is stored now.
     pub fn pause(&self) -> Result<(), MonitorError> {
         match &self.source {
-            Source::Local(svc) => self.rt.block_on(svc.save()).map_err(failed),
+            Source::Local(svc) => {
+                svc.live.away.send_replace(true);
+                self.rt.block_on(svc.save()).map_err(failed)
+            }
             Source::Server { .. } => Ok(()),
         }
     }
@@ -141,6 +144,7 @@ impl Monitor {
     /// The app is in front again: the scan starts anew.
     pub fn resume(&self) {
         if let Source::Local(svc) = &self.source {
+            svc.live.away.send_replace(false);
             svc.live.rescan.notify_one();
         }
     }

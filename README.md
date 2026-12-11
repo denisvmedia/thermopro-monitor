@@ -16,8 +16,9 @@
 thermopro-monitor reads ThermoPro Bluetooth thermometers (TP357, TP358,
 TP359, TP393 and similar), keeps every reading, and shows them on a floor
 plan of your home. The thermometers send their readings in Bluetooth
-advertisements, so nothing connects to them and their batteries last as
-long as without this program.
+advertisements, so there is nothing to pair. The apps for the Mac, iPhone and
+iPad also read what a TP357S or TP358S remembers itself, up to 20 days, see
+[Missed time](#missed-time).
 
 - **A heat map of your rooms**, by temperature or humidity, with a 24-hour
   slider to replay the day.
@@ -142,7 +143,8 @@ Spotlight shows its window.
 
 - The app records only while it runs. To keep the history without gaps, turn
   on **Open at login** in the welcome window or in Settings, and keep the Mac
-  awake and in range of the thermometers.
+  awake and in range of the thermometers. What a TP357S or TP358S measured in
+  between is read from it later, see [Missed time](#missed-time).
 - Without a config file, every thermometer gets a square of its own. Draw
   the plan with **Edit plan** (below), or load a `config.json` in Settings.
 - **Reset everything…** in Settings, Advanced deletes the plan, the names and
@@ -286,8 +288,9 @@ and plan editor, made for fingers. It is in `ios/` and shares the Rust core
 and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 
 - It listens to the thermometers over the device's own Bluetooth, with no
-  server and no account. iOS lets it hear them **only while the app is open**,
-  so the time in between stays empty in the history.
+  server and no account. iOS lets it hear them **only while the app is open**.
+  When you open it, it reads the time in between from the thermometers that
+  remember it, see [Missed time](#missed-time).
 - A plan drawn on the Mac opens on the phone: send the config file with
   AirDrop or Files, then Settings, **Open a plan**. It works the other way
   too.
@@ -296,6 +299,23 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
   them.
 - **Look at an example** on the first screen shows a made-up home, for a look
   without thermometers.
+
+### Missed time
+
+The TP357S and the TP358S remember a reading for every minute of the last 20
+days. When the Mac, iPhone or iPad app hears one and its history has a hole of
+more than five minutes, the app connects to it, reads what is missing and
+disconnects. The last day comes first. Readings the app heard itself are never
+replaced.
+
+- The thermometer must be in range for some seconds. If it does not answer,
+  the app tries again later and shows no error; the hole stays until then.
+- These thermometers give their history only after their clock is set, so the
+  app sets it to the local time of the device on every read.
+- Other models work without this: their history has holes for the time the app
+  did not hear them.
+- The server on Linux does not do this yet
+  ([#40](https://github.com/denisvmedia/thermopro-monitor/issues/40)).
 
 [docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
 iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the

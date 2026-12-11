@@ -52,8 +52,8 @@ What to check on a device:
 - the first start: Bluetooth is asked for after **Continue**, and the
   thermometers appear by themselves;
 - Bluetooth turned off and on again, and refused in the Settings app;
-- the app in the background for a while, then opened: the readings go on and
-  the history has an empty span;
+- the app in the background for a while, then opened: the readings go on, and
+  a TP357S or TP358S fills the empty span within a minute or two;
 - out of range of all thermometers;
 - the charts and the plan editor with fingers;
 - a plan sent from the Mac with AirDrop or Files and opened in the settings.
@@ -80,12 +80,14 @@ What to check on a device:
 > - Dew point, water in the air and battery level for every thermometer.
 > - Send your plan between your Mac, iPhone and iPad as a file.
 >
-> Good to know: an iPhone or iPad hears the thermometers only while the app is
-> open and they are in range. The time in between stays empty in the history.
-> For a history without gaps, use HeatPlan on a Mac that stays on, or the
-> free open source server.
+> Works with ThermoPro TP357, TP357S, TP358, TP358S, TP359, TP393 and similar.
 >
-> Works with ThermoPro TP357, TP358, TP359, TP393 and similar.
+> Good to know: an iPhone or iPad hears the thermometers only while the app is
+> open and they are in range. The TP357S and TP358S remember up to 20 days, and
+> HeatPlan reads the missed time from them when you open it; for that it sets
+> their clock. With other models the time in between stays empty in the
+> history. For them, use HeatPlan on a Mac that stays on, or the free open
+> source server.
 >
 > HeatPlan is an independent app. It is not made or endorsed by ThermoPro,
 > which is a trademark of its owner. Do not rely on the readings for health,
@@ -106,7 +108,8 @@ the made-up example home.
 
 ## Notes for App Review
 
-> The app listens to ThermoPro Bluetooth thermometers near the device. You
+> The app listens to ThermoPro Bluetooth thermometers near the device, and
+> connects to some models to read their stored history. You
 > probably have none, so the app has an example home with made-up readings:
 > on the first screen tap "Look at an example". Later it is in Settings,
 > Advanced, "Look at an example home". Every screen works there except the

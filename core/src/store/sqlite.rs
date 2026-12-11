@@ -88,6 +88,59 @@ impl Sqlite {
         Ok(())
     }
 
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for s in samples {
+            sqlx::query(
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                 ON CONFLICT (sensor, ts) DO NOTHING",
+            )
+            .bind(&s.sensor)
+            .bind(s.ts)
+            .bind(s.temperature)
+            .bind(s.humidity)
+            .bind(s.battery.map(i16::from))
+            .bind(s.rssi)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn times(&self, sensor: &str, from: i64) -> Result<Vec<i64>> {
+        Ok(
+            sqlx::query("SELECT ts FROM samples WHERE sensor = ? AND ts >= ? ORDER BY ts")
+                .bind(sensor)
+                .bind(from)
+                .fetch_all(&self.pool)
+                .await?
+                .iter()
+                .map(|r| r.get(0))
+                .collect(),
+        )
+    }
+
+    pub async fn memory_read(&self, sensor: &str) -> Result<Option<i64>> {
+        let row = sqlx::query("SELECT ts FROM memory_reads WHERE sensor = ?")
+            .bind(sensor)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|r| r.get(0)))
+    }
+
+    pub async fn set_memory_read(&self, sensor: &str, ts: i64) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO memory_reads (sensor, ts) VALUES (?, ?) \
+             ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts",
+        )
+        .bind(sensor)
+        .bind(ts)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn put_ac_samples(&self, samples: &[AcSample]) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         for s in samples {

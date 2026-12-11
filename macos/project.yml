@@ -38,7 +38,7 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: Copyright © 2026 Denis Vojtuk
-        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings.
+        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings, and reads the history they store.
         NSLocalNetworkUsageDescription: Only if you choose a thermopro-monitor server in Settings, the app reads the thermometers from it over your network.
     settings:
       base:

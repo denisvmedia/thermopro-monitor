@@ -55,7 +55,7 @@ targets:
         # A server in the home network may have no certificate.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings.
+        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings, and reads the history they store.
         NSLocalNetworkUsageDescription: Only if you choose a thermopro-monitor server in the settings, the app reads the thermometers from it over your network.
         NSCameraUsageDescription: Take a photo of a floor plan on paper, to draw your rooms over it. The photo stays on this device.
     settings:

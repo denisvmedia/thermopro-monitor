@@ -6,7 +6,7 @@ import SwiftUI
 /// each start and remembers the answer for a start without a connection.
 @MainActor @Observable
 final class Purchase {
-    static let id = "uk.vojt.denis.thermopro-monitor.full"
+    static let id = "uk.vojt.denis.thermopro_monitor.full"
 
     /// A build for the developer's own device has everything, see
     /// docs/ios-release.md. The release script never makes one.

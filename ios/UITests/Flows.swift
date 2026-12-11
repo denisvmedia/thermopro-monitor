@@ -143,7 +143,7 @@ final class Flows: XCTestCase {
             if again.exists { again.tap() }
         }
         if !button("Buy for").exists {
-            let here = try? await Product.products(for: ["uk.vojt.denis.thermopro-monitor.full"])
+            let here = try? await Product.products(for: ["uk.vojt.denis.thermopro_monitor.full"])
             try XCTSkipIf(here?.isEmpty ?? true, "the test store of this Xcode does not answer")
         }
         _ = find(button("Buy for"), "the price")

@@ -64,7 +64,7 @@ thermometers, widgets, the CSV file and an own server.
 1. App Store Connect, **Business**: accept the agreement for paid apps and
    fill in the bank and tax forms. Without it the app gets no price.
 2. The app, **In-App Purchases**, **+**: type **Non-Consumable**, product ID
-   `uk.vojt.denis.thermopro-monitor.full`, with a name, a description and the
+   `uk.vojt.denis.thermopro_monitor.full`, with a name, a description and the
    price. Turn on Family Sharing if you want it: it cannot be turned off again.
 3. The review asks for a picture of the purchase: take `phone-buy.png` from
    the `ios-screenshots` artifact. If it is not there, the test store of the

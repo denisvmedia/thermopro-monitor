@@ -94,6 +94,22 @@ final class Flows: XCTestCase {
         wait(button("Draw your floor plan"), "the welcome again")
     }
 
+    /// The example is left and opened again while a plan is still being
+    /// made, as on a phone with a long history.
+    func testExampleWhileThePlanIsMade() throws {
+        app.launchArguments = ["-slowPlan", "5"]
+        app.launch()
+        wait(button("Look at an example"), "the welcome")
+        button("Look at an example").tap()
+        wait(app.buttons["Leave"], "the way out of the example")
+        // Its readings are there at once, and then the plan is being made.
+        Thread.sleep(forTimeInterval: 3)
+        app.buttons["Leave"].tap()
+        wait(button("Look at an example"), "the welcome again")
+        button("Look at an example").tap()
+        wait(app.descendants(matching: .any)["Time on the plan"].firstMatch, "the plan")
+    }
+
     /// The room's panel: one line, half of the screen, all of it.
     func testPanelSizes() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "beside the list on an iPad")

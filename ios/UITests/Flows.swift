@@ -175,7 +175,8 @@ final class Flows: XCTestCase {
 
     private func open(_ screen: String, turned: Bool, _ more: [String] = []) {
         app.terminate()
-        app.launchArguments = ["-picture", screen] + more
+        // The same scale on every machine, whatever its region.
+        app.launchArguments = ["-picture", screen, "-degrees", "celsius"] + more
         app.launch()
         XCUIDevice.shared.orientation = turned ? .landscapeLeft : .portrait
         Thread.sleep(forTimeInterval: screen == "chart" ? 10 : 6)

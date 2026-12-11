@@ -186,7 +186,7 @@ struct PlanCanvas: View {
             ctx.fill(dot, with: .color(picked ? accent : Color(red: 0.95, green: 0.45, blue: 0.2)))
             ctx.stroke(dot, with: .color(.white), lineWidth: 2)
             var text = s.name ?? id
-            if let h = model.heard(id) { text += String(format: "  %.1f°", h.temperature) } else { text += "  offline" }
+            if let h = model.heard(id) { text += "  " + Degrees.text(h.temperature) } else { text += "  offline" }
             ctx.draw(Text(text).font(.caption.weight(.medium)), at: CGPoint(x: v.x, y: v.y + 17))
         }
         if case .draw(let a, let b) = drag {

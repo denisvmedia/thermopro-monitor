@@ -130,6 +130,14 @@ final class Store {
             #endif
         }
     }
+    var degrees: Degrees {
+        didSet {
+            guard degrees != oldValue else { return }
+            Degrees.current = degrees
+            refresh()
+            chart.refresh()
+        }
+    }
     private(set) var serverURL: String
 
     private var monitor: Monitor?
@@ -171,6 +179,7 @@ final class Store {
         let url = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         serverURL = url
         source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
+        degrees = Degrees.current
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
@@ -231,7 +240,7 @@ final class Store {
             let json = try monitor.chart(sensor: sensor, from: Int64(span.from), to: Int64(span.to), points: Int64(points))
             let d = JSONDecoder()
             d.keyDecodingStrategy = .convertFromSnakeCase
-            return try d.decode(HistoryData?.self, from: Data(json.utf8))
+            return try d.decode(HistoryData?.self, from: Data(json.utf8))?.onScale()
         }.value
     }
 
@@ -254,6 +263,8 @@ final class Store {
         serverURL = ""
         source = .local
         appearance = .system
+        Degrees.forget()
+        degrees = Degrees.current
         layer = "t"
         idx = nil
         device = nil
@@ -665,6 +676,8 @@ final class Store {
     }
 
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
+        var view = view
+        view["fahrenheit"] = degrees == .fahrenheit
         guard let monitor,
               let data = try? JSONSerialization.data(withJSONObject: view),
               let json = String(data: data, encoding: .utf8) else { return }

@@ -217,7 +217,7 @@ private struct SensorRow: View {
             HStack {
                 Text(id).font(.body.monospaced().weight(.semibold))
                 if let heard {
-                    Text(String(format: "%.1f°  %.0f%%", heard.temperature, heard.humidity))
+                    Text("\(Degrees.text(heard.temperature))  \(Int(heard.humidity.rounded()))%")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 } else {
@@ -252,7 +252,7 @@ private struct SensorRow: View {
                 .accessibilityLabel("More for \(s?.name ?? id)")
             }
             if model.inHand == id {
-                Label(String(format: "Warming up, +%.1f°: this is the one in your hand", model.rise(id)), systemImage: "hand.raised.fill")
+                Label(String(format: "Warming up, +%.1f°: this is the one in your hand", Degrees.difference(model.rise(id))), systemImage: "hand.raised.fill")
                     .font(.callout.weight(.medium))
                     .foregroundStyle(Palette.warm)
             }

@@ -194,6 +194,10 @@ pub struct ViewIn {
     /// the app asks for more to draw a smooth map.
     #[serde(default)]
     pub heat_cols: Option<usize>,
+    /// Temperatures in degrees Fahrenheit: the texts, and the numbers of
+    /// the heat map, the legend and the timeline.
+    #[serde(default)]
+    pub fahrenheit: bool,
 }
 
 /// Everything a scene is built from.
@@ -349,6 +353,10 @@ pub struct ChartData {
     /// The lowest and the highest temperature of each slot.
     pub low: Vec<Option<f64>>,
     pub high: Vec<Option<f64>>,
+}
+
+pub fn to_fahrenheit(celsius: f64) -> f64 {
+    celsius * 1.8 + 32.0
 }
 
 // ---------- JavaScript-compatible numbers ----------
@@ -865,6 +873,28 @@ impl<'a> Model<'a> {
 
     /// A sensor's value at the slider position: the live reading at "now",
     /// otherwise the timeline bucket or the nearest earlier one.
+    /// A temperature on the person's scale.
+    fn degrees(&self, celsius: f64) -> f64 {
+        if self.input.view.fahrenheit {
+            to_fahrenheit(celsius)
+        } else {
+            celsius
+        }
+    }
+
+    /// A value of the shown layer on the person's scale.
+    fn shown(&self, v: f64) -> f64 {
+        if self.layer == "t" {
+            self.degrees(v)
+        } else {
+            v
+        }
+    }
+
+    fn degrees_text(&self, celsius: Option<f64>, digits: usize) -> String {
+        celsius.map_or("–".into(), |c| fmt(Some(self.degrees(c)), digits) + "°")
+    }
+
     pub fn value_at(&self, id: &str, layer: &str) -> Option<f64> {
         if self.live() {
             let r = self.reading(id)?;
@@ -1057,7 +1087,7 @@ impl<'a> Model<'a> {
             value: v,
             label: k,
         };
-        let deg = |v: Option<f64>| v.map_or("–".into(), |v| fmt(Some(v), 1) + "°");
+        let deg = |v: Option<f64>| self.degrees_text(v, 1);
         let mut items = vec![
             tile(
                 "i-home",
@@ -1183,9 +1213,12 @@ impl<'a> Model<'a> {
             step: tl.step,
             idx,
             live: idx + 1 >= tl.n,
-            series: series.into_iter().map(|v| v.map(r4)).collect(),
-            lo: r4(lo),
-            hi: r4(hi),
+            series: series
+                .into_iter()
+                .map(|v| v.map(|v| r4(self.shown(v))))
+                .collect(),
+            lo: r4(self.shown(lo)),
+            hi: r4(self.shown(hi)),
         })
     }
 
@@ -1261,7 +1294,7 @@ impl<'a> Model<'a> {
                 .min(tl.n.saturating_sub(1)) as i64;
             let j = (i - js_round(3600.0 / tl.step) as i64).max(0) as usize;
             if let (Some(Some(past)), Some(t)) = (arr.get(j), t) {
-                d = Some(t - past);
+                d = Some(self.degrees(t) - self.degrees(*past));
             }
         }
         let comfy = h.is_some_and(|h| (40.0..=60.0).contains(&h));
@@ -1284,7 +1317,10 @@ impl<'a> Model<'a> {
             "seen".into(),
             r.map_or("never heard".into(), |r| ago(now - r.seen)).into(),
         );
-        o.insert("temperature".into(), fmt(t, 1).into());
+        o.insert(
+            "temperature".into(),
+            fmt(t.map(|t| self.degrees(t)), 1).into(),
+        );
         o.insert(
             "humidity".into(),
             h.map_or("–".into(), |h| fmt(Some(h), 0) + "%").into(),
@@ -1316,10 +1352,7 @@ impl<'a> Model<'a> {
         };
         o.insert("signal_bars".into(), bars.into());
         o.insert("rssi".into(), rssi.map_or(Value::Null, Value::from));
-        o.insert(
-            "dew_point".into(),
-            dew.map_or("–".into(), |d| fmt(Some(d), 0) + "°").into(),
-        );
+        o.insert("dew_point".into(), self.degrees_text(dew, 0).into());
         let ah = match (t, h) {
             (Some(t), Some(h)) => Some(abs_hum(t, h)),
             _ => None,
@@ -1349,7 +1382,7 @@ impl<'a> Model<'a> {
                     let (v, alpha) = self.heat_at(p, room, &placed, outside.as_ref(), &acs)?;
                     Some(HeatCell {
                         room: room.id.clone(),
-                        v: r4(v),
+                        v: r4(self.shown(v)),
                         alpha,
                         color: css(color(v, &self.layer, alpha)),
                     })
@@ -1377,13 +1410,13 @@ impl<'a> Model<'a> {
                     at: pt4(at),
                     text: match v {
                         None => "–".into(),
-                        Some(v) if t => fmt(Some(v), 1) + "°",
+                        Some(v) if t => self.degrees_text(Some(v), 1),
                         Some(v) => fmt(Some(v), 0) + "%",
                     },
                     sub: match other {
                         None => s.sensor.clone(),
                         Some(o) if t => fmt(Some(o), 0) + "%",
-                        Some(o) => fmt(Some(o), 1) + "°",
+                        Some(o) => self.degrees_text(Some(o), 1),
                     },
                     dot: v.map_or("#5b7089".into(), |v| css(color(v, &self.layer, 1.0))),
                     stale,
@@ -1424,7 +1457,8 @@ impl<'a> Model<'a> {
                             format!(
                                 "{} {}°",
                                 mode.to_lowercase(),
-                                a.temperature.map_or("undefined".into(), js_num)
+                                a.temperature
+                                    .map_or("undefined".into(), |t| js_num(self.degrees(t)))
                             )
                         } else {
                             "off".into()
@@ -1473,8 +1507,8 @@ impl<'a> Model<'a> {
             air_conditioners,
             top: self.top_items(),
             legend: Legend {
-                min: js_num(sc.min) + sc.unit,
-                max: js_num(sc.max) + sc.unit,
+                min: js_num(r4(self.shown(sc.min))) + sc.unit,
+                max: js_num(r4(self.shown(sc.max))) + sc.unit,
                 stops: sc
                     .stops
                     .iter()
@@ -1622,6 +1656,55 @@ mod tests {
         assert_eq!(css(color(22.0, "t", 1.0)), "rgba(200,232,106,1)");
         assert_eq!(css(color(-5.0, "t", 0.3)), "rgba(90,63,176,0.3)");
         assert_eq!(css(color(23.0, "t", 1.0)), "rgba(228,221,98,1)");
+    }
+
+    #[test]
+    fn fahrenheit() {
+        let input = |fahrenheit, layer: &str| Input {
+            sensors: serde_json::from_value(serde_json::json!({
+                "now": 100.0,
+                "sensors": [{ "sensor": "A1B2", "reading":
+                    { "temperature": -5.0, "humidity": 50.0, "seen": 99.0 } }]
+            }))
+            .unwrap(),
+            timeline: Some(
+                serde_json::from_value(serde_json::json!({
+                    "from": 0.0, "to": 7200.0, "step": 3600.0,
+                    "sensors": { "A1B2": [
+                        { "ts": 0, "temperature": -10.0, "humidity": 50.0 },
+                        { "ts": 3600, "temperature": -5.0, "humidity": 50.0 }] }
+                }))
+                .unwrap(),
+            ),
+            view: ViewIn {
+                fahrenheit,
+                layer: Some(layer.into()),
+                sel: Some("A1B2".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (c, f) = (scene(&input(false, "t")), scene(&input(true, "t")));
+        assert_eq!(
+            (c.pins[0].text.as_str(), f.pins[0].text.as_str()),
+            ("-5.0°", "23.0°")
+        );
+        // The scale moves along, so the colors stay.
+        assert_eq!(c.pins[0].dot, f.pins[0].dot);
+        assert_eq!(
+            (f.legend.min.as_str(), f.legend.max.as_str()),
+            ("32°", "82.4°")
+        );
+        let panel = f.panel.unwrap();
+        assert_eq!(panel["temperature"], "23.0");
+        // A difference has no offset: 5 °C are 9 °F.
+        assert_eq!(panel["delta"]["text"], "9.0° in the last hour");
+        let h = scene(&input(true, "h"));
+        assert_eq!(
+            (h.pins[0].text.as_str(), h.pins[0].sub.as_str()),
+            ("50%", "23.0°")
+        );
+        assert_eq!(h.legend.max, "80%");
     }
 
     #[test]

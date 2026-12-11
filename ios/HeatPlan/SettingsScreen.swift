@@ -32,6 +32,9 @@ struct SettingsScreen: View {
                     }
                 }
                 Section {
+                    Picker("Temperature", selection: $store.degrees) {
+                        ForEach(Degrees.allCases) { Text($0.title).tag($0) }
+                    }
                     Picker("Appearance", selection: $store.appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                     }

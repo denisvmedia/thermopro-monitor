@@ -79,7 +79,7 @@ struct WelcomeScreen: View {
         HStack(spacing: 8) {
             Text(h.sensor).font(.body.monospaced().weight(.semibold))
             Spacer(minLength: 4)
-            Text(String(format: "%.1f°  %.0f%%", h.temperature, h.humidity)).monospacedDigit().foregroundStyle(.secondary)
+            Text("\(Degrees.text(h.temperature))  \(Int(h.humidity.rounded()))%").monospacedDigit().foregroundStyle(.secondary)
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.ok).accessibilityHidden(true)
         }
         .padding(12)

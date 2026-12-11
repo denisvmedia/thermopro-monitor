@@ -9,19 +9,26 @@ struct HistoryData: Decodable, Sendable {
     /// The span the slots cover, in Unix seconds.
     let from: Double
     let to: Double
-    let temperature: [Double?]
+    private(set) var temperature: [Double?]
     let humidity: [Double?]
     /// Water in air as the relative humidity it would give at the average
     /// temperature, to share the humidity scale, and in g/m³.
     let water: [Double?]
     let grams: [Double?]
     /// The same series smoothed, to draw the lines.
-    let temperatureLine: [Double?]
+    private(set) var temperatureLine: [Double?]
     let humidityLine: [Double?]
     let waterLine: [Double?]
     /// The extremes of the temperature in each slot.
-    let low: [Double?]
-    let high: [Double?]
+    private(set) var low: [Double?]
+    private(set) var high: [Double?]
+
+    /// The temperatures on the person's scale.
+    func onScale() -> HistoryData {
+        var d = self
+        for k in [\Self.temperature, \.temperatureLine, \.low, \.high] { d[keyPath: k] = d[keyPath: k].map { $0.map(Degrees.value) } }
+        return d
+    }
 
     /// The time of slot `i`.
     func time(_ i: Int) -> Double { from + (to - from) * Double(i) / Double(max(1, n - 1)) }

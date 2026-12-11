@@ -72,7 +72,7 @@ shot() {
   shift 3
   ready="$(xcrun simctl get_app_container "$device" "$bundle" data)/tmp/picture-ready"
   rm -f "$ready"
-  xcrun simctl launch --terminate-running-process "$device" "$bundle" -picture "$screen" "$@" >/dev/null
+  xcrun simctl launch --terminate-running-process "$device" "$bundle" -picture "$screen" -degrees celsius "$@" >/dev/null
   i=0
   until [ -e "$ready" ]; do
     i=$((i + 1))

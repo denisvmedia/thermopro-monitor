@@ -82,7 +82,7 @@ struct AcPanel: View {
             HStack(spacing: 18) {
                 stepButton("minus", "Lower the target") { store.changeAc(u.name, AcCommand(temperature: max(5, set - 1))) }
                 VStack(spacing: 0) {
-                    Text("\(Int(set))°")
+                    Text(Degrees.text(set, digits: 0))
                         .font(.system(size: 46, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(u.on ? .primary : .secondary)
@@ -143,8 +143,8 @@ struct AcPanel: View {
 
         // What the unit reports.
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-            if let t = u.indoorTemperature { fact("Room, at the unit", "\(fmt(t))°", "house") }
-            if let t = u.outdoorTemperature { fact("Outside, at the unit", "\(fmt(t))°", "cloud") }
+            if let t = u.indoorTemperature { fact("Room, at the unit", degrees(t), "house") }
+            if let t = u.outdoorTemperature { fact("Outside, at the unit", degrees(t), "cloud") }
             if let e = u.energyWh { fact("Energy this year", "\(fmt(e / 1000)) kWh", "bolt") }
         }
         .font(.callout)
@@ -200,6 +200,8 @@ struct AcPanel: View {
             Text(value).monospacedDigit()
         }
     }
+
+    private func degrees(_ celsius: Double) -> String { fmt(Degrees.value(celsius)) + "°" }
 
     private func fmt(_ v: Double) -> String {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)

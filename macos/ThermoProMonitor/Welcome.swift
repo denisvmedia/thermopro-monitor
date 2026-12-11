@@ -106,7 +106,7 @@ struct WelcomeWindow: View {
         HStack(spacing: 8) {
             Text(h.sensor).font(.callout.monospaced().weight(.semibold))
             Spacer(minLength: 4)
-            Text(String(format: "%.1f°  %.0f%%", h.temperature, h.humidity)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+            Text("\(Degrees.text(h.temperature))  \(Int(h.humidity.rounded()))%").font(.callout).monospacedDigit().foregroundStyle(.secondary)
             done
         }
         .padding(.horizontal, 10)

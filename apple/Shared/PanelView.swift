@@ -65,7 +65,7 @@ struct PanelContent: View {
                         .font(.system(size: 44, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text("°C").font(.title3).foregroundStyle(.secondary)
+                    Text(Degrees.current.title).font(.title3).foregroundStyle(.secondary)
                 }
                 if let delta = panel.delta {
                     Label(delta.text, systemImage: delta.up ? "arrow.up.right" : "arrow.down.right")

@@ -20,9 +20,7 @@ enum Screenshots {
         switch kind {
         case "popover": popover(store)
         case "editor": window(PlanEditorWindow.id)
-        case "chart":
-            store.chartOpen = true
-            window(MainWindow.id)
+        case "chart": window(MainWindow.id) { store.chartOpen = true }
         case "about": window(AboutWindow.id, resize: false)
         case "welcome": window(WelcomeWindow.id, resize: false)
         case "settings": window("com_apple_SwiftUI_Settings", resize: false)
@@ -32,7 +30,7 @@ enum Screenshots {
 
     /// A window, opened by the menu bar label at launch.
     @MainActor
-    private static func window(_ id: String, resize: Bool = true) {
+    private static func window(_ id: String, resize: Bool = true, then: @escaping @MainActor () -> Void = {}) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(id) == true && $0.isVisible })
             else { return report(nil) }
@@ -44,6 +42,8 @@ enum Screenshots {
             w.level = .floating
             NSApp.activate()
             w.makeKeyAndOrderFront(nil)
+            // Once the window has its size.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { then() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w.attachedSheet ?? w) }
         }
     }

@@ -63,7 +63,9 @@ struct MainWindow: View {
                 .help(inspector ? "Hide the device" : "Show the device")
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        // Not while the chart is open: its sheet keeps the size it opened
+        // with, and a larger chart would not fit into it.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { if !store.chartOpen { size = $0 } }
         .sheet(isPresented: $store.chartOpen) {
             ChartSheet().environment(store)
                 // Nearly the whole window, as the page's full screen chart.

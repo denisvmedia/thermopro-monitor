@@ -106,6 +106,8 @@ struct FullVersionSheet: View {
         }
         .padding(24)
         .frame(width: 440)
+        // A sheet opened from a settings row would take the row's alignment.
+        .multilineTextAlignment(.leading)
         .onExitCommand { dismiss() }
         .task { if !store.full { await purchase.load() } }
     }
@@ -153,6 +155,7 @@ private struct ShownThermometersSheet: View {
             .padding([.horizontal, .bottom], 20)
         }
         .frame(width: 400)
+        .multilineTextAlignment(.leading)
         .onExitCommand { dismiss() }
     }
 }

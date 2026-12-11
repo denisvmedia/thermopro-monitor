@@ -16,7 +16,6 @@ use crate::aircon::Aircon;
 use crate::config::Config;
 use crate::live::{Live, now};
 use crate::model::{Bucket, Reading};
-#[cfg(feature = "net")]
 use crate::remote;
 use crate::scanner;
 use crate::store::{self, Store};
@@ -244,7 +243,6 @@ impl Service {
                 tokio::spawn(scanner::run(live.clone(), o.adapter.clone()));
             }
             "none" => {}
-            #[cfg(feature = "net")]
             url if url.starts_with("http://") || url.starts_with("https://") => {
                 tokio::spawn(remote::run(live.clone(), url.to_string()));
             }

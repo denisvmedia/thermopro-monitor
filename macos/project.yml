@@ -4,12 +4,6 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
-# AppStore is Release built standalone: only this Mac's Bluetooth, no server
-# mode, no air conditioners and no network access (see README.md).
-configs:
-  Debug: debug
-  Release: release
-  AppStore: release
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -41,6 +35,7 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: Copyright © 2026 Denis Vojtuk
         NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings.
+        NSLocalNetworkUsageDescription: Only if you choose a thermopro-monitor server in Settings, the app reads the thermometers from it over your network.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.vojt.denis.thermopro-monitor
@@ -54,12 +49,4 @@ targets:
         OTHER_LDFLAGS: -lthermopro_ffi
         DEAD_CODE_STRIPPING: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # The full app reads servers; the standalone one has no network
-        # access at all (Standalone.entitlements).
         CODE_SIGN_ENTITLEMENTS: ThermoProMonitor/ThermoProMonitor.entitlements
-        STANDALONE: NO
-      configs:
-        AppStore:
-          STANDALONE: YES
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) STANDALONE
-          CODE_SIGN_ENTITLEMENTS: ThermoProMonitor/Standalone.entitlements

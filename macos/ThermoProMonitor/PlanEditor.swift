@@ -218,7 +218,6 @@ struct PlanCanvas: View {
         case corner(String, Int)
         case label(String, offset: CGSize)
         case sensor(String)
-        case ac(String)
         case outline(start: [[Double]], from: CGPoint)
         case outlineCorner(Int)
         case picture(start: CGRect, from: CGPoint)
@@ -314,23 +313,6 @@ struct PlanCanvas: View {
                 ctx.stroke(dot, with: .color(accent), lineWidth: 1.5)
             }
         }
-        #if !STANDALONE
-        for (name, a) in model.doc.airConditioners.sorted(by: { $0.key < $1.key }) {
-            guard let x = a.x, let y = a.y else { continue }
-            var c = ctx
-            let v = t.view(CGPoint(x: x, y: y))
-            c.translateBy(x: v.x, y: v.y)
-            c.rotate(by: .degrees(a.angle))
-            let body = Path(roundedRect: CGRect(x: -13, y: -5, width: 26, height: 10), cornerRadius: 3)
-            c.fill(body, with: .color(model.pick == .ac(name) ? accent : .gray))
-            var arrow = Path()
-            arrow.move(to: CGPoint(x: -5, y: 8))
-            arrow.addLine(to: CGPoint(x: 0, y: 15))
-            arrow.addLine(to: CGPoint(x: 5, y: 8))
-            c.stroke(arrow, with: .color(.gray), lineWidth: 1.5)
-            ctx.draw(Text(name).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: v.x, y: v.y - 14))
-        }
-        #endif
         // Thermometers on top.
         for (id, s) in model.doc.sensors.sorted(by: { $0.key < $1.key }) {
             guard let x = s.x, let y = s.y else { continue }
@@ -376,11 +358,6 @@ struct PlanCanvas: View {
         for (id, s) in model.doc.sensors {
             if let x = s.x, let y = s.y, Geometry.distance(t.view(CGPoint(x: x, y: y)), v) < 11 { return .sensor(id) }
         }
-        #if !STANDALONE
-        for (name, a) in model.doc.airConditioners {
-            if let x = a.x, let y = a.y, Geometry.distance(t.view(CGPoint(x: x, y: y)), v) < 14 { return .ac(name) }
-        }
-        #endif
         for r in model.plan.rooms.reversed() {
             let l = t.view(r.labelPoint)
             let w = Double(r.name.count) * 4 + 8
@@ -422,8 +399,6 @@ struct PlanCanvas: View {
                     model.moveLabel(id, to: CGPoint(x: p.x + off.width, y: p.y + off.height))
                 case .sensor(let id):
                     model.moveSensor(id, to: p)
-                case .ac(let name):
-                    model.moveAc(name, to: p)
                 case .outline(let start, let from):
                     model.moveOutline(from: start, by: CGSize(width: p.x - from.x, height: p.y - from.y))
                 case .outlineCorner(let k):
@@ -461,7 +436,6 @@ struct PlanCanvas: View {
         case .room(let id, _, _), .label(let id, _): model.pick = .room(id)
         case .corner(let id, let k): model.pick = .corner(id, k)
         case .sensor(let id): model.pick = .sensor(id)
-        case .ac(let name): model.pick = .ac(name)
         case .outline: model.pick = .outline
         case .outlineCorner(let k): model.pick = .outlineCorner(k)
         default: break
@@ -520,14 +494,14 @@ struct PlanCanvas: View {
         case .sensor(let id): model.unplace(id)
         case .outline: model.removeOutline()
         case .outlineCorner(let k): model.deleteOutlineCorner(k)
-        case .ac, nil: break
+        case nil: break
         }
     }
 }
 
 // MARK: - Inspector
 
-/// The picked room or unit, or the plan as a whole, and the thermometers.
+/// The picked room, or the plan as a whole, and the thermometers.
 struct EditorInspector: View {
     let model: PlanEditorModel
 
@@ -536,12 +510,6 @@ struct EditorInspector: View {
             switch model.pick {
             case .room(let id), .corner(let id, _):
                 if let r = model.room(id) { RoomSection(model: model, room: r) }
-            case .ac(let name):
-                #if !STANDALONE
-                if let a = model.doc.airConditioners[name] { AcSection(model: model, name: name, ac: a) }
-                #else
-                PlanSection(model: model)
-                #endif
             case .outline, .outlineCorner:
                 OutlineSection(model: model)
             case .sensor, nil:
@@ -654,28 +622,6 @@ private struct OutlineSection: View {
         }
     }
 }
-
-#if !STANDALONE
-private struct AcSection: View {
-    let model: PlanEditorModel
-    let name: String
-    let ac: PlanDoc.AcPlace
-
-    var body: some View {
-        Section("Air conditioner") {
-            LabeledContent("Name", value: name)
-            Picker("Blows", selection: Binding(get: { ac.angle }, set: { model.turnAc(name, $0) })) {
-                Text("Down").tag(0.0)
-                Text("Left").tag(90.0)
-                Text("Up").tag(180.0)
-                Text("Right").tag(270.0)
-                if ![0.0, 90, 180, 270].contains(ac.angle) { Text("\(Int(ac.angle))°").tag(ac.angle) }
-            }
-            Button("Done") { model.pick = nil }
-        }
-    }
-}
-#endif
 
 private struct SensorsSection: View {
     let model: PlanEditorModel

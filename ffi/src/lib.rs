@@ -11,15 +11,16 @@
 //! The calls block: an app makes them off its main thread.
 
 use std::path::PathBuf;
-use std::sync::Arc;
-#[cfg(feature = "server")]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thermopro_core::config::Config;
 use thermopro_core::service::{Options, Service, Span};
-use thermopro_core::view::{self, Input, ViewIn};
+use thermopro_core::view::{
+    self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
+};
 
 uniffi::setup_scaffolding!();
 
@@ -45,7 +46,6 @@ fn failed(e: impl std::fmt::Display) -> MonitorError {
 
 enum Source {
     Local(Arc<Service>),
-    #[cfg(feature = "server")]
     Server {
         base: String,
         client: reqwest::Client,
@@ -58,7 +58,6 @@ pub struct Monitor {
     source: Source,
     /// The cookies of a sign-in to the server (see `set_session`), sent
     /// with every request.
-    #[cfg(feature = "server")]
     session: Mutex<Option<String>>,
 }
 
@@ -113,7 +112,6 @@ impl Monitor {
         Ok(Arc::new(Monitor {
             rt,
             source: Source::Local(svc),
-            #[cfg(feature = "server")]
             session: Mutex::new(None),
         }))
     }
@@ -167,20 +165,14 @@ impl Monitor {
     }
 }
 
-#[cfg(feature = "server")]
 #[uniffi::export]
 impl Monitor {
     /// Reads another thermopro-monitor's API, such as http://climate:8080.
     #[uniffi::constructor]
     pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
-        let base = url.trim_end_matches('/').to_string();
-        if !(base.starts_with("http://") || base.starts_with("https://")) {
-            return Err(failed(
-                "the server address must start with http:// or https://",
-            ));
-        }
+        let base = server_address(&url)?;
         let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
+            .timeout(Duration::from_secs(15))
             .build()
             .map_err(failed)?;
         Ok(Arc::new(Monitor {
@@ -269,7 +261,132 @@ impl Monitor {
     }
 }
 
-#[cfg(feature = "server")]
+/// What a checked server has, see [`check_server`].
+#[derive(Debug, uniffi::Record)]
+pub struct ServerInfo {
+    /// The address to keep: without spaces and a slash at the end.
+    pub url: String,
+    pub title: Option<String>,
+    pub thermometers: u32,
+    /// The number of air conditioners, or none when the server has no air
+    /// conditioner service.
+    pub air_conditioners: Option<u32>,
+}
+
+/// Checks an address before the app keeps it: a thermopro-monitor must
+/// answer there, with everything the app builds its scenes from. The error
+/// is a sentence for the person who typed the address.
+#[uniffi::export]
+pub fn check_server(url: String) -> Result<ServerInfo, MonitorError> {
+    let base = server_address(&url)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .build()
+        .map_err(failed)?;
+    runtime()?.block_on(async {
+        let config: ConfigAnswer = checked(&client, &base, "/api/config").await?;
+        let sensors: SensorsAnswer = checked(&client, &base, "/api/sensors").await?;
+        let timeline: TimelineAnswer =
+            checked(&client, &base, "/api/timeline?range=86400&points=96").await?;
+        let ac: AcAnswer = checked(&client, &base, "/api/ac").await?;
+        let plan_ok = config.plan.as_ref().is_none_or(|p| {
+            p.view_box[2] > 0.0 && p.view_box[3] > 0.0 && p.rooms.iter().all(|r| r.points.len() > 2)
+        });
+        let time_ok = timeline.step > 0.0 && timeline.to > timeline.from;
+        // A thermopro-monitor always says who may change things and when it
+        // answered: an empty JSON object is something else.
+        if config.control.is_none() || sensors.now <= 0.0 || !plan_ok || !time_ok {
+            return Err(failed(NOT_OURS));
+        }
+        Ok(ServerInfo {
+            url: base,
+            title: config.title,
+            thermometers: sensors.sensors.len() as u32,
+            air_conditioners: ac.enabled.then_some(ac.units.len() as u32),
+        })
+    })
+}
+
+const NOT_OURS: &str =
+    "Something answers at this address, but it is not a thermopro-monitor server.";
+
+/// One of a server's answers, for [`check_server`].
+async fn checked<T: DeserializeOwned>(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+) -> Result<T, MonitorError> {
+    let res = client
+        .get(format!("{base}{path}"))
+        .send()
+        .await
+        .map_err(|e| {
+            failed(if e.is_timeout() {
+                "The server did not answer in time.".into()
+            } else if e.is_connect() {
+                format!("Could not connect to the server: {}.", root_cause(&e))
+            } else {
+                format!("The server did not answer properly: {}.", root_cause(&e))
+            })
+        })?;
+    let status = res.status();
+    let path_now = res.url().path().to_string();
+    let html = res
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    // A proxy in front of the whole server answers with its sign-in page.
+    let asked = path.split('?').next().unwrap_or(path);
+    if matches!(status.as_u16(), 401 | 403) || (html && !path_now.ends_with(asked)) {
+        return Err(failed(
+            "The server asks to sign in before it shows the readings. The app can sign in only to change air conditioners, so the readings must be open to it.",
+        ));
+    }
+    if status.is_server_error() {
+        return Err(failed(format!(
+            "The server answers with an error ({status})."
+        )));
+    }
+    if !status.is_success() {
+        return Err(failed(NOT_OURS));
+    }
+    res.json().await.map_err(|e| {
+        failed(if e.is_timeout() {
+            "The server did not answer in time."
+        } else {
+            NOT_OURS
+        })
+    })
+}
+
+/// The innermost reason of an error: reqwest's own text repeats the address.
+fn root_cause(e: &dyn std::error::Error) -> String {
+    let mut e = e;
+    while let Some(next) = e.source() {
+        e = next;
+    }
+    e.to_string()
+}
+
+/// A server address as typed, checked and without a slash at the end.
+fn server_address(typed: &str) -> Result<String, MonitorError> {
+    let typed = typed.trim().trim_end_matches('/');
+    if typed.is_empty() {
+        return Err(failed("Enter the server's address."));
+    }
+    let lower = typed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err(failed("The address must start with http:// or https://."));
+    }
+    match reqwest::Url::parse(typed) {
+        Ok(u) if u.has_host() && u.query().is_none() && u.fragment().is_none() => {
+            Ok(typed.to_string())
+        }
+        _ => Err(failed("This is not a valid address.")),
+    }
+}
+
 /// A page of the server as a full address: a path is taken from the
 /// server's origin.
 fn absolute(base: &str, page: &str) -> String {
@@ -280,7 +397,6 @@ fn absolute(base: &str, page: &str) -> String {
     }
 }
 
-#[cfg(feature = "server")]
 /// The scheme and host of a server address: http://climate:8080/x gives
 /// http://climate:8080.
 fn origin_of(base: &str) -> String {
@@ -289,7 +405,6 @@ fn origin_of(base: &str) -> String {
     format!("{scheme}://{host}")
 }
 
-#[cfg(feature = "server")]
 /// A path segment with everything but unreserved characters percent-encoded.
 fn encode_segment(s: &str) -> String {
     s.bytes()
@@ -354,19 +469,11 @@ pub fn check_config(json: String) -> Result<(), MonitorError> {
     Config::parse(&json).map(|_| ()).map_err(failed)
 }
 
-/// Whether this build can read a server and its air conditioners. The
-/// standalone build cannot.
-#[uniffi::export]
-pub fn has_server_support() -> bool {
-    cfg!(feature = "server")
-}
-
 fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
     serde_json::from_value(v).map_err(failed)
 }
 
 impl Monitor {
-    #[cfg(feature = "server")]
     fn with_session(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.session.lock().unwrap().as_deref() {
             Some(c) => req.header("cookie", c),
@@ -374,7 +481,6 @@ impl Monitor {
         }
     }
 
-    #[cfg(feature = "server")]
     /// Whether a page of the server answers with success, with the session:
     /// the proxy's user page does for a signed-in session only.
     async fn answers(&self, url: &str) -> bool {
@@ -390,7 +496,6 @@ impl Monitor {
 
     async fn get(&self, path: &str) -> Result<Value, MonitorError> {
         match &self.source {
-            #[cfg(feature = "server")]
             Source::Server { base, client } => {
                 let res = self
                     .with_session(client.get(format!("{base}{path}")))
@@ -440,7 +545,6 @@ impl Monitor {
                     .map_err(failed)?,
             )
             .map_err(failed),
-            #[cfg(feature = "server")]
             Source::Server { .. } => {
                 self.get(&format!(
                     "/api/history?sensor={sensor}&from={from}&to={to}&points={points}"
@@ -463,7 +567,15 @@ impl Monitor {
                 .ok()
                 .map(from)
                 .transpose()?,
-            ac: self.get("/api/ac").await.ok().map(from).transpose()?,
+            // Without an air conditioner service there is nothing of it in
+            // the scene, whatever else the answer has.
+            ac: self
+                .get("/api/ac")
+                .await
+                .ok()
+                .map(from::<AcAnswer>)
+                .transpose()?
+                .filter(|a| a.enabled),
             history: None,
             view,
         };
@@ -490,14 +602,12 @@ impl Monitor {
 mod tests {
     use super::*;
 
-    #[cfg(feature = "server")]
     #[test]
     fn origin_drops_the_path() {
         assert_eq!(origin_of("http://climate:8080"), "http://climate:8080");
         assert_eq!(origin_of("https://h.example/climate"), "https://h.example");
     }
 
-    #[cfg(feature = "server")]
     #[test]
     fn a_page_is_taken_from_the_origin() {
         assert_eq!(
@@ -510,7 +620,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "server")]
     #[test]
     fn a_name_is_one_segment() {
         assert_eq!(encode_segment("Living room"), "Living%20room");

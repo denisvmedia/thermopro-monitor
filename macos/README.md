@@ -1,7 +1,7 @@
 # ThermoPro Monitor for macOS
 
-A menu bar app. What it does, its two modes (this Mac's Bluetooth or a
-server), the air conditioner controls and the plan editor are described in
+A menu bar app. What it does on its own and with a server, the air
+conditioner controls and the plan editor are described in
 the main README, under [The Mac app](../README.md#the-mac-app). This file is
 about how it is built.
 
@@ -13,35 +13,11 @@ builds a static library and generates its Swift bindings. The scene is the
 one the parity tests compare with the web page (see `parity/README.md`), so
 the app shows what the page shows.
 
-## Two builds
-
-The `Release` configuration is the full app. The `AppStore` configuration
-is the standalone app for the Mac App Store: only this Mac's Bluetooth, no
-server mode, no air conditioners and no network access. It sets the build
-setting `STANDALONE=YES`, which does three things:
-
-- `scripts/rust.sh` builds the Rust core without its `server` feature, so
-  it has no HTTP client (`reqwest`) and no server or air conditioner calls.
-- Swift compiles with the `STANDALONE` condition, which leaves out the
-  server mode, the air conditioner panel and the sign-in sheet (WebKit).
-- The app is signed with `Standalone.entitlements`, which has no
-  `com.apple.security.network.client`.
-
-```sh
-xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
-  -configuration AppStore -derivedDataPath build/xcode build
-```
-
-`scripts/check-standalone.sh` builds it and checks the result: App Sandbox
-on, no network entitlement, no WebKit, no HTTP client in the binary. CI
-runs it, and `scripts/distribution.sh mac-app-store` builds the `AppStore`
-configuration and runs the same check.
-
 ## Screenshots
 
 `scripts/screenshots.sh` takes `docs/screenshots/mac-window.png`,
-`mac-popover.png`, `mac-editor.png` and `mac-chart.png` from the screen, against a local server with made-up
-readings (`scripts/demo/`). It needs screen recording for the shell, so CI
+`mac-popover.png`, `mac-editor.png`, `mac-chart.png` and the Settings from
+the screen, against a local server with made-up readings (`scripts/demo/`). It needs screen recording for the shell, so CI
 runs it: put the `ci-screenshots` label on a pull request, and the
 `screenshots` workflow keeps the pictures as an artifact of the run.
 
@@ -66,10 +42,11 @@ xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
 open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app"
 ```
 
-A local build is signed ad hoc and needs no Apple account. For the App
-Store and for signed downloads, see `docs/macos-signing.md`.
+A local build is signed ad hoc and needs no Apple account. The App Store
+and the signed download get the same `Release` build with another signature,
+see `docs/macos-signing.md`.
 
-To try the server mode once without changing the saved settings, pass the
+To try a server once without changing the saved settings, pass the
 settings as arguments:
 
 ```sh
@@ -82,6 +59,7 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | File | What it does |
 |---|---|
 | `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
+| `ThermoProMonitor/AdvancedSettings.swift` | Settings, Advanced: a server, kept only after a check |
 | `ThermoProMonitor/Store.swift` | The chosen source and view; asks the core for scenes, sends air conditioner changes, keeps the sign-in session |
 | `ThermoProMonitor/PlanScene.swift` | The scene as Swift types |
 | `ThermoProMonitor/PlanView.swift` | Draws the plan, as `drawHeat` and `drawPlan` on the page, and the airflow |
@@ -102,8 +80,6 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | `scripts/rust.sh` | Builds `ffi/` for Xcode's architectures and generates the bindings |
 | `scripts/screenshots.sh` | Takes the docs' screenshots against made-up readings (`scripts/demo/`) |
 | `scripts/chart-test.sh` | Tests the chart's model with `Tests/Chart` |
-| `scripts/editor-test.sh` | Tests the plan editor's model with `Tests/PlanEditor`, in both builds |
-| `scripts/check-standalone.sh` | Builds the `AppStore` configuration and checks it has no network access |
+| `scripts/editor-test.sh` | Tests the plan editor's model with `Tests/PlanEditor` |
 | `Icon/icon.svg` | The app icon: a floor plan in the heat map's colors, with a thermometer for the wall between the rooms |
 | `scripts/icon.sh` | Renders `Icon/icon.svg` into `ThermoProMonitor/Assets.xcassets` at every size |
-| `ThermoProMonitor/Standalone.entitlements` | The standalone build's sandbox: Bluetooth and opened files, no network |

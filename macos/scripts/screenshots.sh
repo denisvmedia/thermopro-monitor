@@ -68,4 +68,7 @@ shot() {
 shot mac-window window -snapshotDevice sensor:A1B2
 shot mac-popover popover -snapshotDevice sensor:A1B2
 shot mac-chart chart -snapshotDevice sensor:A1B2 -snapshotHover 0.4
+shot mac-settings settings
+# The fake services answer on this port, but are no thermopro-monitor.
+shot mac-settings-refused settings -snapshotServer http://127.0.0.1:19502
 shot mac-editor editor -snapshotConfig "$(base64 < examples/config.json | tr -d '\n')"

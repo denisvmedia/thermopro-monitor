@@ -56,15 +56,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --locked
-      # The core as the standalone Mac app builds it: no server mode, no
-      # air conditioners, no HTTP client.
-      - run: cargo clippy -p thermopro-ffi --no-default-features --all-targets -- -D warnings
-      - run: cargo test -p thermopro-ffi --no-default-features --locked
       - run: macos/scripts/editor-test.sh
       - run: macos/scripts/chart-test.sh
-      - run: brew install xcodegen
-      - name: Build the standalone app and check it has no network access
-        run: macos/scripts/check-standalone.sh
 
   # Pull requests build the image too, without pushing it, so a change that
   # breaks the Dockerfile shows up before it reaches main.

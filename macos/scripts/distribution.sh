@@ -199,15 +199,9 @@ if [[ -n "$api_key_name" ]]; then
   openssl pkey -in "$api_key_file" -passin pass: -noout >/dev/null 2>&1 || fail "$api_key_name is not a valid unencrypted private key"
 fi
 
-# The Mac App Store gets the standalone app: only this Mac's Bluetooth, no
-# server mode, no air conditioners, no network access.
-configuration=Release
-if [[ "$target" == mac-app-store ]]; then configuration=AppStore; fi
-standalone=NO
-if [[ "$configuration" == AppStore ]]; then standalone=YES; fi
 # The generated Swift file must exist when XcodeGen resolves its optional source.
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-STANDALONE="$standalone" ARCHS="arm64 x86_64" bash "$here/scripts/rust.sh"
+ARCHS="arm64 x86_64" bash "$here/scripts/rust.sh"
 (cd "$here" && xcodegen generate)
 cp "$here/ThermoProMonitor/Info.plist" "$work_dir/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$work_dir/Info.plist"
@@ -215,7 +209,7 @@ cp "$here/ThermoProMonitor/Info.plist" "$work_dir/Info.plist"
 signing_flags=""
 if [[ "$target" != unsigned ]]; then signing_flags="--timestamp --keychain $keychain"; fi
 xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor \
-  -configuration "$configuration" -derivedDataPath "$here/build/distribution" \
+  -configuration Release -derivedDataPath "$here/build/distribution" \
   -destination 'generic/platform=macOS' \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
   INFOPLIST_FILE="$work_dir/Info.plist" PRODUCT_BUNDLE_IDENTIFIER="$bundle_id" \
@@ -224,9 +218,8 @@ xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor 
   ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="$signing_flags" \
   build
 
-app="$here/build/distribution/Build/Products/$configuration/ThermoPro Monitor.app"
+app="$here/build/distribution/Build/Products/Release/ThermoPro Monitor.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
-if [[ "$standalone" == YES ]]; then bash "$here/scripts/check-standalone.sh" "$app"; fi
 lipo "$app/Contents/MacOS/ThermoPro Monitor" -verify_arch arm64 x86_64
 codesign --verify --deep --strict --verbose=2 "$app"
 # Exercise these commands in PR builds too; ad-hoc signatures have no

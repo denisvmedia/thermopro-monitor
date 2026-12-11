@@ -4,9 +4,8 @@ The macOS app can be built and run on your own Mac without any of this:
 a local build is signed ad hoc, and macOS runs it after you allow it once.
 This guide is for the two ways of giving the app to other people:
 
-- **Mac App Store**: the standalone build (the `AppStore` configuration:
-  Bluetooth only, no server mode, no air conditioners, no network access)
-  is signed for the store and uploaded to App Store Connect.
+- **Mac App Store**: the app is signed for the store and uploaded to App
+  Store Connect.
 - **Direct download**: the app is signed with Developer ID, notarized by
   Apple, and downloaded as a ZIP from GitHub Actions. You can attach that
   ZIP to a GitHub release.
@@ -248,6 +247,33 @@ The app icon requirement does not prevent a Developer ID build or a store
 package with `upload=false`. Store screenshots, product-page text, privacy
 answers, pricing, and the eventual review submission are completed in App
 Store Connect separately.
+
+### Tell App Review about the server mode
+
+The app can read a thermopro-monitor server, under Settings, Advanced, and
+it shows air conditioners only with a server that has them. A reviewer has
+no such server and cannot find this alone, and the review guidelines ask
+for hidden or unusual features to be described. So explain it in **App
+Review Information, Notes** in App Store Connect, for example:
+
+> The app works on its own: it listens to ThermoPro Bluetooth thermometers
+> near the Mac and shows their readings. It needs no account and no server.
+>
+> Optional: people who run the open source thermopro-monitor server at home
+> can read it instead. Open Settings, Advanced, choose Server, type the
+> address and press Connect. The app checks the address before it keeps it.
+> If the server controls air conditioners, the app shows them and their
+> controls; otherwise it shows nothing about air conditioners.
+>
+> You can try this with our demo server with made-up readings: <address>.
+> Source code: https://github.com/denisvmedia/thermopro-monitor
+
+Give the address of a demo server with made-up data (`macos/scripts/demo/`
+has a seed and fake devices), never of your own home: the reviewer sees
+everything the server shows. Remove the last paragraph's address if you
+run no demo server, and expect a question about it. The reviewer probably
+has no thermometer either, so attach a short video of the app with real
+readings.
 
 ### Diagnose failures
 

@@ -121,42 +121,54 @@ tiles and texts to the page's numbers.
 |---|---|
 | <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
 
-### Two modes
+### On its own
 
-Choose one in Settings (Command-comma), under **Readings from**.
+The app is the whole setup. It listens to the thermometers over this Mac's
+Bluetooth and keeps their history in SQLite on this Mac, in
+`~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
+No server is needed, and the app does not use the network. macOS asks for
+Bluetooth access at the first start; if it was refused, the panel has a
+button to the right page of System Settings.
 
-- **This Mac's Bluetooth** (the default). The app is the whole setup: it
-  listens to the thermometers itself and keeps their history in SQLite on
-  this Mac, in
-  `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
-  No server is needed. macOS asks for Bluetooth access at the first start; if
-  it was refused, the panel has a button to the right page of System
-  Settings.
-  - The app records only while it runs. To keep the history without gaps,
-    add it to System Settings, General, Login Items, and keep the Mac awake
-    and in range of the thermometers.
-  - Without a config file, every thermometer gets a square of its own.
-    Draw the plan with **Edit Plan** (below), or load a `config.json` in
-    Settings.
-  - There are no air conditioners in this mode: they need the air
-    conditioner service, which only a server is pointed at.
-  - This is the only mode of the Mac App Store build (see
-    [The Mac App Store build](#the-mac-app-store-build)).
-- **Server**. The app reads the API of a thermopro-monitor that runs
-  elsewhere, such as `http://climate:8080`. The history, the plan, the names
-  and the air conditioners all come from the server, and nothing is kept on
-  this Mac. The server records also while the Mac sleeps.
+- The app records only while it runs. To keep the history without gaps, add
+  it to System Settings, General, Login Items, and keep the Mac awake and in
+  range of the thermometers.
+- Without a config file, every thermometer gets a square of its own. Draw
+  the plan with **Edit Plan** (below), or load a `config.json` in Settings.
+- There are no air conditioners: they need the air conditioner service,
+  which only a server is pointed at.
+
+### With a server
+
+The app can read a thermopro-monitor that runs elsewhere instead. The
+history, the plan and the names then come from the server, and nothing is
+kept on this Mac. The server records also while the Mac sleeps.
+
+Open Settings (Command-comma), **Advanced**, which is closed until you need
+it. Choose **Server**, type its address, such as `http://climate:8080`, and
+press **Connect**. The app keeps the address only if a thermopro-monitor
+answers there with everything the app needs. If not, it says what is wrong
+and goes on as before.
+
+The server decides about air conditioners. With `--aircon-url` set on it,
+the app shows the units with all their controls (see
+[below](#air-conditioners-in-the-app)); without it, the app has nothing
+about air conditioners.
+
+The Mac App Store and the direct download have the same app.
 
 ### Menu bar
 
 The icon shows the inside average or one thermometer, with its temperature,
-its humidity or both (Settings, **Menu bar**). A click opens a panel with the
+its humidity or both (Settings, **Menu bar**). With both turned off, only
+the icon stays. A click opens a panel with the
 summary tiles and the plan. A click on a room, or **Open Window**, opens the
 window on that room. The readings refresh every 30 seconds.
 
 ### The window
 
-- **Sidebar**: every thermometer with its reading, and the air conditioners.
+- **Sidebar**: every thermometer with its reading, and a server's air
+  conditioners.
 - **Toolbar**: the layer the plan colors (temperature or humidity),
   **Edit Plan**, and the button that shows or hides the device panel.
 - **Middle**: the tiles, the heat map and the timeline. A room without a
@@ -181,8 +193,7 @@ last one closed, it is back in the menu bar only.
 
 ### Air conditioners in the app
 
-In server mode, with `--aircon-url` set on the server, an air conditioner's
-panel shows its state, the room and outside temperatures, and the energy it
+With a server that has `--aircon-url` set, an air conditioner's panel shows its state, the room and outside temperatures, and the energy it
 used. It has the controls too: power, the target temperature, the mode and
 the fan speed. A change is sent after a short pause, so a few presses become
 one command, and the panel shows it as pending until the unit confirms it.
@@ -228,22 +239,9 @@ lives in the server's config file there.
 - The **Config** menu starts from a `config.json` you already have, such as
   a server's (**Open Config…**, **Paste Config**), or copies the whole
   config for a server's config file (**Copy Config**): a plan kept in the
-  app stays on this Mac.
-
-### The Mac App Store build
-
-The app comes in two builds from the same code:
-
-- The **full** build, as described above, for direct download and local
-  builds: both modes and the air conditioner controls.
-- The **standalone** build for the Mac App Store: only this Mac's
-  Bluetooth. It has no server mode and no air conditioners, and it has no
-  network access at all: its sandbox does not allow it, and the Rust core
-  is built without an HTTP client. A server's config still works in it,
-  without the air conditioners.
-
-The Xcode configuration `AppStore` makes the standalone build; how to build
-it is in [macos/README.md](macos/README.md).
+  app stays on this Mac. Air conditioners in a server's config stay in the
+  file and move with their rooms, but the editor does not show them: place
+  them on the server's page.
 
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).

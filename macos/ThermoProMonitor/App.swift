@@ -9,10 +9,16 @@ struct ThermoProMonitorApp: App {
         MenuBarExtra {
             Popover().environment(store)
         } label: {
-            // The menu bar shows the inside average, like the first tile.
-            Label(store.menuTitle, systemImage: store.menuIcon)
-                .labelStyle(.titleAndIcon)
-                .modifier(ScreenshotOpener())
+            // The menu bar shows the inside average, like the first tile,
+            // or only the icon.
+            Group {
+                if store.menuTitle.isEmpty {
+                    Image(systemName: store.menuIcon).accessibilityLabel("ThermoPro Monitor")
+                } else {
+                    Label(store.menuTitle, systemImage: store.menuIcon).labelStyle(.titleAndIcon)
+                }
+            }
+            .modifier(ScreenshotOpener())
         }
         .menuBarExtraStyle(.window)
 
@@ -39,29 +45,13 @@ struct ThermoProMonitorApp: App {
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
-    @State private var url = ""
     @State private var choosing = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
         Form {
-            #if !STANDALONE
-            Picker("Readings from", selection: $store.source) {
-                ForEach(Source.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.radioGroup)
-            #endif
-
-            if store.source == .server {
-                TextField("Server address", text: $url, prompt: Text("http://climate:8080"))
-                    .onSubmit { apply() }
-                HStack {
-                    Spacer()
-                    Button("Connect") { apply() }
-                        .keyboardShortcut(.defaultAction)
-                }
-            } else {
+            if store.source == .local {
                 LabeledContent("Floor plan and names") {
                     VStack(alignment: .trailing) {
                         HStack {
@@ -81,32 +71,33 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
 
             Section("Menu bar") {
-                Picker("Show", selection: $store.menuSensor) {
+                Toggle("Temperature", isOn: $store.menuTemperature)
+                Toggle("Humidity", isOn: $store.menuHumidity)
+                Picker("Readings of", selection: $store.menuSensor) {
                     Text("Inside, average").tag("")
                     ForEach(store.sensors, id: \.id) { Text($0.title).tag($0.id) }
                     if !store.menuSensor.isEmpty, !store.sensors.contains(where: { $0.id == store.menuSensor }) {
                         Text("\(store.menuSensor) (not heard yet)").tag(store.menuSensor)
                     }
                 }
-                Toggle("Temperature", isOn: $store.menuTemperature)
-                Toggle("Humidity", isOn: $store.menuHumidity)
+                .disabled(store.menuIconOnly)
+                if store.menuIconOnly {
+                    Text("Only the icon is in the menu bar.").font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             if let error = store.error {
                 Text(error).foregroundStyle(.red).font(.callout)
             }
+
+            AdvancedSettings()
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .onAppear { url = store.serverURL }
+        .fixedSize(horizontal: false, vertical: true)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { result in
             if case .success(let file) = result { store.useConfig(file) }
         }
-    }
-
-    private func apply() {
-        store.serverURL = url
-        store.restart()
     }
 }
 

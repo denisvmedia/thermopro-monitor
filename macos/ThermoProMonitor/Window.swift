@@ -41,15 +41,11 @@ struct MainWindow: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    #if STANDALONE
-                    openWindow(id: PlanEditorWindow.id)
-                    #else
                     if store.source == .server {
                         store.openServerPage()
                     } else {
                         openWindow(id: PlanEditorWindow.id)
                     }
-                    #endif
                 } label: {
                     Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
                         .labelStyle(.titleAndIcon)
@@ -72,13 +68,11 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
-        #if !STANDALONE
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)
             }
         }
-        #endif
     }
 
     private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {
@@ -91,16 +85,12 @@ struct MainWindow: View {
     @ViewBuilder private var inspectorPanel: some View {
         @Bindable var store = store
             if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                #if STANDALONE
-                ContentUnavailableView(ac.name, systemImage: "air.conditioner.horizontal")
-                #else
                 AcPanel(ac: ac, scene: scene)
-                #endif
             } else if case .sensor = store.device, let panel = store.scene?.panel {
                 PanelView(panel: panel, chart: store.chart, range: $store.range)
             } else {
                 ContentUnavailableView("No device selected", systemImage: "sensor",
-                                       description: Text("Click a thermometer or an air conditioner on the plan or in the sidebar."))
+                                       description: Text(store.hasAirConditioners ? "Click a thermometer or an air conditioner on the plan or in the sidebar." : "Click a thermometer on the plan or in the sidebar."))
                     .frame(maxHeight: .infinity)
             }
     }
@@ -166,7 +156,6 @@ struct DeviceList: View {
     }
 }
 
-#if !STANDALONE
 /// An air conditioner: where it is, what it does now, and its controls,
 /// as on the page. The controls work when the server lets anyone change
 /// the units (`--control open`); with sign-in they are shown read-only.
@@ -364,7 +353,6 @@ struct AcPanel: View {
     }
 }
 
-#endif
 
 struct DetailView: View {
     @Environment(Store.self) private var store

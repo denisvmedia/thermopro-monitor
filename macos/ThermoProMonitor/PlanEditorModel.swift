@@ -7,7 +7,6 @@ enum EditorPick: Equatable {
     case room(String)
     case corner(String, Int)
     case sensor(String)
-    case ac(String)
     /// The outer walls, or one corner of them.
     case outline
     case outlineCorner(Int)
@@ -64,13 +63,11 @@ final class PlanEditorModel {
         loadPicture()
     }
 
-    /// A config as the editor needs it: a plan to draw on, and in the
-    /// standalone build no air conditioners.
+    /// A config as the editor needs it: with a plan to draw on. The app
+    /// alone has no air conditioners, so the editor shows none, but a
+    /// server's config keeps its own, and they move with their rooms.
     private static func prepare(_ d: inout PlanDoc) {
         if d.plan == nil { d.plan = PlanDoc.Plan(viewBox: [0, 0, 1000, 700]) }
-        #if STANDALONE
-        d.airConditioners = [:]
-        #endif
     }
 
     var dirty: Bool { doc != saved }
@@ -136,8 +133,6 @@ final class PlanEditorModel {
             if roomIndex(id) == nil { pick = nil }
         case .sensor(let id):
             if doc.sensors[id]?.placed != true { pick = nil }
-        case .ac(let name):
-            if doc.airConditioners[name] == nil { pick = nil }
         case .outline, .outlineCorner:
             if plan.outline.count < 3 { pick = nil }
         case nil:
@@ -340,19 +335,6 @@ final class PlanEditorModel {
             s.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : name
             d.sensors[id] = s
         }
-    }
-
-    func moveAc(_ name: String, to p: CGPoint) {
-        change("ac-\(name)") { d in
-            d.airConditioners[name]?.x = round1(p.x)
-            d.airConditioners[name]?.y = round1(p.y)
-            let room = d.room(at: p)
-            d.airConditioners[name]?.room = room
-        }
-    }
-
-    func turnAc(_ name: String, _ angle: Double) {
-        change("turn-\(name)") { d in d.airConditioners[name]?.angle = angle }
     }
 
     // MARK: Drawing area

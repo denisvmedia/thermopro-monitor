@@ -205,7 +205,7 @@ final class Store {
         serverURL = url
         source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
         #if os(iOS)
-        let bought = Pictures.full ?? UserDefaults.standard.bool(forKey: "full")
+        let bought = Purchase.unlocked || Pictures.full ?? UserDefaults.standard.bool(forKey: "full")
         full = bought
         if !bought { source = .local }
         #endif

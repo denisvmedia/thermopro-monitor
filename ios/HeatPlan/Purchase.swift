@@ -8,6 +8,14 @@ import SwiftUI
 final class Purchase {
     static let id = "uk.vojt.denis.thermopro-monitor.full"
 
+    /// A build for the developer's own device has everything, see
+    /// docs/ios-release.md. The release script never makes one.
+    #if UNLOCKED
+    static let unlocked = true
+    #else
+    static let unlocked = false
+    #endif
+
     private(set) var product: Product?
     private(set) var busy = false
     /// What went wrong, or what the person has to wait for.
@@ -18,7 +26,7 @@ final class Purchase {
     /// Follows the App Store while the app runs: a purchase on another
     /// device, one that a parent allowed, or a refund.
     func follow(_ store: Store) {
-        guard listening == nil, Pictures.screen == nil else { return }
+        guard listening == nil, Pictures.screen == nil, !Self.unlocked else { return }
         self.store = store
         listening = Task { [weak self] in
             await self?.check()

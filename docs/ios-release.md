@@ -18,6 +18,11 @@ A simulator has no Bluetooth, so reception can only be checked on a device.
 4. In Xcode: the HeatPlan target, **Signing & Capabilities**, **Automatically
    manage signing**, and your team. Pick the iPhone at the top and press Run.
 
+Such a build is the free version, and it can buy the full one only when the
+purchase exists in App Store Connect. To try everything before that, add
+`UNLOCKED` under Build Settings, **Active Compilation Conditions**. Never do
+it for a build that others get.
+
 XcodeGen writes the project anew, so the team has to be chosen again after
 each `xcodegen generate`.
 

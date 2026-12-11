@@ -7,7 +7,6 @@ struct WelcomeWindow: View {
     static let id = "welcome"
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismissWindow) private var dismissWindow
 
     private var heard: [String] { store.sensors.map(\.title) }
@@ -32,9 +31,9 @@ struct WelcomeWindow: View {
                 step("slider.horizontal.3", "Make it yours", "In Settings, draw your floor plan, place the thermometers on it, and choose what the menu bar shows.") {}
             }
             HStack {
-                Button("Not Now") { finish { openWindow(id: MainWindow.id) } }
+                Button("Not Now") { finish(settings: false) }
                 Spacer()
-                Button("Continue to Settings") { finish { openSettings() } }
+                Button("Continue to Settings") { finish(settings: true) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -95,9 +94,11 @@ struct WelcomeWindow: View {
         }
     }
 
-    private func finish(_ next: () -> Void) {
+    /// On to the main window, with the settings over it.
+    private func finish(settings: Bool) {
         store.welcomeDone()
-        next()
+        store.settingUp = settings
+        openWindow(id: MainWindow.id)
         dismissWindow(id: Self.id)
     }
 }

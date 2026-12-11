@@ -129,7 +129,8 @@ Bluetooth and keeps their history in SQLite on this Mac, in
 No server is needed, and the app does not use the network.
 
 The first start opens a welcome window. It asks for Bluetooth access, shows
-the thermometers as the app hears them, and leads to Settings. If Bluetooth
+the thermometers as the app hears them, and leads to the main window with
+the settings open over it. If Bluetooth
 was refused, the panel has a button to the right page of System Settings.
 After that the app stays in the menu bar; opening it again from Finder or
 Spotlight shows its window.
@@ -248,9 +249,8 @@ lives in the server's config file there.
   everyone in range, with no pairing. Each goes by the four characters on
   its display. Not sure which one it is? Hold it in your hand: in a minute or
   so its row lights up in the list.
-- Air conditioners in a server's config stay in the
-  file and move with their rooms, but the editor does not show them: place
-  them on the server's page.
+- Air conditioners in a server's config stay in the file and move with their
+  rooms, but the editor does not show them: place them on the server's page.
 
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).

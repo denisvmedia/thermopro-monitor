@@ -19,7 +19,7 @@ struct ThermoProMonitorApp: App {
                     Label(store.menuTitle, systemImage: store.menuIcon).labelStyle(.titleAndIcon)
                 }
             }
-            .modifier(ScreenshotOpener())
+            .modifier(ScreenshotOpener(store: store))
             .modifier(WelcomeOpener(store: store))
         }
         .menuBarExtraStyle(.window)
@@ -54,6 +54,9 @@ struct ThermoProMonitorApp: App {
 }
 
 struct SettingsView: View {
+    /// Closes the sheet that shows the settings at the first start; nil in
+    /// the app's own Settings window.
+    var done: (() -> Void)?
     @Environment(Store.self) private var store
     @State private var choosing = false
     @Environment(\.openWindow) private var openWindow
@@ -65,7 +68,10 @@ struct SettingsView: View {
                 LabeledContent("Floor plan and names") {
                     VStack(alignment: .trailing) {
                         HStack {
-                            Button("Edit Floor Plan…") { openWindow(id: PlanEditorWindow.id) }
+                            Button("Edit Floor Plan…") {
+                                done?()
+                                openWindow(id: PlanEditorWindow.id)
+                            }
                             Button("Choose config file…") { choosing = true }
                         }
                         Text("Draw the rooms and place the thermometers, or use a config.json. Without a plan, every thermometer gets a square of its own.")
@@ -109,6 +115,33 @@ struct SettingsView: View {
             if case .success(let file) = result { store.useConfig(file) }
         }
     }
+}
+
+/// The settings as a step of the first start: over the main window, so
+/// closing them leaves the person in the app.
+struct SetupSheet: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Set up ThermoPro Monitor").font(.title2.weight(.semibold)).padding(.top, 20)
+            SettingsView(done: close)
+            HStack {
+                Text("Changes apply at once. Later, find them under Settings (Command-comma).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 16)
+                Button("Done", action: close)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 460)
+    }
+
+    private func close() { store.settingUp = false }
 }
 
 /// Makes the app a regular one while one of its windows is open: with a

@@ -64,6 +64,9 @@ final class Store {
     /// no readings, and the welcome was not finished.
     private(set) var firstRun = false
 
+    /// The settings are open over the main window, see `SetupSheet`.
+    var settingUp = false
+
     func welcomeDone() {
         firstRun = false
         UserDefaults.standard.set(true, forKey: "welcomed")

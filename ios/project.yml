@@ -109,6 +109,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppGroup: group.$(APP_ID)
+        # The widgets never use Bluetooth, but the core they share with the
+        # app links it, and the App Store then asks for a reason here too.
+        NSBluetoothAlwaysUsageDescription: The app listens to your ThermoPro thermometers over Bluetooth to show their readings, and reads the history they store.
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

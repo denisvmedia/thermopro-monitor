@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /// The floor plan, drawn as web/index.html draws it (drawHeat, drawPlan):
 /// rooms, the blurred heat map clipped to each room (the blur lets a
@@ -15,6 +14,16 @@ struct PlanView: View {
     /// The chosen device, marked on the plan; the summary in the menu bar
     /// panel marks none.
     var device: Device?
+    /// How small and how large the readings may get with the plan, and the
+    /// smallest size of the rooms' names: a phone's plan is small, its text
+    /// must not be.
+    #if os(macOS)
+    var pins = 0.8...1.25
+    var names = 0.0
+    #else
+    var pins = 1.12...1.45
+    var names = 11.0
+    #endif
     var select: (Device) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -26,7 +35,7 @@ struct PlanView: View {
     var body: some View {
         GeometryReader { geo in
             let m = Mapping(viewBox: scene.viewBox, size: geo.size)
-            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, 0.8), 1.25)
+            let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, pins.lowerBound), pins.upperBound)
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in draw(&ctx, m) }
                     .contentShape(Rectangle())
@@ -110,7 +119,15 @@ struct PlanView: View {
             ctx.stroke(m.path(scene.outline), with: .color(Palette.wall), style: StrokeStyle(lineWidth: 6 * unit * m.scale, lineJoin: .round))
         }
         for room in scene.rooms {
-            let size = (room.small ? 7 : 9) * unit * m.scale
+            let plain = (room.small ? 7 : 9) * unit * m.scale
+            var size = max(plain, room.small ? names * 0.85 : names)
+            if size > plain {
+                // Larger than the drawing has it, but not past the walls.
+                let box = m.path(room.points).boundingRect
+                let wide = ctx.resolve(Text(room.name).font(.system(size: size, weight: .semibold))).measure(in: CGSize(width: 1000, height: 100)).width
+                let space = (abs(room.labelAngle) == 90 ? box.height : box.width) - 8
+                if wide > space { size = max(plain, size * space / wide) }
+            }
             let color: Color = room.outside ? Color(css: "rgba(235,240,255,.85)") : Color(css: "rgba(10,18,28,.7)")
             let text = Text(room.name).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
             var c = ctx
@@ -364,7 +381,7 @@ private final class HeatCache: @unchecked Sendable {
 /// An air conditioner's airflow: three dashed curves under its body, the
 /// dashes running away from it. Core Animation moves the dashes, so the app
 /// does no work per frame.
-struct AirFlow: NSViewRepresentable {
+struct AirFlow {
     let ac: AirConditioner
     let transform: CGAffineTransform
     let scale: Double
@@ -380,6 +397,38 @@ struct AirFlow: NSViewRepresentable {
         return lines
     }
 
+    private func update(_ shape: CAShapeLayer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.path = Self.lines().applying(transform).cgPath
+        let color = ac.cool ? Palette.cool : Palette.warm
+        #if os(macOS)
+        shape.strokeColor = NSColor(color).cgColor
+        #else
+        shape.strokeColor = UIColor(color).cgColor
+        #endif
+        shape.lineWidth = 2.2 * scale
+        shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
+        CATransaction.commit()
+        // As on the page: 20 units of dash in 1.2 s.
+        let run = shape.animation(forKey: "flow") as? CABasicAnimation
+        if moving, (run?.toValue as? Double) != -20 * scale {
+            let flow = CABasicAnimation(keyPath: "lineDashPhase")
+            flow.fromValue = 0
+            flow.toValue = -20 * scale
+            flow.duration = 1.2
+            flow.repeatCount = .infinity
+            // A phone's app comes back from the background with it running.
+            flow.isRemovedOnCompletion = false
+            shape.add(flow, forKey: "flow")
+        } else if !moving {
+            shape.removeAnimation(forKey: "flow")
+        }
+    }
+}
+
+#if os(macOS)
+extension AirFlow: NSViewRepresentable {
     /// A view whose own layer is the shape, so it always has the view's
     /// size. Flipped, as SwiftUI's coordinates are.
     final class FlowView: NSView {
@@ -397,26 +446,23 @@ struct AirFlow: NSViewRepresentable {
     }
 
     func makeNSView(context _: Context) -> FlowView { FlowView() }
-
-    func updateNSView(_ v: FlowView, context _: Context) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        v.shape.path = Self.lines().applying(transform).cgPath
-        v.shape.strokeColor = NSColor(ac.cool ? Palette.cool : Palette.warm).cgColor
-        v.shape.lineWidth = 2.2 * scale
-        v.shape.lineDashPattern = [NSNumber(value: 3 * scale), NSNumber(value: 7 * scale)]
-        CATransaction.commit()
-        // As on the page: 20 units of dash in 1.2 s.
-        let run = v.shape.animation(forKey: "flow") as? CABasicAnimation
-        if moving, (run?.toValue as? Double) != -20 * scale {
-            let flow = CABasicAnimation(keyPath: "lineDashPhase")
-            flow.fromValue = 0
-            flow.toValue = -20 * scale
-            flow.duration = 1.2
-            flow.repeatCount = .infinity
-            v.shape.add(flow, forKey: "flow")
-        } else if !moving {
-            v.shape.removeAnimation(forKey: "flow")
-        }
-    }
+    func updateNSView(_ v: FlowView, context _: Context) { update(v.shape) }
 }
+#else
+extension AirFlow: UIViewRepresentable {
+    final class FlowView: UIView {
+        var shape: CAShapeLayer { layer as! CAShapeLayer }
+        override class var layerClass: AnyClass { CAShapeLayer.self }
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            shape.fillColor = nil
+            shape.lineCap = .round
+        }
+        required init?(coder: NSCoder) { nil }
+    }
+
+    func makeUIView(context _: Context) -> FlowView { FlowView() }
+    func updateUIView(_ v: FlowView, context _: Context) { update(v.shape) }
+}
+#endif

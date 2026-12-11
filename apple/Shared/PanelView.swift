@@ -8,7 +8,16 @@ struct PanelView: View {
     @Binding var range: String
 
     var body: some View {
-        ScrollView {
+        ScrollView { PanelContent(panel: panel, chart: chart, range: $range).padding(16) }
+    }
+}
+
+struct PanelContent: View {
+    let panel: Panel
+    let chart: ChartModel
+    @Binding var range: String
+
+    var body: some View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 if panel.sensor == nil {
@@ -29,8 +38,6 @@ struct PanelView: View {
                     HistoryChart(model: chart, range: $range)
                 }
             }
-            .padding(16)
-        }
     }
 
     private var header: some View {

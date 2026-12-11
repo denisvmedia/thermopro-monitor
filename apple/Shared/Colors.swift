@@ -65,9 +65,13 @@ extension Color {
     /// The same hue, darker and a little more saturated: for lines and
     /// dots on a light background.
     func deepened() -> Color {
-        let ns = NSColor(self).usingColorSpace(.sRGB) ?? .gray
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        ns.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        #if os(macOS)
+        let c = NSColor(self).usingColorSpace(.sRGB) ?? .gray
+        #else
+        let c = UIColor(self)
+        #endif
+        c.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
         return Color(hue: h, saturation: min(sat * 1.35 + 0.1, 1), brightness: b * 0.8, opacity: a)
     }
 }

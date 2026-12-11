@@ -9,9 +9,8 @@ struct WelcomeWindow: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
-    /// In the order they were heard, so a row keeps its place.
-    @State private var heard: [HeardSensor] = []
-    @State private var slow = false
+    @State private var listening = Listening()
+    private var heard: [HeardSensor] { listening.heard }
 
     var body: some View {
         ScrollView {
@@ -52,7 +51,7 @@ struct WelcomeWindow: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 520)
         .modifier(AsTallAsNeeded())
-        .task { await listen() }
+        .task { await listening.listen(to: store) }
         .onAppear {
             // The app was a menu bar app until now, and macOS may leave its
             // first window behind the others.
@@ -81,7 +80,7 @@ struct WelcomeWindow: View {
             step("thermometer.medium", "Find the thermometers", "They appear by themselves, with no pairing.") {}
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                step("thermometer.medium", title, hint) { ProgressView().controlSize(.small) }
+                step("thermometer.medium", listening.title, listening.hint) { ProgressView().controlSize(.small) }
                 if !heard.isEmpty {
                     // Three rows, then it scrolls: the buttons stay on a
                     // small screen.
@@ -103,21 +102,6 @@ struct WelcomeWindow: View {
         }
     }
 
-    private var title: String {
-        switch heard.count {
-        case 0: "Listening for thermometers…"
-        case 1: "Found 1 thermometer, still listening…"
-        default: "Found \(heard.count) thermometers, still listening…"
-        }
-    }
-
-    private var hint: String {
-        if !heard.isEmpty { return "Each goes by the four characters on its display. No need to wait for the rest: they are added as the app hears them." }
-        return slow
-            ? "Nothing yet. Check the batteries and bring one closer to this Mac. You can go on meanwhile: the app keeps listening."
-            : "Keep them near this Mac. Each one shows up here as soon as the app hears it."
-    }
-
     private func found(_ h: HeardSensor) -> some View {
         HStack(spacing: 8) {
             Text(h.sensor).font(.callout.monospaced().weight(.semibold))
@@ -129,20 +113,6 @@ struct WelcomeWindow: View {
         .padding(.vertical, 6)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .transition(.scale(scale: 0.9).combined(with: .opacity))
-    }
-
-    /// Asks every second what was heard, as long as the window is open.
-    private func listen() async {
-        var waited = 0
-        while !Task.isCancelled {
-            if store.bluetooth == nil, let now = await store.heardNow() {
-                let fresh = now.filter { n in !heard.contains { $0.sensor == n.sensor } }
-                withAnimation { heard = heard.map { old in now.first { $0.sensor == old.sensor } ?? old } + fresh }
-                waited += 1
-                slow = waited > 20
-            }
-            try? await Task.sleep(for: .seconds(1))
-        }
     }
 
     private var done: some View {

@@ -8,5 +8,5 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 swiftc -swift-version 6 -o "$work/editor-test" \
   "$here/Tests/PlanEditor/main.swift" "$here/Tests/PlanEditor/Stub.swift" \
-  "$here/ThermoProMonitor/PlanDoc.swift" "$here/ThermoProMonitor/PlanEditorModel.swift"
+  "$here/../apple/Shared/Platform.swift" "$here/../apple/Shared/PlanDoc.swift" "$here/../apple/Shared/PlanEditorModel.swift"
 "$work/editor-test" "$here/../examples/config.json"

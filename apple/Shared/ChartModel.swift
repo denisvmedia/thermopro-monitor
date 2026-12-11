@@ -292,6 +292,18 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
         if let have, view.from < have.from || view.to > have.to + 60, !loading { Task { await load() } }
     }
 
+    /// Two fingers: `scale` is how far they spread since they touched, at
+    /// the place `a` then and `b` now. The time under them stays there, so
+    /// they zoom and move in time at once. Starts with `panBegan` and ends
+    /// with `panEnded`.
+    func pinched(scale: Double, from a: Double, to b: Double) {
+        guard let (_, s) = panFrom, scale > 0 else { return }
+        let w = min(max(s.length / scale, Self.shortest), now)
+        let t = s.from + s.length * a
+        view = inside(TimeSpan(from: t - w * b, to: t - w * b + w))
+        if let have, view.from < have.from || view.to > have.to + 60, !loading { Task { await load() } }
+    }
+
     func panEnded() {
         guard let (_, s) = panFrom else { return }
         panFrom = nil

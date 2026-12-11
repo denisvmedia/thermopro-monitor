@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the open source components of the Mac app, with their licenses, as
-JSON for the About window. The list is what cargo links into the app's core,
+"""Writes the open source components of an app, with their licenses, as
+JSON for its About window. The list is what cargo links into the app's core,
 so it cannot get out of date. rust.sh runs it on every build.
 
-Usage: licenses.py OUT.json
+Usage: licenses.py OUT.json [TARGET...]   (default: the Mac's targets)
 """
 
 import json
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+TARGETS = sys.argv[2:] or ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 FILES = re.compile(r"^(licen[sc]e|copying|copyright|notice|unlicense)", re.I)
 # The terms alone, without whose they are.
 MIT = "Permission is" + (ROOT / "LICENSE").read_text().split("Permission is", 1)[1].rstrip()

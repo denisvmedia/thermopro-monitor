@@ -7,14 +7,10 @@ struct AdvancedSettings: View {
     @Environment(Store.self) private var store
     @State private var open = false
     @State private var choice = Source.local
-    @State private var url = ""
-    @State private var check: Task<Void, Never>?
-    @State private var problem: String?
-    @State private var found: ServerInfo?
+    @State private var server = ServerChoice()
     @State private var resetting = false
 
-    /// The address on screen is the one in use.
-    private var inUse: Bool { store.source == .server && url == store.serverURL }
+    private var inUse: Bool { server.inUse(store) }
 
     var body: some View {
         Section {
@@ -23,7 +19,7 @@ struct AdvancedSettings: View {
                     ForEach(Source.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
-                if choice == .server { server }
+                if choice == .server { address }
                 LabeledContent("Start over") {
                     Button("Reset everything…", role: .destructive) { resetting = true }
                 }
@@ -37,58 +33,53 @@ struct AdvancedSettings: View {
         }
         .onAppear {
             choice = store.source
-            url = store.serverURL
+            server.url = store.serverURL
             // Open when a server is in use, so it is clear where the
             // readings come from.
             open = store.source == .server
             // `-snapshotServer <address>`: types it and presses Connect.
             if Screenshots.kind == "settings", let typed = UserDefaults.standard.string(forKey: "snapshotServer") {
-                (open, choice, url) = (true, .server, typed)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { connect() }
+                (open, choice) = (true, .server)
+                server.url = typed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { server.connect(store) }
             }
         }
-        .onDisappear(perform: stop)
+        .onDisappear { server.stop() }
         .sheet(isPresented: $resetting) { ResetSheet().environment(store) }
         .onChange(of: choice) {
-            stop()
-            problem = nil
+            server.stop()
+            server.clearProblem()
             if choice == .local { store.useBluetooth() }
-        }
-        .onChange(of: url) {
-            problem = nil
-            if !inUse { found = nil }
         }
     }
 
-    private static let guide = URL(string: "https://github.com/denisvmedia/thermopro-monitor#set-up-a-server")!
-
-    @ViewBuilder private var server: some View {
-        TextField("Server address", text: $url, prompt: Text("http://climate:8080"))
+    @ViewBuilder private var address: some View {
+        TextField("Server address", text: $server.url, prompt: Text("http://climate:8080"))
             .autocorrectionDisabled()
-            .disabled(check != nil)
-            .onSubmit(connect)
-        Link(destination: Self.guide) {
+            .disabled(server.checking)
+            .onSubmit { server.connect(store) }
+        Link(destination: ServerChoice.guide) {
             Label("How to set up a server", systemImage: "arrow.up.forward.square")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             status
             Spacer(minLength: 12)
-            if check != nil {
+            if server.checking {
                 ProgressView().controlSize(.small)
-                Button("Cancel", action: stop)
+                Button("Cancel") { server.stop() }
             } else {
-                Button("Connect", action: connect)
-                    .disabled(inUse || url.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Connect") { server.connect(store) }
+                    .disabled(inUse || server.url.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
     }
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if check != nil {
+            if server.checking {
                 Text("Checking the server…").foregroundStyle(.secondary)
-            } else if let problem {
+            } else if let problem = server.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
                 if problem.hasPrefix("Could not connect") {
                     Text("If the server is in your home network, check that the app is allowed under System Settings, Privacy & Security, Local Network.")
@@ -97,7 +88,7 @@ struct AdvancedSettings: View {
                 Text(store.source == .server ? "The app still reads \(store.serverURL)." : "The app still uses this Mac's Bluetooth.")
                     .foregroundStyle(.secondary)
             } else if inUse {
-                Label(found.map(summary) ?? "This server is in use.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.ok)
+                Label(server.summary ?? "This server is in use.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.ok)
             } else {
                 Text("For people who run the free thermopro-monitor server at home, on a Raspberry Pi or another computer that is always on. The history, the plan and the names then come from it.")
                     .foregroundStyle(.secondary)
@@ -105,37 +96,6 @@ struct AdvancedSettings: View {
         }
         .font(.callout)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func summary(_ s: ServerInfo) -> String {
-        func count(_ n: UInt32, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
-        let parts = [count(s.thermometers, "thermometer"), s.airConditioners.map { count($0, "air conditioner") }].compactMap { $0 }
-        return "Connected: \(parts.joined(separator: ", "))."
-    }
-
-    private func connect() {
-        guard check == nil, !inUse else { return }
-        problem = nil
-        let typed = url
-        check = Task {
-            let result: Result<ServerInfo, Error>
-            do { result = .success(try await store.useServer(typed)) } catch { result = .failure(error) }
-            // Stopped by the person: nothing was kept.
-            guard !Task.isCancelled else { return }
-            check = nil
-            switch result {
-            case .success(let info):
-                found = info
-                url = info.url
-            case .failure(let e):
-                problem = Store.text(e)
-            }
-        }
-    }
-
-    private func stop() {
-        check?.cancel()
-        check = nil
     }
 }
 

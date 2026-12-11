@@ -279,6 +279,28 @@ lives in the server's config file there.
 Settings also has the appearance: System, Light or Dark. Building the app,
 signing it and its files are described in [macos/README.md](macos/README.md).
 
+## The iPhone and iPad app
+
+HeatPlan for iOS and iPadOS 17 or later has the same plan, timeline, charts
+and plan editor, made for fingers. It is in `ios/` and shares the Rust core
+and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
+
+- It listens to the thermometers over the device's own Bluetooth, with no
+  server and no account. iOS lets it hear them **only while the app is open**,
+  so the time in between stays empty in the history.
+- A plan drawn on the Mac opens on the phone: send the config file with
+  AirDrop or Files, then Settings, **Open a plan**. It works the other way
+  too.
+- Settings, **Advanced** can point it to a server instead, as in the Mac app.
+  The history then has no gaps, and air conditioners appear if the server has
+  them.
+- **Look at an example** on the first screen shows a made-up home, for a look
+  without thermometers.
+
+[docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
+iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the
+privacy policy of both apps.
+
 ## Options
 
 | Option | Default | Meaning |

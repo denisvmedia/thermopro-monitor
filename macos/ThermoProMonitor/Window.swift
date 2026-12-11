@@ -98,7 +98,9 @@ struct MainWindow: View {
     @ViewBuilder private var detail: some View {
         if let scene = store.scene {
             DetailView(scene: scene)
-        } else if let message = store.bluetooth ?? store.error {
+        } else if let message = store.bluetooth {
+            BluetoothNotice(text: message)
+        } else if let message = store.error {
             Notice(text: message, button: nil) {}
         } else {
             ProgressView()

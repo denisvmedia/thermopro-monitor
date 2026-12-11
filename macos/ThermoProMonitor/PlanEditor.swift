@@ -648,6 +648,8 @@ private struct SensorsSection: View {
 private struct SensorRow: View {
     let model: PlanEditorModel
     let id: String
+    @State private var naming = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         let s = model.doc.sensors[id]
@@ -671,8 +673,25 @@ private struct SensorRow: View {
                         .help("Put it on the plan, in the picked room")
                 }
             }
-            TextField("Name", text: Binding(get: { s?.name ?? "" }, set: { model.rename(id, $0) }), prompt: Text("Name"))
-                .labelsHidden()
+            // An empty field without a label in a form looks like gray text,
+            // so a thermometer without a name gets a button.
+            if naming || s?.name != nil {
+                TextField("Name", text: Binding(get: { s?.name ?? "" }, set: { model.rename(id, $0) }), prompt: Text("For example, Bedroom"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onSubmit { focused = false }
+                    .onAppear { if naming { focused = true } }
+                    // Also keeps the field while a name is being replaced.
+                    .onChange(of: focused) { naming = focused }
+            } else {
+                Button {
+                    naming = true
+                } label: {
+                    Label("Name This Thermometer…", systemImage: "pencil")
+                }
+                .buttonStyle(.link)
+            }
             if heard == nil, s != nil {
                 Button("Forget", role: .destructive) { model.forget(id) }
                     .buttonStyle(.link)

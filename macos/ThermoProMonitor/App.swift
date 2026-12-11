@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 @main
 struct ThermoProMonitorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store()
 
     var body: some Scene {
@@ -19,8 +20,17 @@ struct ThermoProMonitorApp: App {
                 }
             }
             .modifier(ScreenshotOpener())
+            .modifier(WelcomeOpener(store: store))
         }
         .menuBarExtraStyle(.window)
+
+        Window("Welcome", id: WelcomeWindow.id) {
+            WelcomeWindow().environment(store).modifier(AppWindow())
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .commandsRemoved()
 
         Window("ThermoPro Monitor", id: MainWindow.id) {
             MainWindow().environment(store).modifier(AppWindow())
@@ -107,6 +117,7 @@ struct SettingsView: View {
 /// to the menu bar only.
 struct AppWindow: ViewModifier {
     @MainActor private static var open = 0
+    @MainActor static var anyOpen: Bool { open > 0 }
 
     func body(content: Content) -> some View {
         content

@@ -56,6 +56,24 @@ final class Store {
     /// Settings can fix it.
     var bluetooth: String?
     var bluetoothDenied = false
+    /// macOS has not asked the person about Bluetooth yet. It asks only
+    /// after a button here, so its question does not come out of nowhere.
+    var bluetoothAsk = false
+
+    /// The app has never been set up on this Mac: no choice of a source,
+    /// no readings, and the welcome was not finished.
+    private(set) var firstRun = false
+
+    func welcomeDone() {
+        firstRun = false
+        UserDefaults.standard.set(true, forKey: "welcomed")
+    }
+
+    func allowBluetooth() {
+        bluetoothAsk = false
+        bluetooth = "Waiting for you to allow Bluetooth…"
+        access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
+    }
 
     var layer = "t" { didSet { refresh() } }
     var idx: Int? { didSet { refresh() } }
@@ -125,6 +143,10 @@ final class Store {
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
         NSApplication.shared.appearance = appearance.appearance
+        firstRun = UserDefaults.standard.string(forKey: "snapshot") == nil
+            && !UserDefaults.standard.bool(forKey: "welcomed")
+            && UserDefaults.standard.string(forKey: "source") == nil
+            && !FileManager.default.fileExists(atPath: Self.dataFolder.appendingPathComponent("history.db").path)
         // The editor's picture needs only the config file.
         if UserDefaults.standard.bool(forKey: "snapshotEditor"), let path = UserDefaults.standard.string(forKey: "snapshot") {
             DispatchQueue.main.async { PlanEditorWindow.snapshot(store: self, to: path) }
@@ -268,11 +290,17 @@ final class Store {
         error = nil
         bluetooth = nil
         bluetoothDenied = false
+        bluetoothAsk = false
         chart.clear()
         generation += 1
         switch source {
         case .local:
-            access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
+            if CBManager.authorization == .notDetermined {
+                bluetoothAsk = true
+                bluetooth = "The thermometers send their readings over Bluetooth. Allow the app to listen to them."
+            } else {
+                access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
+            }
         case .server:
             let url = serverURL
             open { try Monitor.server(url: url) }

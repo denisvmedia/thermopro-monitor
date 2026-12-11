@@ -126,9 +126,13 @@ tiles and texts to the page's numbers.
 The app is the whole setup. It listens to the thermometers over this Mac's
 Bluetooth and keeps their history in SQLite on this Mac, in
 `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
-No server is needed, and the app does not use the network. macOS asks for
-Bluetooth access at the first start; if it was refused, the panel has a
-button to the right page of System Settings.
+No server is needed, and the app does not use the network.
+
+The first start opens a welcome window. It asks for Bluetooth access, shows
+the thermometers as the app hears them, and leads to Settings. If Bluetooth
+was refused, the panel has a button to the right page of System Settings.
+After that the app stays in the menu bar; opening it again from Finder or
+Spotlight shows its window.
 
 - The app records only while it runs. To keep the history without gaps, add
   it to System Settings, General, Login Items, and keep the Mac awake and in

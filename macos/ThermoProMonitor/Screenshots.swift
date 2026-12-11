@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Shows the window or the menu bar panel for a screenshot:
 /// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
-/// the floor plan editor, `chart` for a room's history, or `settings`) opens it once the
+/// the floor plan editor, `chart` for a room's history, `settings`, or `welcome`) opens it once the
 /// scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials
@@ -21,6 +21,7 @@ enum Screenshots {
         case "popover": popover(store)
         case "editor": window(PlanEditorWindow.id)
         case "chart": window(ChartWindow.id)
+        case "welcome": window(WelcomeWindow.id, resize: false)
         case "settings": window("com_apple_SwiftUI_Settings", resize: false)
         default: window(MainWindow.id)
         }
@@ -114,6 +115,8 @@ struct ScreenshotOpener: ViewModifier {
                 openWindow(id: PlanEditorWindow.id)
             } else if Screenshots.kind == "chart" {
                 openWindow(id: ChartWindow.id)
+            } else if Screenshots.kind == "welcome" {
+                openWindow(id: WelcomeWindow.id)
             } else if Screenshots.kind == "settings" {
                 openSettings()
             }

@@ -24,9 +24,7 @@ struct Popover: View {
 
     @ViewBuilder private var content: some View {
         if let message = store.bluetooth {
-            Notice(text: message, button: store.bluetoothDenied ? "Open System Settings" : nil) {
-                BluetoothAccess.openSettings()
-            }
+            BluetoothNotice(text: message)
         } else if let error = store.error, store.live == nil {
             Notice(text: error, button: "Settings…") { showSettings() }
         } else if let scene = store.live {
@@ -220,6 +218,17 @@ struct LiveWaves: NSViewRepresentable {
             // A slow fade needs no more frames than this.
             run.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 20, preferred: 15)
             waves.add(run, forKey: "waves")
+        }
+    }
+}
+
+struct BluetoothNotice: View {
+    @Environment(Store.self) private var store
+    let text: String
+
+    var body: some View {
+        Notice(text: text, button: store.bluetoothAsk ? "Allow Bluetooth…" : store.bluetoothDenied ? "Open System Settings" : nil) {
+            if store.bluetoothAsk { store.allowBluetooth() } else { BluetoothAccess.openSettings() }
         }
     }
 }

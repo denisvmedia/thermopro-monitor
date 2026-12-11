@@ -243,7 +243,12 @@ lives in the server's config file there.
 - The **Config** menu starts from a `config.json` you already have, such as
   a server's (**Open Config…**, **Paste Config**), or copies the whole
   config for a server's config file (**Copy Config**): a plan kept in the
-  app stays on this Mac. Air conditioners in a server's config stay in the
+  app stays on this Mac.
+- The app finds the thermometers by itself: they send their readings to
+  everyone in range, with no pairing. Each goes by the four characters on
+  its display. Not sure which one it is? Hold it in your hand: in a minute or
+  so its row lights up in the list.
+- Air conditioners in a server's config stay in the
   file and move with their rooms, but the editor does not show them: place
   them on the server's page.
 

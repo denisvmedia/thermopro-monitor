@@ -113,7 +113,7 @@ struct PlanEditorWindow: View {
         struct Answer: Decodable { let sensors: [HeardSensor] }
         while !Task.isCancelled {
             if let data = await store.answer("/api/discover"), let a = try? JSONDecoder().decode(Answer.self, from: data) {
-                model.heard = a.sensors
+                model.hear(a.sensors)
             }
             try? await Task.sleep(for: .seconds(3))
         }
@@ -629,8 +629,20 @@ private struct SensorsSection: View {
     var body: some View {
         Section {
             if model.sensorIDs.isEmpty {
-                Text("No thermometers heard yet. Keep them near this Mac.")
+                Text("No thermometers heard yet. Switch one on, or bring it closer to this Mac.")
                     .foregroundStyle(.secondary)
+            } else {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Which one is which?").font(.headline)
+                        Text("Compare the four characters with the ones on the display. Or hold a thermometer in your hand: in a minute or so its row lights up here.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: {
+                    Image(systemName: "hand.raised").foregroundStyle(.tint)
+                }
             }
             ForEach(model.sensorIDs, id: \.self) { id in
                 SensorRow(model: model, id: id)
@@ -638,7 +650,7 @@ private struct SensorsSection: View {
         } header: {
             Text("Thermometers")
         } footer: {
-            Text("A thermometer is known by the four characters on its display. Warm one in your hand to see which it is.")
+            Text("ThermoPro thermometers in range appear here by themselves, with no pairing.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -664,6 +676,11 @@ private struct SensorRow: View {
                 } else {
                     Text("not heard").foregroundStyle(.tertiary)
                 }
+                if let rssi = heard?.rssi {
+                    Image(systemName: "cellularbars", variableValue: min(1, max(0.25, Double(rssi + 95) / 35)))
+                        .foregroundStyle(.secondary)
+                        .help("Signal \(rssi) dBm: the closer the thermometer, the stronger")
+                }
                 Spacer()
                 if s?.placed == true {
                     Button("Remove") { model.unplace(id) }
@@ -672,6 +689,11 @@ private struct SensorRow: View {
                     Button("Place") { model.place(id) }
                         .help("Put it on the plan, in the picked room")
                 }
+            }
+            if model.inHand == id {
+                Label(String(format: "Warming up, +%.1f°: this is the one in your hand", model.rise(id)), systemImage: "hand.raised.fill")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.warm)
             }
             // An empty field without a label in a form looks like gray text,
             // so a thermometer without a name gets a button.
@@ -699,7 +721,7 @@ private struct SensorRow: View {
             }
         }
         .padding(.vertical, 2)
-        .listRowBackground(model.pick == .sensor(id) ? Color.accentColor.opacity(0.15) : nil)
+        .listRowBackground(model.inHand == id ? Palette.warm.opacity(0.18) : model.pick == .sensor(id) ? Color.accentColor.opacity(0.15) : nil)
     }
 }
 

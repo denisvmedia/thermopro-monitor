@@ -73,5 +73,18 @@ import CoreGraphics
     m.removeOutline()
     check(m.plan.outline.isEmpty && m.pick == nil, "walls removed")
     check(Geometry.gridStep([0, 0, 420, 300]) == 5 && Geometry.gridStep([0, 0, 1000, 700]) == 10, "grid steps")
+    // The thermometer in the hand: it warms up fast, the others drift.
+    func readings(_ a: Double, _ c: Double) -> [HeardSensor] {
+        [("A1B2", a), ("C3D4", c)].map { HeardSensor(sensor: $0.0, name: $0.0, temperature: $0.1, humidity: 50, rssi: -60) }
+    }
+    let t0 = Date(timeIntervalSince1970: 1000)
+    m.hear(readings(21, 20), at: t0)
+    check(m.inHand == nil, "nothing in the hand at first")
+    m.hear(readings(21.1, 20.2), at: t0 + 30)
+    check(m.inHand == nil, "a small drift is no hand")
+    m.hear(readings(21.2, 20.9), at: t0 + 60)
+    check(m.inHand == "C3D4" && abs(m.rise("C3D4") - 0.9) < 0.001, "the one that warms up")
+    m.hear(readings(21.2, 20.9), at: t0 + 500)
+    check(m.inHand == nil, "forgotten after five minutes")
 }
 try MainActor.assumeIsolated { try run() }

@@ -69,7 +69,7 @@ struct WelcomeWindow: View {
     @ViewBuilder private var thermometers: some View {
         if !heard.isEmpty {
             step("thermometer.medium", heard.count == 1 ? "Found 1 thermometer" : "Found \(heard.count) thermometers",
-                 heard.joined(separator: ", ")) { done }
+                 heard.joined(separator: ", ") + ". A new one goes by the four characters on its display. You can name it in the floor plan editor.") { done }
         } else if store.bluetooth == nil {
             step("thermometer.medium", "Listening for thermometers", "Keep them near this Mac. The first readings can take a minute.") {
                 ProgressView().controlSize(.small)

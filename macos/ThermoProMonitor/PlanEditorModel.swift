@@ -35,7 +35,9 @@ final class PlanEditorModel {
     /// Option is held: corners go exactly where the pointer is, off the
     /// grid and off other corners.
     var free = false
-    var heard: [HeardSensor] = []
+    private(set) var heard: [HeardSensor] = []
+    /// The temperatures of the last minutes, to see which one is warming up.
+    private var warming: [String: [(at: Date, t: Double)]] = [:]
     /// The last saved or loaded config, to tell whether there are changes.
     private(set) var saved: PlanDoc
 
@@ -283,6 +285,26 @@ final class PlanEditorModel {
     /// the ones heard now.
     var sensorIDs: [String] {
         Array(Set(doc.sensors.keys).union(heard.map(\.sensor))).sorted()
+    }
+
+    func hear(_ sensors: [HeardSensor], at now: Date = .now) {
+        heard = sensors
+        for s in sensors {
+            let recent = (warming[s.sensor] ?? []).filter { now.timeIntervalSince($0.at) < 300 }
+            warming[s.sensor] = recent + [(now, s.temperature)]
+        }
+    }
+
+    /// How much a thermometer has warmed up in the last five minutes.
+    func rise(_ id: String) -> Double {
+        guard let h = heard(id), let low = warming[id]?.map(\.t).min() else { return 0 }
+        return h.temperature - low
+    }
+
+    /// The thermometer someone is holding: the one that warms up most, and
+    /// faster than a room does. The server's page finds it the same way.
+    var inHand: String? {
+        heard.map(\.sensor).filter { rise($0) >= 0.35 }.max { rise($0) < rise($1) }
     }
 
     func heard(_ id: String) -> HeardSensor? { heard.first { $0.sensor == id } }

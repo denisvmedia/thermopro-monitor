@@ -41,7 +41,7 @@ struct Popover: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(store.live?.title ?? "ThermoPro Monitor").font(.headline)
+            Text(store.live?.title ?? "HeatPlan").font(.headline)
             Spacer()
             if let status = store.live?.status {
                 StatusBadge(text: status, live: true)
@@ -65,7 +65,7 @@ struct Popover: View {
             } label: {
                 Image(systemName: "power")
             }
-            .help("Quit ThermoPro Monitor")
+            .help("Quit HeatPlan")
         }
         .buttonStyle(.borderless)
     }

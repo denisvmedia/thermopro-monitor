@@ -20,7 +20,8 @@ struct WelcomeWindow: View {
                     .resizable()
                     .frame(width: 112, height: 112)
                     .accessibilityHidden(true)
-                Text("ThermoPro Monitor").font(.largeTitle.weight(.semibold))
+                Text("HeatPlan").font(.largeTitle.weight(.semibold))
+                Text("for ThermoPro thermometers").foregroundStyle(.secondary)
                 HStack(spacing: 4) {
                     Text("It lives in the menu bar, at the top of the screen. Look for")
                     Image(systemName: store.menuIcon).accessibilityLabel("a thermometer")

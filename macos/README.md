@@ -1,6 +1,6 @@
-# ThermoPro Monitor for macOS
+# HeatPlan for macOS
 
-A menu bar app. What it does on its own and with a server, the air
+A menu bar app, the Mac side of thermopro-monitor. What it does on its own and with a server, the air
 conditioner controls and the plan editor are described in
 the main README, under [The Mac app](../README.md#the-mac-app). This file is
 about how it is built.
@@ -39,7 +39,7 @@ change in the Rust code is picked up. From the command line:
 ```sh
 xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
   -configuration Debug -derivedDataPath build/xcode build
-open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app"
+open "build/xcode/Build/Products/Debug/HeatPlan.app"
 ```
 
 A local build is signed ad hoc and needs no Apple account. The App Store
@@ -50,7 +50,7 @@ To try a server once without changing the saved settings, pass the
 settings as arguments:
 
 ```sh
-open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
+open "build/xcode/Build/Products/Debug/HeatPlan.app" \
   --args -source server -serverURL http://climate:8080
 ```
 

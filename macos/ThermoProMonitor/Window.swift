@@ -62,7 +62,7 @@ struct MainWindow: View {
                 .help(inspector ? "Hide the device" : "Show the device")
             }
         }
-        .navigationTitle(store.scene?.title ?? "ThermoPro Monitor")
+        .navigationTitle(store.scene?.title ?? "HeatPlan")
         .navigationSubtitle(store.scene?.status ?? "")
         .frame(minWidth: 1120, minHeight: 700)
         .onAppear { store.windowOpen = true }

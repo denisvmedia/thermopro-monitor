@@ -218,9 +218,9 @@ xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor 
   ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="$signing_flags" \
   build
 
-app="$here/build/distribution/Build/Products/Release/ThermoPro Monitor.app"
+app="$here/build/distribution/Build/Products/Release/HeatPlan.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
-lipo "$app/Contents/MacOS/ThermoPro Monitor" -verify_arch arm64 x86_64
+lipo "$app/Contents/MacOS/HeatPlan" -verify_arch arm64 x86_64
 codesign --verify --deep --strict --verbose=2 "$app"
 # Exercise these commands in PR builds too; ad-hoc signatures have no
 # certificate chain, so only distribution builds check its contents below.

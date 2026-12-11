@@ -61,7 +61,7 @@ company name, and under
 
 1. Choose **App IDs**, then type **App**.
 2. Bundle ID: **Explicit**, `uk.vojt.denis.thermopro-monitor`.
-   Description: "ThermoPro Monitor". The current Apple portal lists macOS
+   Description: "HeatPlan". The current Apple portal lists macOS
    together with the other supported platforms on this form.
 3. Leave the capabilities alone. The sandbox and Bluetooth access are
    entitlements in the app itself, not capabilities here.
@@ -113,7 +113,7 @@ password manager, not in the repository or in Downloads.
    from step 1.
 3. Certificate: the **Apple Distribution** certificate from step 2. It
    has to be the same one that goes into `MAS_APP_CERT_P12`.
-4. Name it, such as "ThermoPro Monitor Mac App Store", then Generate and
+4. Name it, such as "HeatPlan Mac App Store", then Generate and
    Download. You get a `.provisionprofile` file.
 
 Direct download needs no profile: the Developer ID certificate is enough.
@@ -149,9 +149,17 @@ is already created with SKU `thermopro-monitor`; `MAS_APP_ID` is set to
 `6845429620`. Its current state is a draft for macOS. Creating this record
 does not submit a build for review.
 
-Review the public app name and description before submitting it for
-review. "ThermoPro" is the sensor maker's brand; the draft app name does
-not establish permission to use that brand.
+Set the public name to **HeatPlan for ThermoPro** before submitting. It must
+be free in the store; App Store Connect says so at once.
+
+"ThermoPro" is the sensor maker's brand, and guideline 4.1(c) does not allow
+another developer's brand in a name without approval. "For" a brand is
+sometimes accepted and sometimes not. So the app itself is called only
+"HeatPlan": if App Review refuses the name, change it to a free one without
+the brand in App Store Connect, such as "HeatPlan: Room Temperatures", and
+submit the same build again. Keep the brand out of the subtitle, the keywords
+and the icon, and say in the description that the app works with ThermoPro
+thermometers and is not made or endorsed by their maker.
 
 ## 6. Put everything into GitHub
 

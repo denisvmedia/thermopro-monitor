@@ -124,6 +124,8 @@ tiles and texts to the page's numbers.
 |---|---|
 | <img src="docs/screenshots/mac-popover.png" alt="The Mac app's panel under its menu bar icon, which reads 21.2° 48%: the summary tiles and the plan" width="300"> | <img src="docs/screenshots/mac-window.png" alt="The Mac app's window: thermometers and the air conditioner in the sidebar, the plan and the last day in the middle, the living room's readings and charts on the right" width="560"> |
 
+The Mac app is called **HeatPlan**.
+
 ### On its own
 
 The app is the whole setup. It listens to the thermometers over this Mac's

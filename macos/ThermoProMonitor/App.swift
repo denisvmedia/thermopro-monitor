@@ -14,7 +14,7 @@ struct ThermoProMonitorApp: App {
             // or only the icon.
             Group {
                 if store.menuTitle.isEmpty {
-                    Image(systemName: store.menuIcon).accessibilityLabel("ThermoPro Monitor")
+                    Image(systemName: store.menuIcon).accessibilityLabel("HeatPlan")
                 } else {
                     Label(store.menuTitle, systemImage: store.menuIcon).labelStyle(.titleAndIcon)
                 }
@@ -32,13 +32,13 @@ struct ThermoProMonitorApp: App {
         .defaultPosition(.center)
         .commandsRemoved()
 
-        Window("ThermoPro Monitor", id: MainWindow.id) {
+        Window("HeatPlan", id: MainWindow.id) {
             MainWindow().environment(store).modifier(AppWindow())
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About ThermoPro Monitor") {
+                Button("About HeatPlan") {
                     NSApp.orderFrontStandardAboutPanel(options: [
                         .credits: NSAttributedString(string: Legal.notice, attributes: [
                             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),

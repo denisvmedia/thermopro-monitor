@@ -243,6 +243,7 @@ final class Store {
     /// app's sandbox container.
     static var dataFolder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // The app's first name: the data of those who had it stays in place.
         let dir = base.appendingPathComponent("ThermoPro Monitor", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir

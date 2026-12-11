@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- ThermoPro Monitor: a floor plan seen from above, its rooms in the
+  <!-- HeatPlan: a floor plan seen from above, its rooms in the
        app's heat colors, and a thermometer as the wall between them. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">

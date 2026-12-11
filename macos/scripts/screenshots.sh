@@ -25,7 +25,7 @@ trap 'kill $fake $server 2>/dev/null || true' EXIT
 (cd macos && ./scripts/rust.sh && xcodegen generate >/dev/null &&
   xcodebuild -project ThermoProMonitor.xcodeproj -scheme ThermoProMonitor \
     -configuration Debug -derivedDataPath build/xcode build -quiet)
-app="macos/build/xcode/Build/Products/Debug/ThermoPro Monitor.app/Contents/MacOS/ThermoPro Monitor"
+app="macos/build/xcode/Build/Products/Debug/HeatPlan.app/Contents/MacOS/HeatPlan"
 
 i=0
 until curl -fs "http://127.0.0.1:$port/api/sensors" >/dev/null; do

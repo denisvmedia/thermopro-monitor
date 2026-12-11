@@ -17,6 +17,16 @@ enum Pictures {
         if screen != nil { UIView.setAnimationsEnabled(false) }
     }
 
+    /// Leaves a file once the screen is complete, for the script to see.
+    private static func tell(_ store: Store) async {
+        while screen != "welcome", store.scene == nil || (store.device != nil && store.device?.isSensor == true && store.scene?.panel == nil) {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        // The chart opens late, and its data comes after it.
+        try? await Task.sleep(for: .seconds(screen == "chart" ? 8 : 4))
+        try? Data().write(to: FileManager.default.temporaryDirectory.appendingPathComponent("picture-ready"))
+    }
+
     static func start(_ store: Store) {
         guard let screen else { return }
         // A simulator cannot be turned from the command line.
@@ -24,6 +34,7 @@ enum Pictures {
            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
         }
+        Task { await tell(store) }
         guard screen != "welcome" else { return }
         // With a server from `-source` and `-serverURL` the example stays out.
         if store.source == .local { store.showDemo(true) }
@@ -41,4 +52,8 @@ enum Pictures {
         default: break
         }
     }
+}
+
+private extension Device {
+    var isSensor: Bool { if case .sensor = self { true } else { false } }
 }

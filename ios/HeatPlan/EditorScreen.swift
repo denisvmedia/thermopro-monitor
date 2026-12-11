@@ -49,6 +49,7 @@ struct EditorScreen: View {
             guide = model.starter != nil
             if Pictures.screen == "editor" {
                 model.load(Pictures.plan, asSaved: true)
+                guide = false
                 if let kitchen = model.plan.rooms.first(where: { $0.id == "kitchen" }) { model.pick = .room(kitchen.id) }
             }
         }

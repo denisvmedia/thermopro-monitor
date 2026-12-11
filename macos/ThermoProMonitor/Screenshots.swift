@@ -104,15 +104,12 @@ enum Screenshots {
 /// Opens the main window at launch for `-snapshotScreen window`: the menu
 /// bar label is the one view that exists at launch.
 struct ScreenshotOpener: ViewModifier {
-    let store: Store
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content.task {
             if Screenshots.kind == "window" {
-                // `-snapshotSetup YES`: with the settings of the first start.
-                store.settingUp = UserDefaults.standard.bool(forKey: "snapshotSetup")
                 openWindow(id: MainWindow.id)
             } else if Screenshots.kind == "editor" {
                 openWindow(id: PlanEditorWindow.id)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The first start: says where the app lives, asks for Bluetooth with the
 /// reason next to the button, shows the thermometers as they are heard,
-/// and leads to Settings. Without it, a menu bar app starts unnoticed.
+/// and leads to the floor plan. Without it, a menu bar app starts unnoticed.
 struct WelcomeWindow: View {
     static let id = "welcome"
     @Environment(Store.self) private var store
@@ -28,16 +28,17 @@ struct WelcomeWindow: View {
             VStack(alignment: .leading, spacing: 18) {
                 bluetooth
                 thermometers
-                step("slider.horizontal.3", "Make it yours", "In Settings, draw your floor plan, place the thermometers on it, and choose what the menu bar shows.") {}
+                step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home. Then put the thermometers where they are.") {}
             }
             HStack {
-                Button("Not Now") { finish(settings: false) }
+                Button("Not Now") { finish(drawing: false) }
                 Spacer()
-                Button("Continue to Settings") { finish(settings: true) }
+                Button("Draw Your Floor Plan") { finish(drawing: true) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
+            Text(Legal.short).font(.caption).foregroundStyle(.tertiary)
         }
         .padding(28)
         .frame(width: 520)
@@ -94,11 +95,12 @@ struct WelcomeWindow: View {
         }
     }
 
-    /// On to the main window, with the settings over it.
-    private func finish(settings: Bool) {
+    /// On to the main window, with the floor plan editor over it: closing
+    /// the editor leaves the person in the app.
+    private func finish(drawing: Bool) {
         store.welcomeDone()
-        store.settingUp = settings
         openWindow(id: MainWindow.id)
+        if drawing { openWindow(id: PlanEditorWindow.id) }
         dismissWindow(id: Self.id)
     }
 }

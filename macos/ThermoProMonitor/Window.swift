@@ -68,7 +68,6 @@ struct MainWindow: View {
         .onAppear { store.windowOpen = true }
         .onDisappear { store.windowOpen = false }
         .onChange(of: store.device) { _, d in if d != nil { inspector = true } }
-        .sheet(isPresented: $store.settingUp) { SetupSheet().environment(store) }
         .sheet(isPresented: $store.signingIn) {
             if let page = store.acs?.signIn, let url = URL(string: page) {
                 SignInSheet(url: url).environment(store)
@@ -124,7 +123,7 @@ struct DeviceList: View {
                             Circle().fill(Color(css: pin.dot)).frame(width: 8, height: 8)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(place(pin.room, scene)).lineLimit(1).truncationMode(.tail)
-                                Text(pin.sensor).font(.caption2).foregroundStyle(.secondary)
+                                Text(pin.stale ? "\(pin.sensor), offline" : pin.sensor).font(.caption2).foregroundStyle(.secondary)
                             }
                             .layoutPriority(1)
                             Spacer(minLength: 4)

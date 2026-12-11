@@ -64,9 +64,6 @@ final class Store {
     /// no readings, and the welcome was not finished.
     private(set) var firstRun = false
 
-    /// The settings are open over the main window, see `SetupSheet`.
-    var settingUp = false
-
     func welcomeDone() {
         firstRun = false
         UserDefaults.standard.set(true, forKey: "welcomed")
@@ -137,7 +134,49 @@ final class Store {
     private var timer: Timer?
     private var generation = 0
 
+    /// Forgets the settings, the plan, the names and the sign-in, and the
+    /// recorded history too if asked, and starts the app again as new. The
+    /// new start does the deleting (`finishReset`), when this one no longer
+    /// has the files open.
+    func reset(history: Bool) {
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+            MainActor.assumeIsolated {
+                UserDefaults.standard.set(history ? "all" : "settings", forKey: "reset")
+                UserDefaults.standard.set(Int(ProcessInfo.processInfo.processIdentifier), forKey: "resetAfter")
+                let how = NSWorkspace.OpenConfiguration()
+                how.createsNewApplicationInstance = true
+                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: how) { _, error in
+                    let failed = error?.localizedDescription
+                    DispatchQueue.main.async {
+                        // Without a new instance the reset waits for the
+                        // next start.
+                        if let failed { self.error = "Open the app again to finish the reset: \(failed)" } else { NSApp.terminate(nil) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The second half of `reset`, before anything is read. True after one.
+    private static func finishReset() -> Bool {
+        let defaults = UserDefaults.standard
+        guard let what = defaults.string(forKey: "reset") else { return false }
+        // Wait until the old instance has closed the database, 10 s at most.
+        let old = pid_t(defaults.integer(forKey: "resetAfter"))
+        for _ in 0..<100 where old > 0 && old != getpid() {
+            if kill(old, 0) != 0, errno == ESRCH { break }
+            usleep(100_000)
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(at: dataFolder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where what == "all" || !f.lastPathComponent.hasPrefix("history.db") {
+            try? FileManager.default.removeItem(at: f)
+        }
+        if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
+        return true
+    }
+
     init() {
+        let wasReset = Self.finishReset()
         let url = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         serverURL = url
         source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
@@ -146,7 +185,7 @@ final class Store {
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
         NSApplication.shared.appearance = appearance.appearance
-        firstRun = UserDefaults.standard.string(forKey: "snapshot") == nil
+        firstRun = wasReset || UserDefaults.standard.string(forKey: "snapshot") == nil
             && !UserDefaults.standard.bool(forKey: "welcomed")
             && UserDefaults.standard.string(forKey: "source") == nil
             && !FileManager.default.fileExists(atPath: Self.dataFolder.appendingPathComponent("history.db").path)
@@ -586,6 +625,12 @@ final class Store {
         }
         guard let monitor else { return nil }
         return await Task.detached { try? Data(monitor.answer(path: path).utf8) }.value
+    }
+
+    /// Deletes a thermometer's history.
+    func forget(_ sensor: String) async throws {
+        guard let monitor else { throw MonitorError.Failed(message: "The app is still starting. Try again in a moment.") }
+        try await Task.detached { try monitor.forgetSensor(sensor: sensor) }.value
     }
 
     /// Copies a config file into the app's folder and restarts with it.

@@ -11,6 +11,7 @@ struct PlanEditorWindow: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var model = PlanEditorModel(doc: PlanEditorWindow.current())
     @State private var message: String?
+    @State private var guide = false
 
     /// The config this app uses now, or an empty one. For screenshots,
     /// `-snapshotConfig <base64 of a config>` gives one instead (plain
@@ -39,8 +40,9 @@ struct PlanEditorWindow: View {
                     .padding(.vertical, 8)
                     .background(.orange.opacity(0.12))
                 }
+                if guide { PlanGuide(model: model) { guide = false } }
                 PlanCanvas(model: model)
-                    .frame(minWidth: 560, minHeight: 480)
+                    .frame(minWidth: 560, minHeight: 440)
                 hint
             }
             EditorInspector(model: model)
@@ -50,8 +52,11 @@ struct PlanEditorWindow: View {
         .navigationSubtitle(model.dirty ? "Edited" : "")
         .toolbar { toolbar }
         .task { await listen() }
+        .modifier(KeepQuestion(unsaved: model.unsaved))
         .onAppear {
             model.load(Self.current(), asSaved: true)
+            model.startIfEmpty()
+            guide = model.starter != nil
             if Screenshots.kind == "editor", let first = model.plan.rooms.first { model.pick = .room(first.id) }
         }
     }
@@ -92,6 +97,10 @@ struct PlanEditorWindow: View {
                 .help("Put a picture of the floor plan under the rooms, to draw over it")
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            Toggle(isOn: $guide) {
+                Label("Guide", systemImage: "questionmark.circle").labelStyle(.titleAndIcon)
+            }
+            .help("Show how to draw a plan, step by step")
             Menu {
                 Button("Open Config…") { openConfig() }
                 Button("Paste Config") { pasteConfig() }
@@ -111,9 +120,16 @@ struct PlanEditorWindow: View {
     /// The thermometers heard now, for the list, every few seconds.
     private func listen() async {
         struct Answer: Decodable { let sensors: [HeardSensor] }
+        struct Known: Decodable {
+            struct Sensor: Decodable { let sensor: String }
+            let sensors: [Sensor]
+        }
         while !Task.isCancelled {
             if let data = await store.answer("/api/discover"), let a = try? JSONDecoder().decode(Answer.self, from: data) {
                 model.hear(a.sensors)
+            }
+            if let data = await store.answer("/api/sensors"), let a = try? JSONDecoder().decode(Known.self, from: data) {
+                model.recorded = Set(a.sensors.map(\.sensor))
             }
             try? await Task.sleep(for: .seconds(3))
         }
@@ -123,13 +139,21 @@ struct PlanEditorWindow: View {
         do {
             let data = try model.doc.json()
             try checkConfig(json: String(decoding: data, as: UTF8.self))
-            if try store.useConfig(data) {
-                model.markSaved()
-                message = nil
-                dismissWindow(id: Self.id)
+            let gone = model.doc.deleted
+            Task {
+                do {
+                    for id in gone { try await store.forget(id) }
+                    try store.useConfig(data)
+                    model.recorded.subtract(gone)
+                    model.markSaved()
+                    message = nil
+                    dismissWindow(id: Self.id)
+                } catch {
+                    message = "The plan was not kept: \(Store.text(error))"
+                }
             }
         } catch {
-            message = "The plan was not kept: \(error)"
+            message = "The plan was not kept: \(Store.text(error))"
         }
     }
 
@@ -178,6 +202,74 @@ struct PlanEditorWindow: View {
         } catch {
             message = "Could not open \(url.lastPathComponent) as a picture."
         }
+    }
+}
+
+/// Asks before the window closes with a plan that was not kept. macOS 14
+/// has no such question for a SwiftUI window.
+private struct KeepQuestion: ViewModifier {
+    let unsaved: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.dismissalConfirmationDialog("Close without keeping the plan?", shouldPresent: unsaved) {
+                Button("Close Without Keeping", role: .destructive) {}
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your changes are lost. To keep them, press Use This Plan.")
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Guide
+
+/// How to get from the starter plan to one's own home, over the drawing.
+/// A step gets its check mark once it is done.
+private struct PlanGuide: View {
+    let model: PlanEditorModel
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Turn this plan into your home").font(.headline)
+                if !model.plan.rooms.isEmpty {
+                    Button("Start from an Empty Sheet") { model.clearPlan() }
+                        .buttonStyle(.link)
+                        .help("Remove all rooms. Undo brings them back.")
+                }
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Hide the guide. The Guide button brings it back.")
+                    .accessibilityLabel("Hide the guide")
+            }
+            HStack(alignment: .top, spacing: 16) {
+                step(1, "Shape the rooms", "Click a room, then drag it or its corners. Double-click a wall for a new corner.", done: model.shaped)
+                step(2, "Add and name them", "Draw Room adds one, the Delete key removes one. The name is on the right.", done: model.named)
+                step(3, "Place the thermometers", "Press Place in the list on the right, then drag the thermometer to its spot.", done: model.placedAny)
+                step(4, "Keep the plan", "Press Use This Plan, at the top right. You can change it at any time.", done: !model.dirty)
+            }
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.08))
+    }
+
+    private func step(_ n: Int, _ title: String, _ text: String, done: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "\(n).circle.fill")
+                .font(.title3)
+                .foregroundStyle(done ? Palette.ok : Color.accentColor)
+                .accessibilityLabel(done ? "Done" : "Step \(n)")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -322,7 +414,7 @@ struct PlanCanvas: View {
             ctx.fill(dot, with: .color(picked ? accent : Color(red: 0.95, green: 0.45, blue: 0.2)))
             ctx.stroke(dot, with: .color(.white), lineWidth: 2)
             var text = s.name ?? id
-            if let h = model.heard(id) { text += String(format: "  %.1f°", h.temperature) }
+            if let h = model.heard(id) { text += String(format: "  %.1f°", h.temperature) } else { text += "  offline" }
             ctx.draw(Text(text).font(.caption.weight(.medium)), at: CGPoint(x: v.x, y: v.y + 17))
         }
         if case .draw(let a, let b) = drag {
@@ -624,11 +716,18 @@ private struct OutlineSection: View {
 }
 
 private struct SensorsSection: View {
+    @Environment(Store.self) private var store
     let model: PlanEditorModel
 
     var body: some View {
         Section {
-            if model.sensorIDs.isEmpty {
+            if model.heard.isEmpty, store.source == .local, let problem = store.bluetooth {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(problem).foregroundStyle(.secondary)
+                    if store.bluetoothAsk { Button("Allow Bluetooth…") { store.allowBluetooth() } }
+                    if store.bluetoothDenied { Button("Open System Settings") { BluetoothAccess.openSettings() } }
+                }
+            } else if model.sensorIDs.isEmpty {
                 Text("No thermometers heard yet. Switch one on, or bring it closer to this Mac.")
                     .foregroundStyle(.secondary)
             } else {
@@ -647,10 +746,22 @@ private struct SensorsSection: View {
             ForEach(model.sensorIDs, id: \.self) { id in
                 SensorRow(model: model, id: id)
             }
+            if !model.doc.ignored.isEmpty {
+                DisclosureGroup("Ignored: \(model.doc.ignored.count)") {
+                    ForEach(model.doc.ignored.sorted(), id: \.self) { id in
+                        HStack {
+                            Text(id).font(.body.monospaced())
+                            if let name = model.doc.sensors[id]?.name { Text(name).foregroundStyle(.secondary) }
+                            Spacer()
+                            Button("Show Again") { model.stopIgnoring(id) }
+                        }
+                    }
+                }
+            }
         } header: {
             Text("Thermometers")
         } footer: {
-            Text("ThermoPro thermometers in range appear here by themselves, with no pairing.")
+            Text("ThermoPro thermometers in range appear here by themselves, with no pairing. One that is not yours, such as a neighbor's? Ignore it in its menu.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -661,6 +772,7 @@ private struct SensorRow: View {
     let model: PlanEditorModel
     let id: String
     @State private var naming = false
+    @State private var deleting = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -674,7 +786,9 @@ private struct SensorRow: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("not heard").foregroundStyle(.tertiary)
+                    Label("Offline", systemImage: "antenna.radiowaves.left.and.right.slash")
+                        .foregroundStyle(.secondary)
+                        .help("Not heard in the last ten minutes: out of range, or the battery is empty. It keeps its place and its history.")
                 }
                 if let rssi = heard?.rssi {
                     Image(systemName: "cellularbars", variableValue: min(1, max(0.25, Double(rssi + 95) / 35)))
@@ -689,6 +803,18 @@ private struct SensorRow: View {
                     Button("Place") { model.place(id) }
                         .help("Put it on the plan, in the picked room")
                 }
+                Menu {
+                    Button("Ignore This Thermometer") { model.ignore(id) }
+                    Divider()
+                    Button("Delete…", role: .destructive) { deleting = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Ignore it, if it is not yours, or delete it")
+                .accessibilityLabel("More for \(s?.name ?? id)")
             }
             if model.inHand == id {
                 Label(String(format: "Warming up, +%.1f°: this is the one in your hand", model.rise(id)), systemImage: "hand.raised.fill")
@@ -710,17 +836,17 @@ private struct SensorRow: View {
                 Button {
                     naming = true
                 } label: {
-                    Label("Name This Thermometer…", systemImage: "pencil")
+                    Label("Give it a name…", systemImage: "pencil")
                 }
                 .buttonStyle(.link)
             }
-            if heard == nil, s != nil {
-                Button("Forget", role: .destructive) { model.forget(id) }
-                    .buttonStyle(.link)
-                    .font(.caption)
-            }
         }
         .padding(.vertical, 2)
+        .confirmationDialog("Delete \(s?.name ?? id) and its history?", isPresented: $deleting) {
+            Button("Delete", role: .destructive) { model.delete(id) }
+        } message: {
+            Text("Its name, its place and all its recorded readings are deleted when you press Use This Plan. After that, it cannot be undone. A thermometer that is still in range comes back as a new one. To keep it out, ignore it instead.")
+        }
         .listRowBackground(model.inHand == id ? Palette.warm.opacity(0.18) : model.pick == .sensor(id) ? Color.accentColor.opacity(0.15) : nil)
     }
 }

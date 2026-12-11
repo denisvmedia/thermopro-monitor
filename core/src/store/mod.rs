@@ -122,6 +122,17 @@ impl Store {
         }
     }
 
+    /// Deletes a sensor with all its samples.
+    pub async fn forget(&self, sensor: &str) -> Result<()> {
+        match self {
+            Store::Sqlite(s) => s.forget(sensor).await,
+            #[cfg(feature = "postgres")]
+            Store::Postgres(s) => s.forget(sensor).await,
+            #[cfg(feature = "duckdb")]
+            Store::DuckDb(s) => s.forget(sensor).await,
+        }
+    }
+
     /// Writes samples; a second sample for the same sensor and time
     /// replaces the first.
     pub async fn put_samples(&self, samples: &[Sample]) -> Result<()> {
@@ -330,6 +341,11 @@ pub(crate) mod tests {
         assert_eq!(store.first_ts("A1B2").await.unwrap(), Some(0));
         assert_eq!(store.first_ts("C3D4").await.unwrap(), Some(60));
         assert_eq!(store.first_ts("none").await.unwrap(), None);
+
+        store.forget("C3D4").await.unwrap();
+        assert_eq!(store.first_ts("C3D4").await.unwrap(), None);
+        assert_eq!(store.sensors().await.unwrap().len(), 1);
+        assert_eq!(store.first_ts("A1B2").await.unwrap(), Some(0));
 
         let ac = |ts, target| AcSample {
             unit: "Bedroom".into(),

@@ -19,7 +19,7 @@ struct ThermoProMonitorApp: App {
                     Label(store.menuTitle, systemImage: store.menuIcon).labelStyle(.titleAndIcon)
                 }
             }
-            .modifier(ScreenshotOpener(store: store))
+            .modifier(ScreenshotOpener())
             .modifier(WelcomeOpener(store: store))
         }
         .menuBarExtraStyle(.window)
@@ -36,6 +36,18 @@ struct ThermoProMonitorApp: App {
             MainWindow().environment(store).modifier(AppWindow())
         }
         .defaultSize(width: 1280, height: 820)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About ThermoPro Monitor") {
+                    NSApp.orderFrontStandardAboutPanel(options: [
+                        .credits: NSAttributedString(string: Legal.notice, attributes: [
+                            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                            .foregroundColor: NSColor.secondaryLabelColor,
+                        ]),
+                    ])
+                }
+            }
+        }
 
         Window("History", id: ChartWindow.id) {
             ChartWindow().environment(store).modifier(AppWindow())
@@ -54,9 +66,6 @@ struct ThermoProMonitorApp: App {
 }
 
 struct SettingsView: View {
-    /// Closes the sheet that shows the settings at the first start; nil in
-    /// the app's own Settings window.
-    var done: (() -> Void)?
     @Environment(Store.self) private var store
     @State private var choosing = false
     @Environment(\.openWindow) private var openWindow
@@ -68,10 +77,7 @@ struct SettingsView: View {
                 LabeledContent("Floor plan and names") {
                     VStack(alignment: .trailing) {
                         HStack {
-                            Button("Edit Floor Plan…") {
-                                done?()
-                                openWindow(id: PlanEditorWindow.id)
-                            }
+                            Button("Edit Floor Plan…") { openWindow(id: PlanEditorWindow.id) }
                             Button("Choose config file…") { choosing = true }
                         }
                         Text("Draw the rooms and place the thermometers, or use a config.json. Without a plan, every thermometer gets a square of its own.")
@@ -107,6 +113,10 @@ struct SettingsView: View {
             }
 
             AdvancedSettings()
+
+            Section {
+                Text(Legal.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
@@ -115,33 +125,6 @@ struct SettingsView: View {
             if case .success(let file) = result { store.useConfig(file) }
         }
     }
-}
-
-/// The settings as a step of the first start: over the main window, so
-/// closing them leaves the person in the app.
-struct SetupSheet: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("Set up ThermoPro Monitor").font(.title2.weight(.semibold)).padding(.top, 20)
-            SettingsView(done: close)
-            HStack {
-                Text("Changes apply at once. Later, find them under Settings (Command-comma).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 16)
-                Button("Done", action: close)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .controlSize(.large)
-            .padding([.horizontal, .bottom], 20)
-        }
-        .frame(width: 460)
-    }
-
-    private func close() { store.settingUp = false }
 }
 
 /// Makes the app a regular one while one of its windows is open: with a

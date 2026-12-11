@@ -101,6 +101,9 @@ Give a JSON file with `--config`. The smallest one only names the sensors:
 { "sensors": { "A1B2": { "name": "Living room" }, "C3D4": { "name": "Balcony" } } }
 ```
 
+`"ignored": ["E5F6"]` next to `sensors` leaves a thermometer out, such as a
+neighbor's: it is neither shown nor recorded.
+
 With a `plan` the page draws your rooms instead of tiles. You draw it on
 the page: press **Edit layout**, then **Draw rooms**. Add rooms as
 rectangles and drag their corners, optionally over a picture of your floor
@@ -129,8 +132,8 @@ Bluetooth and keeps their history in SQLite on this Mac, in
 No server is needed, and the app does not use the network.
 
 The first start opens a welcome window. It asks for Bluetooth access, shows
-the thermometers as the app hears them, and leads to the main window with
-the settings open over it. If Bluetooth
+the thermometers as the app hears them, and leads to the floor plan
+editor. If Bluetooth
 was refused, the panel has a button to the right page of System Settings.
 After that the app stays in the menu bar; opening it again from Finder or
 Spotlight shows its window.
@@ -140,6 +143,9 @@ Spotlight shows its window.
   range of the thermometers.
 - Without a config file, every thermometer gets a square of its own. Draw
   the plan with **Edit Plan** (below), or load a `config.json` in Settings.
+- **Reset Everything…** in Settings, Advanced deletes the plan, the names and
+  all settings, and the recorded history if you ask for it. The app then
+  starts again as new.
 - There are no air conditioners: they need the air conditioner service,
   which only a server is pointed at.
 
@@ -154,6 +160,17 @@ it. Choose **Server**, type its address, such as `http://climate:8080`, and
 press **Connect**. The app keeps the address only if a thermopro-monitor
 answers there with everything the app needs. If not, it says what is wrong
 and goes on as before.
+
+#### Set up a server
+
+1. Take a computer that is always on and within Bluetooth range of the
+   thermometers, such as a Raspberry Pi, and start the server on it, with
+   Docker as in [Run it](#run-it).
+2. Open its address in a browser, `http://` with the computer's name or IP
+   address and `:8080`. The thermometers must show up.
+3. Draw the plan there and keep it in the config file, see
+   [Name the sensors and draw your home](#name-the-sensors-and-draw-your-home).
+4. Type the same address in the app.
 
 The server decides about air conditioners. With `--aircon-url` set on it,
 the app shows the units with all their controls (see
@@ -238,6 +255,8 @@ lives in the server's config file there.
 - **Trace Picture…** puts a picture of your floor plan under the rooms, to
   draw over it. Drag an empty spot to move it; the inspector sets its size
   and opacity. The picture stays on this Mac and is not part of the config.
+- Without a plan, the editor starts with a simple flat and a guide of four
+  steps above it. **Guide** in the toolbar shows or hides it.
 - **Use This Plan** (Command-S) keeps the plan and the names as the app's
   config file, after the same checks the server makes. Undo and Redo
   (Command-Z, Shift-Command-Z) step through the changes.
@@ -249,6 +268,10 @@ lives in the server's config file there.
   everyone in range, with no pairing. Each goes by the four characters on
   its display. Not sure which one it is? Hold it in your hand: in a minute or
   so its row lights up in the list.
+- A thermometer that was heard once stays in the list and on the plan, marked
+  as offline while it is silent. Its **…** menu ignores it, if it is a
+  neighbor's, or deletes it with its history. Ignored ones are neither shown
+  nor recorded; the list at the bottom brings them back.
 - Air conditioners in a server's config stay in the file and move with their
   rooms, but the editor does not show them: place them on the server's page.
 
@@ -319,6 +342,14 @@ without scanning.
 
 The frame format follows [thermopro-ble](https://github.com/Bluetooth-Devices/thermopro-ble)
 and bleparser (both MIT).
+
+## Trademarks and warranty
+
+This is an independent project. It is not affiliated with, endorsed by or
+supported by ThermoPro, TempPro or iTronics Co., Limited. ThermoPro is a
+trademark of its owner; the name only says which thermometers the program
+works with. Readings can be late, missing or wrong: do not rely on them for
+health, food or safety. There is no warranty, as the license says.
 
 ## License
 

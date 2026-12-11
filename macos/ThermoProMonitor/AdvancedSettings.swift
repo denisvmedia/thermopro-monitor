@@ -11,18 +11,28 @@ struct AdvancedSettings: View {
     @State private var check: Task<Void, Never>?
     @State private var problem: String?
     @State private var found: ServerInfo?
+    @State private var resetting = false
 
     /// The address on screen is the one in use.
     private var inUse: Bool { store.source == .server && url == store.serverURL }
 
     var body: some View {
         Section {
-            DisclosureGroup("Advanced", isExpanded: $open) {
+            DisclosureGroup(isExpanded: $open) {
                 Picker("Readings from", selection: $choice) {
                     ForEach(Source.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
                 if choice == .server { server }
+                LabeledContent("Start over") {
+                    Button("Reset Everything…", role: .destructive) { resetting = true }
+                }
+            } label: {
+                // The whole line opens it: the arrow alone is a small target.
+                Text("Advanced")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation { open.toggle() } }
             }
         }
         .onAppear {
@@ -38,6 +48,7 @@ struct AdvancedSettings: View {
             }
         }
         .onDisappear(perform: stop)
+        .sheet(isPresented: $resetting) { ResetSheet().environment(store) }
         .onChange(of: choice) {
             stop()
             problem = nil
@@ -49,11 +60,16 @@ struct AdvancedSettings: View {
         }
     }
 
+    private static let guide = URL(string: "https://github.com/denisvmedia/thermopro-monitor#set-up-a-server")!
+
     @ViewBuilder private var server: some View {
         TextField("Server address", text: $url, prompt: Text("http://climate:8080"))
             .autocorrectionDisabled()
             .disabled(check != nil)
             .onSubmit(connect)
+        Link(destination: Self.guide) {
+            Label("How to set up a server", systemImage: "arrow.up.forward.square")
+        }
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             status
             Spacer(minLength: 12)
@@ -82,7 +98,7 @@ struct AdvancedSettings: View {
             } else if inUse {
                 Label(found.map(summary) ?? "This server is in use.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.ok)
             } else {
-                Text("A thermopro-monitor that runs elsewhere. The history, the plan and the names then come from it.")
+                Text("For people who run the free thermopro-monitor server at home, on a Raspberry Pi or another computer that is always on. The history, the plan and the names then come from it.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -119,5 +135,51 @@ struct AdvancedSettings: View {
     private func stop() {
         check?.cancel()
         check = nil
+    }
+}
+
+/// The last question before everything is gone.
+struct ResetSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var history = false
+    @State private var working = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(.red)
+                .accessibilityHidden(true)
+            Text("Reset everything?").font(.largeTitle.weight(.bold))
+            Text("This deletes the floor plan, the names of the rooms and thermometers, the server's address and sign-in, and all settings on this Mac. **It cannot be undone.**")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Also delete the recorded history", isOn: $history)
+            Text(history ? "Every temperature and humidity recorded on this Mac will be gone." : "The recorded temperatures and humidity stay.")
+                .font(.callout)
+                .foregroundStyle(history ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            Text("The app then restarts as if it were new. A server and its data are not touched.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                // Return cancels: the safe answer is the easy one.
+                Button("Cancel") { dismiss() }.keyboardShortcut(.defaultAction)
+                Spacer()
+                Button("Reset and Restart", role: .destructive) {
+                    working = true
+                    store.reset(history: history)
+                }
+                .foregroundStyle(.red)
+            }
+            .controlSize(.large)
+            .disabled(working)
+        }
+        .padding(28)
+        .frame(width: 440)
+        .background(.red.opacity(0.06))
+        .onExitCommand { dismiss() }
     }
 }

@@ -237,7 +237,7 @@ impl Service {
             },
             names.len()
         );
-        let live = Live::new(names, o.known_only);
+        let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
         match o.scanner.as_str() {
             "local" => {
                 tokio::spawn(scanner::run(live.clone(), o.adapter.clone()));
@@ -284,6 +284,13 @@ impl Service {
         }
     }
 
+    /// Deletes a sensor's history and what was heard of it. One that still
+    /// sends comes back as a new sensor.
+    pub async fn forget(&self, sensor: &str) -> anyhow::Result<()> {
+        self.live.forget(sensor);
+        self.store.forget(sensor).await
+    }
+
     pub async fn sensors(&self) -> anyhow::Result<SensorsAnswer> {
         let mut names = self.live.names().clone();
         for s in self.store.sensors().await? {
@@ -296,6 +303,8 @@ impl Service {
         ids.extend(stored.iter().map(|s| s.sensor.clone()));
         ids.sort();
         ids.dedup();
+        // The store may have them from before they were ignored.
+        ids.retain(|id| !self.live.ignores(id));
         let sensors = ids
             .into_iter()
             .map(|id| {
@@ -371,6 +380,8 @@ impl Service {
         ids.extend(self.store.latest().await?.into_iter().map(|s| s.sensor));
         ids.sort();
         ids.dedup();
+        // The store may have them from before they were ignored.
+        ids.retain(|id| !self.live.ignores(id));
         let seconds = match span {
             Span::Seconds(s) => s.clamp(3600, MAX_SPAN),
             Span::All => {

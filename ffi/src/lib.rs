@@ -127,6 +127,16 @@ impl Monitor {
         serde_json::to_string(&scene).map_err(failed)
     }
 
+    /// Deletes a thermometer's history on this computer. One that still
+    /// sends comes back as new; to keep it out, put it under `ignored` in
+    /// the config. A server's history is not this app's to delete.
+    pub fn forget_sensor(&self, sensor: String) -> Result<(), MonitorError> {
+        match &self.source {
+            Source::Local(svc) => self.rt.block_on(svc.forget(&sensor)).map_err(failed),
+            Source::Server { .. } => Err(failed("only this computer's history can be deleted")),
+        }
+    }
+
     /// A sensor's chart between two Unix times in at most `points` steps,
     /// as JSON (`view::ChartData`), or `null` without readings.
     pub fn chart(

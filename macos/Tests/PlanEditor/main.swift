@@ -42,8 +42,8 @@ import CoreGraphics
     check(m.doc.sensors["ABCD"]?.name == "Garage", "a heard thermometer gets a name")
     m.place("ABCD")
     check(m.doc.sensors["ABCD"]!.placed, "placed")
-    m.unplace("ABCD"); m.forget("ABCD")
-    check(m.doc.sensors["ABCD"] == nil, "forgotten")
+    m.unplace("ABCD"); m.delete("ABCD")
+    check(m.doc.sensors["ABCD"] == nil, "deleted")
     m.updateRoom("bedroom", kind: "outside") { $0.outside = true }
     let json = try m.doc.json()
     let back = try PlanDoc.decode(json)
@@ -73,6 +73,37 @@ import CoreGraphics
     m.removeOutline()
     check(m.plan.outline.isEmpty && m.pick == nil, "walls removed")
     check(Geometry.gridStep([0, 0, 420, 300]) == 5 && Geometry.gridStep([0, 0, 1000, 700]) == 10, "grid steps")
+    // Heard before, ignored and deleted thermometers.
+    let k = PlanEditorModel(doc: PlanDoc())
+    k.recorded = ["A1B2", "C3D4", "E5F6"]
+    check(k.sensorIDs == ["A1B2", "C3D4", "E5F6"] && k.heard("A1B2") == nil, "offline ones stay in the list")
+    k.rename("A1B2", "Neighbor")
+    k.ignore("A1B2"); k.delete("C3D4")
+    check(k.sensorIDs == ["E5F6"], "ignored and deleted ones leave it")
+    let kj = String(decoding: try k.doc.json(), as: UTF8.self)
+    check(kj.contains("ignored") && kj.contains("Neighbor") && !kj.contains("deleted"), "what the file keeps of them")
+    k.undo()
+    check(k.sensorIDs == ["C3D4", "E5F6"] && k.doc.deleted.isEmpty, "a deletion undone")
+    k.stopIgnoring("A1B2")
+    check(k.sensorIDs.count == 3 && k.doc.sensors["A1B2"]?.name == "Neighbor", "shown again, with its name")
+
+    // The starter plan: only without a plan, and nothing to lose until changed.
+    let fresh = PlanEditorModel(doc: PlanDoc())
+    fresh.startIfEmpty()
+    check(fresh.plan.rooms.count == 5 && fresh.plan.outline.count == 4, "starter plan with outer walls: \(fresh.plan.outline)")
+    check(fresh.dirty && !fresh.unsaved && !fresh.canUndo && !fresh.shaped && !fresh.named, "untouched starter")
+    fresh.moveCorner("kitchen", 1, to: CGPoint(x: 950, y: 80)); fresh.endChange()
+    check(fresh.unsaved && fresh.shaped && !fresh.named, "starter shaped")
+    fresh.updateRoom("kitchen", kind: "name") { $0.name = "Study" }
+    check(fresh.named, "starter named")
+    fresh.clearPlan()
+    check(fresh.plan.rooms.isEmpty && fresh.plan.outline.isEmpty, "empty sheet")
+    fresh.undo()
+    check(fresh.plan.rooms.count == 5, "empty sheet undone")
+    let rooms = m.plan.rooms.count
+    m.startIfEmpty()
+    check(m.plan.rooms.count == rooms && m.starter == nil, "a plan of one's own stays")
+
     // The thermometer in the hand: it warms up fast, the others drift.
     func readings(_ a: Double, _ c: Double) -> [HeardSensor] {
         [("A1B2", a), ("C3D4", c)].map { HeardSensor(sensor: $0.0, name: $0.0, temperature: $0.1, humidity: 50, rssi: -60) }

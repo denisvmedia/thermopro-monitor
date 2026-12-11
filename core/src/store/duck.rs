@@ -71,6 +71,18 @@ impl Duck {
         .await
     }
 
+    pub async fn forget(&self, sensor: &str) -> Result<()> {
+        let sensor = sensor.to_string();
+        self.with(move |c| {
+            let tx = c.transaction()?;
+            tx.execute("DELETE FROM samples WHERE sensor = ?", params![sensor])?;
+            tx.execute("DELETE FROM sensors WHERE id = ?", params![sensor])?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn put_samples(&self, samples: &[Sample]) -> Result<()> {
         let samples = samples.to_vec();
         self.with(move |c| {

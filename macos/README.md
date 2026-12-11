@@ -59,6 +59,7 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | File | What it does |
 |---|---|
 | `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
+| `ThermoProMonitor/Legal.swift` | The notice that this is an independent app |
 | `ThermoProMonitor/Welcome.swift` | The first start: Bluetooth, the thermometers found, the way to Settings |
 | `ThermoProMonitor/AdvancedSettings.swift` | Settings, Advanced: a server, kept only after a check |
 | `ThermoProMonitor/Store.swift` | The chosen source and view; asks the core for scenes, sends air conditioner changes, keeps the sign-in session |

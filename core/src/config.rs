@@ -27,7 +27,7 @@
 //! sensor. The sensor key is the four hex digits on the display; the air
 //! conditioner key is its name as the air conditioner service reports it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -44,6 +44,10 @@ pub struct Config {
     pub sensors: BTreeMap<String, SensorPlace>,
     #[serde(default)]
     pub air_conditioners: BTreeMap<String, AcPlace>,
+    /// Thermometers to leave out everywhere, such as a neighbor's: their
+    /// readings are neither shown nor recorded.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub ignored: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,7 +130,18 @@ impl Config {
             };
             sensors.insert(short, place);
         }
-        let config = Config { sensors, ..raw };
+        let mut ignored = BTreeSet::new();
+        for id in raw.ignored {
+            let Some(short) = normalize_id(&id) else {
+                bail!("ignored ID {id:?} must be the four hex digits on the display, such as A1B2");
+            };
+            ignored.insert(short);
+        }
+        let config = Config {
+            sensors,
+            ignored,
+            ..raw
+        };
         config.check()?;
         Ok(config)
     }
@@ -174,6 +189,7 @@ impl Config {
     pub fn names(&self) -> BTreeMap<String, String> {
         self.sensors
             .iter()
+            .filter(|(id, _)| !self.ignored.contains(*id))
             .map(|(id, s)| (id.clone(), s.name.clone().unwrap_or_else(|| id.clone())))
             .collect()
     }
@@ -191,6 +207,21 @@ mod tests {
         assert!(c.plan.is_some());
         assert!(!c.sensors.is_empty());
         assert!(c.names().values().all(|n| !n.is_empty()));
+    }
+
+    #[test]
+    fn ignored_sensors_have_no_name_and_survive_writing() {
+        let c = Config::parse(
+            r#"{"sensors": {"A1B2": {"name": "Hall"}, "C3D4": {}}, "ignored": ["a1:b2"]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.names().keys().collect::<Vec<_>>(), ["C3D4"]);
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains(r#""ignored":["A1B2"]"#), "{text}");
+        assert!(Config::parse(r#"{"ignored": ["hall"]}"#).is_err());
+        // Older servers refuse unknown keys, so an empty list is left out.
+        let text = serde_json::to_string(&Config::default()).unwrap();
+        assert!(!text.contains("ignored"), "{text}");
     }
 
     #[test]

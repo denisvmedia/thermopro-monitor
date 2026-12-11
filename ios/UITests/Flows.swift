@@ -39,6 +39,17 @@ final class Flows: XCTestCase {
         back.tap()
         wait(app.staticTexts["Now"], "now")
 
+        // Closer to the plan, along it, and back to all of it.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        app.pinch(withScale: 2.5, velocity: 2)
+        let whole = app.buttons["Show the whole plan"]
+        wait(whole, "the plan up close")
+        middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.36)))
+        try picture("\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone")-zoomed")
+        XCTAssertFalse(app.buttons["Back to the list"].exists, "a drag chooses no room")
+        whole.tap()
+        XCTAssertTrue(whole.waitForNonExistence(timeout: 10), "the whole plan again")
+
         // "Kitchen, Battery 100%, …" is the row; "Kitchen (9C0D): …" is the
         // pin as VoiceOver has it, which is not where it is drawn.
         let row = button("Kitchen,")

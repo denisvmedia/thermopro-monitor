@@ -155,11 +155,10 @@ struct Home: View {
         if let scene = store.scene {
             let height = max(height, 60)
             let fit = min(max(width, 60), height * scene.viewBox[2] / max(scene.viewBox[3], 1))
-            PlanView(scene: scene, width: fit, maxHeight: height, device: store.device) { d in
+            ZoomablePlan(scene: scene, width: fit, maxHeight: height, device: store.device) { d in
                 store.device = d == store.device ? nil : d
             }
             .frame(maxWidth: .infinity)
-            .accessibilityRepresentation { PlanForVoiceOver(scene: scene) }
             if scene.pins.isEmpty { Nothing() }
         } else if let problem = store.bluetooth {
             BluetoothProblem(text: problem).frame(minHeight: 160)
@@ -195,7 +194,7 @@ private struct LayerPicker: View {
 }
 
 /// The plan as VoiceOver reads it: its rooms with their readings.
-private struct PlanForVoiceOver: View {
+struct PlanForVoiceOver: View {
     let scene: PlanScene
     @Environment(Store.self) private var store
 

@@ -14,6 +14,8 @@ struct PlanView: View {
     /// The chosen device, marked on the plan; the summary in the menu bar
     /// panel marks none.
     var device: Device?
+    /// The part of the plan to show.
+    var zoom = PlanZoom.whole
     /// How small and how large the readings may get with the plan, and the
     /// smallest size of the rooms' names: a phone's plan is small, its text
     /// must not be.
@@ -34,7 +36,9 @@ struct PlanView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let m = Mapping(viewBox: scene.viewBox, size: geo.size)
+            let m = Mapping(viewBox: scene.viewBox, size: geo.size, zoom: zoom)
+            // A pin out of view must not take a tap there.
+            let near = CGRect(origin: .zero, size: geo.size).insetBy(dx: -30, dy: -20)
             let k = min(max(sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale, pins.lowerBound), pins.upperBound)
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in draw(&ctx, m) }
@@ -51,7 +55,7 @@ struct PlanView: View {
                         }
                     }
                 acLayer(m)
-                ForEach(scene.pins) { pin in
+                ForEach(scene.pins.filter { near.contains(CGPoint(x: m.x($0.at[0]), y: m.y($0.at[1]))) }) { pin in
                     PinView(pin: pin, selected: device == .sensor(pin.sensor))
                         .scaleEffect(k)
                         .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
@@ -230,11 +234,11 @@ struct Mapping {
     let dx: Double
     let dy: Double
 
-    init(viewBox: [Double], size: CGSize) {
+    init(viewBox: [Double], size: CGSize, zoom: PlanZoom = .whole) {
         self.viewBox = viewBox
-        scale = min(size.width / max(viewBox[2], 1), size.height / max(viewBox[3], 1))
-        dx = (size.width - viewBox[2] * scale) / 2
-        dy = (size.height - viewBox[3] * scale) / 2
+        scale = zoom.scale * min(size.width / max(viewBox[2], 1), size.height / max(viewBox[3], 1))
+        dx = size.width / 2 - viewBox[2] * scale * zoom.center.x
+        dy = size.height / 2 - viewBox[3] * scale * zoom.center.y
     }
 
     func x(_ v: Double) -> Double { dx + (v - viewBox[0]) * scale }

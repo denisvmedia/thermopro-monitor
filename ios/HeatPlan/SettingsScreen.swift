@@ -41,11 +41,23 @@ struct SettingsScreen: View {
                 }
                 if store.source == .local {
                     Section("History") {
-                        if let file = store.historyFile {
+                        if !store.full, !store.demo {
+                            NavigationLink { FullVersionScreen() } label: { Label("Export as CSV", systemImage: "lock") }
+                        } else if let file = store.historyFile {
                             ShareLink(item: file, preview: SharePreview(HistoryFile.name)) { Label("Export as CSV", systemImage: "tablecells") }
                         }
                         Text("\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The app then reads the missed time from the models that remember it, the TP357S and TP358S, and sets their clock. With other models it stays empty in the charts.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    if store.full {
+                        LabeledContent("Full version", value: "Purchased")
+                    } else {
+                        NavigationLink { FullVersionScreen() } label: { Label("Full version", systemImage: "sparkles") }
+                        if store.thermometers.count > Store.freeThermometers {
+                            NavigationLink { ShownThermometers() } label: { Label("Thermometers shown", systemImage: "thermometer.medium") }
+                        }
                     }
                 }
                 Section {
@@ -116,7 +128,17 @@ private struct AdvancedScreen: View {
             } footer: {
                 Text("A server is for people who run the free thermopro-monitor at home, on a computer that is always on. The history, the plan and the names then come from it, with no empty time. Nothing else needs it.")
             }
-            if choice == .server { address }
+            if choice == .server {
+                if store.full {
+                    address
+                } else {
+                    Section {
+                        NavigationLink("Full version") { FullVersionScreen() }
+                    } footer: {
+                        Text("Reading a server is a part of the full version.")
+                    }
+                }
+            }
             Section {
                 Button(store.demo ? "Leave the example home" : "Look at an example home") {
                     store.showDemo(!store.demo)

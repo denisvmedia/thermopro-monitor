@@ -1,11 +1,15 @@
 import SwiftUI
 
 /// The app as the screenshots need it, from launch arguments:
-/// `-picture home|humidity|room|chart|editor|settings|welcome|ac|widgets` shows
+/// `-picture home|humidity|room|chart|editor|settings|welcome|ac|widgets|free|buy` shows
 /// that screen with the example home. `ios/scripts/screenshots.sh` uses it.
 @MainActor
 enum Pictures {
     static let screen = UserDefaults.standard.string(forKey: "picture")
+    /// The pictures have the full version, but for `free` and `buy`.
+    static var full: Bool? { screen.map { $0 != "free" && $0 != "buy" } }
+    /// The example has only four thermometers, so `free` shows two.
+    static var limit: Int? { screen == "free" ? 2 : nil }
 
     static var plan: PlanDoc {
         guard let b64 = UserDefaults.standard.string(forKey: "pictureConfig"), let data = Data(base64Encoded: b64) else { return PlanDoc() }

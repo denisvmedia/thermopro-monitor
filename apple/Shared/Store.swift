@@ -135,6 +135,31 @@ final class Store {
     }
     private(set) var serverURL: String
 
+    #if os(iOS)
+    /// Whether the person bought the full version (see Purchase).
+    var full: Bool {
+        didSet {
+            guard full != oldValue else { return }
+            UserDefaults.standard.set(full, forKey: "full")
+            // A refund: the server is a part of it.
+            if !full, source == .server { useBluetooth() } else { refresh() }
+        }
+    }
+    static let freeThermometers = 4
+    /// The thermometers to show without the full version. Empty: the app
+    /// takes those on the plan first.
+    var chosen = UserDefaults.standard.stringArray(forKey: "chosenThermometers") ?? [] {
+        didSet {
+            UserDefaults.standard.set(chosen, forKey: "chosenThermometers")
+            refresh()
+        }
+    }
+    /// All thermometers with readings, shown or not. Empty in the full version.
+    var thermometers: [PlanScene.Listed] { full ? [] : live?.thermometers ?? [] }
+    /// The example home shows everything.
+    private var limit: Int? { full || demo && Pictures.limit == nil ? nil : Pictures.limit ?? Self.freeThermometers }
+    #endif
+
     private(set) var monitor: Monitor?
     #if os(iOS)
     /// What the widgets were last told, and when (see `tellWidgets`).
@@ -179,6 +204,11 @@ final class Store {
         let url = UserDefaults.standard.string(forKey: "serverURL") ?? ""
         serverURL = url
         source = url.isEmpty ? .local : Source(rawValue: UserDefaults.standard.string(forKey: "source") ?? "") ?? .local
+        #if os(iOS)
+        let bought = Purchase.unlocked || Pictures.full ?? UserDefaults.standard.bool(forKey: "full")
+        full = bought
+        if !bought { source = .local }
+        #endif
         degrees = Degrees.current
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
@@ -267,6 +297,7 @@ final class Store {
         Self.deleteFiles(history: history)
         #if os(iOS)
         forgetWidgets()
+        chosen = []
         #endif
         demo = false
         serverURL = ""
@@ -281,6 +312,10 @@ final class Store {
         range = "86400"
         // The choices above were written down again.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        #if os(iOS)
+        // What was bought stays.
+        UserDefaults.standard.set(full, forKey: "full")
+        #endif
         firstRun = true
         restart()
     }
@@ -695,6 +730,12 @@ final class Store {
     private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
         var view = view
         view["fahrenheit"] = degrees == .fahrenheit
+        #if os(iOS)
+        if let limit {
+            view["limit"] = limit
+            view["chosen"] = chosen
+        }
+        #endif
         guard let monitor,
               let data = try? JSONSerialization.data(withJSONObject: view),
               let json = String(data: data, encoding: .utf8) else { return }

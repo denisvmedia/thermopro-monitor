@@ -18,6 +18,11 @@ A simulator has no Bluetooth, so reception can only be checked on a device.
 4. In Xcode: the HeatPlan target, **Signing & Capabilities**, **Automatically
    manage signing**, and your team. Pick the iPhone at the top and press Run.
 
+Such a build is the free version, and it can buy the full one only when the
+purchase exists in App Store Connect. To try everything before that, add
+`UNLOCKED` under Build Settings, **Active Compilation Conditions**. Never do
+it for a build that others get.
+
 XcodeGen writes the project anew, so the team has to be chosen again after
 each `xcodegen generate`.
 
@@ -51,6 +56,26 @@ own, and they share a folder with the app through an app group.
 5. In [App Store Connect](https://appstoreconnect.apple.com/apps), open the
    app and add the platform **iOS** (Add Platform, at the left).
 
+## Once: the purchase
+
+The app is free, and one purchase opens the full version: more than four
+thermometers, widgets, the CSV file and an own server.
+
+1. App Store Connect, **Business**: accept the agreement for paid apps and
+   fill in the bank and tax forms. Without it the app gets no price.
+2. The app, **In-App Purchases**, **+**: type **Non-Consumable**, product ID
+   `uk.vojt.denis.thermopro-monitor.full`, with a name, a description and the
+   price. Turn on Family Sharing if you want it: it cannot be turned off again.
+3. The review asks for a picture of the purchase: take `phone-buy.png` from
+   the `ios-screenshots` artifact. If it is not there, the test store of the
+   build machine did not answer: run the UI test `testPurchase` on a Mac with
+   Xcode 27.
+4. Add the purchase to the first version that you submit. Apple reviews the
+   first purchase only together with a version of the app.
+
+In a simulator, `ios/HeatPlan.storekit` stands in for the App Store, with a
+made-up price. In TestFlight a purchase costs nothing.
+
 ## Each release
 
 1. [Actions → iOS distribution](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ios-distribution.yml),
@@ -69,6 +94,8 @@ What to check on a device:
 - the app in the background for a while, then opened: the readings go on, and
   a TP357S or TP358S fills the empty span within a minute or two;
 - out of range of all thermometers;
+- the purchase, and **Restore purchase** after the app was deleted and
+  installed again;
 - the widgets on the home screen and the lock screen: they have the time of
   the last reading, and a tap opens the app;
 - the charts and the plan editor with fingers;
@@ -94,9 +121,14 @@ What to check on a device:
 > - See at once where it is warm, cold, damp or dry.
 > - Go back in time on the plan, and look closer in the charts.
 > - Dew point, water in the air and battery level for every thermometer.
-> - Widgets for the home screen and the lock screen.
-> - Degrees Celsius or Fahrenheit, and the whole history as a CSV file.
+> - Degrees Celsius or Fahrenheit.
+> - Widgets for the home screen and the lock screen (full version).
+> - The whole history as a CSV file (full version).
 > - Send your plan between your Mac, iPhone and iPad as a file.
+>
+> The free version shows up to four thermometers. One purchase, with no
+> subscription, opens the full version: as many thermometers as you have,
+> widgets, the CSV file, and your own thermopro-monitor server.
 >
 > Works with ThermoPro TP357, TP357S, TP358, TP358S, TP359, TP393 and similar.
 >
@@ -133,6 +165,9 @@ the made-up example home.
 > Advanced, "Look at an example home". Every screen works there except the
 > plan editor, which you reach with "Draw your floor plan" on the first
 > screen or the pencil button without the example.
+>
+> The purchase is in Settings, Full version. It opens more than four
+> thermometers, widgets, the CSV file and an own server.
 >
 > No account is needed. Optional, for people who run the open source
 > thermopro-monitor server at home: Settings, Advanced, Server. The app checks

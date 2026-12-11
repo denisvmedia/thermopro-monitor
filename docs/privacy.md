@@ -27,8 +27,14 @@ In the advanced settings you can point the app to a
 that you or someone you know runs. The app then exchanges readings and air
 conditioner commands with that server, and keeps the cookies of its sign-in
 page if it has one. Whoever runs the server is responsible for the data on
-it. The widgets ask the server too. Without a server the app makes no network
-connections.
+it. The widgets ask the server too. Without a server the app itself makes no
+network connections, except to the App Store for the purchase.
+
+## If you buy the full version
+
+Apple handles the purchase on the iPhone and iPad. The app asks the App Store
+only whether the full version was bought, and keeps the answer on your device.
+The developer does not learn who bought it.
 
 ## Deleting your data
 

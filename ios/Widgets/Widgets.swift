@@ -15,6 +15,7 @@ struct ReadingEntry: TimelineEntry {
     let date: Date
     let state: WidgetState?
     var sensor: String?
+    var locked = false
 }
 
 /// The readings the app left, or a server's newer ones.
@@ -48,7 +49,7 @@ enum Readings {
             if let heard { dates.append(heard.addingTimeInterval(HeardAt.old + 1)) }
             if let day = Calendar.current.nextDate(after: start, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime) { dates.append(day) }
         }
-        let entries = dates.filter { $0 >= start }.sorted().map { ReadingEntry(date: $0, state: state, sensor: sensor) }
+        let entries = dates.filter { $0 >= start }.sorted().map { ReadingEntry(date: $0, state: state, sensor: sensor, locked: data?.full == false) }
         // Without a server only the app has news, and it says so itself.
         return WidgetKit.Timeline(entries: entries, policy: data?.server == nil ? .never : .after(start.addingTimeInterval(30 * 60)))
     }
@@ -111,7 +112,7 @@ struct RoomProvider: AppIntentTimelineProvider {
 struct RoomWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "room", intent: ChooseRoom.self, provider: RoomProvider()) { e in
-            RoomContent(state: e.state, sensor: e.sensor, now: e.date)
+            RoomContent(state: e.state, sensor: e.sensor, now: e.date, locked: e.locked)
                 .containerBackground(.background, for: .widget)
                 .widgetURL(WidgetLink.url(e.sensor))
         }
@@ -126,7 +127,7 @@ struct RoomWidget: Widget {
 struct PlanWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "plan", provider: PlainProvider()) { e in
-            PlanContent(state: e.state, now: e.date)
+            PlanContent(state: e.state, now: e.date, locked: e.locked)
                 .containerBackground(.background, for: .widget)
                 .widgetURL(WidgetLink.url(nil))
         }
@@ -157,13 +158,13 @@ private struct LockWidgetView: View {
 
     var body: some View {
         switch family {
-        case .accessoryInline: LockContent(state: entry.state, now: entry.date, shape: .line)
+        case .accessoryInline: LockContent(state: entry.state, now: entry.date, shape: .line, locked: entry.locked)
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
-                LockContent(state: entry.state, now: entry.date, shape: .circle).padding(4)
+                LockContent(state: entry.state, now: entry.date, shape: .circle, locked: entry.locked).padding(4)
             }
-        default: LockContent(state: entry.state, now: entry.date, shape: .rectangle)
+        default: LockContent(state: entry.state, now: entry.date, shape: .rectangle, locked: entry.locked)
         }
     }
 }

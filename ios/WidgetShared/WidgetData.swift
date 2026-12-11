@@ -11,6 +11,12 @@ struct WidgetData: Codable, Sendable {
     /// come over Bluetooth: a widget cannot listen.
     var server: String?
     var fahrenheit: Bool
+    /// Widgets are a part of the full version. Without it there is no scene.
+    var full = true
+
+    static func locked(fahrenheit: Bool) -> WidgetData {
+        WidgetData(scene: "", seen: [:], server: nil, fahrenheit: fahrenheit, full: false)
+    }
 
     /// The folder the app and its widgets share. Nil in a build without
     /// signing.

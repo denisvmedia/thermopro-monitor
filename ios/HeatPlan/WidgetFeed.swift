@@ -7,12 +7,16 @@ extension Store {
     func tellWidgets(now: Bool = false) async {
         guard let monitor, !demo, WidgetData.folder != nil else { return }
         let server = source == .server ? serverURL : nil, fahrenheit = degrees == .fahrenheit
-        let key = "\(server ?? "") \(fahrenheit)"
+        let key = "\(full) \(server ?? "") \(fahrenheit)"
         guard now || key != widgetsKey || Date.now.timeIntervalSince(widgetsTold) >= 60 else { return }
         (widgetsKey, widgetsTold) = (key, .now)
+        guard full else {
+            WidgetData.locked(fahrenheit: fahrenheit).save()
+            return WidgetCenter.shared.reloadAllTimelines()
+        }
         let data = await Task.detached { try? WidgetData.read(monitor, server: server, fahrenheit: fahrenheit) }.value
         // The source may have changed meanwhile.
-        guard let data, self.monitor === monitor, !data.seen.isEmpty else { return }
+        guard let data, self.monitor === monitor, full, !data.seen.isEmpty else { return }
         data.save()
         WidgetCenter.shared.reloadAllTimelines()
     }

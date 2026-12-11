@@ -1,0 +1,27 @@
+{
+  "identifier": "6F0C1B52",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "9.99",
+      "familyShareable": true,
+      "internalID": "6F0C1B53",
+      "localizations": [
+        {
+          "description": "More thermometers, widgets, CSV and your own server",
+          "displayName": "Full version",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "uk.vojt.denis.thermopro-monitor.full",
+      "referenceName": "Full version",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {},
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

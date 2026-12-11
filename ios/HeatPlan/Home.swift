@@ -7,6 +7,7 @@ struct Home: View {
     @Binding var editing: Bool
     @Environment(Store.self) private var store
     @State private var settings = false
+    @State private var buying = Pictures.screen == "buy"
     @State private var zoom = PlanZoom.whole
     @AppStorage("panelSize") private var sheet = SheetSize.half
     /// One line, at the person's text size.
@@ -26,6 +27,12 @@ struct Home: View {
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .sheet(isPresented: $settings) { SettingsScreen().environment(store) }
+        .sheet(isPresented: $buying) {
+            NavigationStack {
+                FullVersionScreen()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { buying = false } } }
+            }
+        }
         .fullScreenCover(isPresented: $editing) { EditorScreen().environment(store) }
         .fullScreenCover(isPresented: $store.chartOpen) { ChartScreen().environment(store) }
         .sheet(isPresented: $store.signingIn) {

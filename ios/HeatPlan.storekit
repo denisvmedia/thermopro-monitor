@@ -13,7 +13,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "uk.vojt.denis.thermopro-monitor.full",
+      "productID": "uk.vojt.denis.thermopro_monitor.full",
       "referenceName": "Full version",
       "type": "NonConsumable"
     }

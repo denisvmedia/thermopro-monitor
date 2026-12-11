@@ -287,6 +287,10 @@ HeatPlan for iOS and iPadOS 17 or later has the same plan, timeline, charts
 and plan editor, made for fingers. It is in `ios/` and shares the Rust core
 and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 
+| The plan | One room | On an iPad |
+| --- | --- | --- |
+| <img src="docs/screenshots/ios-phone.png" alt="The iPhone app: the plan as a heat map, the last day under it, then the averages and the list of rooms" width="220"> | <img src="docs/screenshots/ios-room.png" alt="The kitchen on the iPhone: its temperature, humidity, dew point, water in air, battery and signal, and its chart" width="220"> | <img src="docs/screenshots/ios-pad.png" alt="The iPad app: the plan large, with the timeline and the list of rooms under it" width="360"> |
+
 - It listens to the thermometers over the device's own Bluetooth, with no
   server and no account. iOS lets it hear them **only while the app is open**.
   When you open it, it reads the time in between from the thermometers that

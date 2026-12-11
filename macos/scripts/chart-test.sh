@@ -7,5 +7,5 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 swiftc -swift-version 6 -o "$work/chart-test" \
-  "$here/Tests/Chart/main.swift" "$here/../apple/Shared/ChartModel.swift"
+  "$here/Tests/Chart/main.swift" "$here/../apple/Shared/ChartModel.swift" "$here/../apple/Shared/Degrees.swift"
 "$work/chart-test"

@@ -22,6 +22,11 @@ struct RoomList: View {
                     Divider()
                     row(.sensor(pin.sensor)) { thermometer(pin, scene) }
                 }
+                let hidden = store.thermometers.filter { !$0.shown }.count
+                if hidden > 0 {
+                    Divider()
+                    NavigationSheet(title: "\(hidden) more thermometer\(hidden == 1 ? "" : "s")") { ShownThermometers() }
+                }
                 ForEach(scene.airConditioners) { ac in
                     Divider()
                     row(.ac(ac.name)) {

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct HeatPlanApp: App {
     @State private var store = Store()
+    @State private var purchase = Purchase()
     @Environment(\.scenePhase) private var phase
 
     init() { Pictures.prepare() }
@@ -11,6 +12,8 @@ struct HeatPlanApp: App {
         WindowGroup {
             Root()
                 .environment(store)
+                .environment(purchase)
+                .onAppear { purchase.follow(store) }
                 .preferredColorScheme(store.appearance.scheme)
                 // A tap on a widget.
                 .onOpenURL { url in

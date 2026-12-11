@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// The app as a person uses it, in a simulator. It has no Bluetooth there,
@@ -109,6 +110,35 @@ final class Flows: XCTestCase {
         top().tap()
         wait(app.buttons["Show the chart large"], "half of the screen again")
         XCTAssertEqual(panel.value as? String, "Half of the screen")
+    }
+
+    /// The purchase opens what was closed, and a refund closes it again.
+    func testPurchase() throws {
+        let session = try SKTestSession(configurationFileNamed: "HeatPlan")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        defer { session.clearTransactions() }
+
+        app.launch()
+        // After another test the welcome may be over already.
+        if button("Not now").waitForExistence(timeout: 20) { button("Not now").tap() }
+        wait(app.buttons["Settings"], "the app")
+        app.buttons["Settings"].tap()
+        wait(button("Full version"), "the way to the full version")
+        button("Full version").tap()
+        wait(button("Buy for"), "the price")
+        try picture("\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone")-buy")
+        button("Buy for").tap()
+        wait(app.staticTexts["You have the full version. Thank you!"], "the full version")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let purchased = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Purchased' OR value CONTAINS 'Purchased'")).firstMatch
+        wait(purchased, "the purchase in the settings")
+
+        let bought = try XCTUnwrap(session.allTransactions().first)
+        try session.refundTransaction(identifier: bought.identifier)
+        wait(button("Full version"), "the free version after a refund")
+        XCTAssertFalse(purchased.exists)
     }
 
     /// Draws a plan, keeps it, finds it again, and starts over.

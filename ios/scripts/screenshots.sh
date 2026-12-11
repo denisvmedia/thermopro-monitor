@@ -116,6 +116,7 @@ shot "$phone" phone-room-dark room -appearance dark
 shot "$phone" phone-chart chart
 shot "$phone" phone-editor editor -pictureConfig "$config"
 shot "$phone" phone-settings settings
+shot "$phone" phone-free free
 shot "$phone" phone-widgets widgets
 shot "$phone" phone-widgets-dark widgets -appearance dark
 # shellcheck disable=SC2086 # several arguments

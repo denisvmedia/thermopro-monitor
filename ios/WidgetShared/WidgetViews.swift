@@ -30,6 +30,7 @@ struct HeardAt: View {
 
 /// Before the app has heard anything.
 struct NothingYet: View {
+    static let locked = "Widgets are a part of the full version of HeatPlan."
     var text = "Open HeatPlan to hear your thermometers."
 
     var body: some View {
@@ -47,9 +48,12 @@ struct RoomContent: View {
     let state: WidgetState?
     let sensor: String?
     let now: Date
+    var locked = false
 
     var body: some View {
-        if let state, let v = state.value(sensor) {
+        if locked {
+            NothingYet(text: NothingYet.locked)
+        } else if let state, let v = state.value(sensor) {
             let old = HeardAt.isOld(v.heard, now)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
@@ -86,9 +90,12 @@ struct RoomContent: View {
 struct PlanContent: View {
     let state: WidgetState?
     let now: Date
+    var locked = false
 
     var body: some View {
-        if let state {
+        if locked {
+            NothingYet(text: NothingYet.locked)
+        } else if let state {
             GeometryReader { geo in
                 let vb = state.scene.viewBox
                 let width = min(geo.size.height * vb[2] / max(vb[3], 1), geo.size.width * 0.66)
@@ -131,6 +138,7 @@ struct LockContent: View {
     let state: WidgetState?
     let now: Date
     let shape: Shape
+    var locked = false
 
     var body: some View {
         switch shape {
@@ -158,7 +166,7 @@ struct LockContent: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                Text("Open HeatPlan to hear your thermometers.").font(.caption)
+                Text(locked ? NothingYet.locked : "Open HeatPlan to hear your thermometers.").font(.caption)
             }
         }
     }

@@ -19,6 +19,14 @@ struct PlanScene: Decodable {
     let legend: Legend
     let timeline: Timeline?
     let panel: Panel?
+    /// All thermometers with readings, when the free version's limit is on.
+    let thermometers: [Listed]?
+
+    struct Listed: Decodable, Identifiable {
+        let id: String
+        let name: String
+        let shown: Bool
+    }
 }
 
 struct Room: Decodable, Identifiable {

@@ -80,6 +80,64 @@ struct Extra {
     /// False leaves the chart out: the app loads its own with `chart`.
     #[serde(default)]
     chart: Option<bool>,
+    /// Shows at most this many thermometers. The scene then has
+    /// `thermometers` with all of them, see [`Listed`].
+    #[serde(default)]
+    limit: Option<usize>,
+    /// The thermometers the person chose to show under the limit. Without
+    /// any, those on the plan go first.
+    #[serde(default)]
+    chosen: Vec<String>,
+}
+
+/// A thermometer with readings, and whether a limit leaves it in the scene.
+#[derive(serde::Serialize, Debug, PartialEq)]
+struct Listed {
+    id: String,
+    name: String,
+    shown: bool,
+}
+
+/// Takes the thermometers over the limit out of what a scene is built from.
+/// The chosen ones stay, or, without a choice, those on the plan and then the
+/// others. The history of all is still recorded.
+fn keep(input: &mut Input, config: &Value, limit: usize, chosen: &[String]) -> Vec<Listed> {
+    let room = |id: &str| config["sensors"][id]["room"].as_str();
+    let mut all: Vec<Listed> = input
+        .sensors
+        .sensors
+        .iter()
+        .filter(|s| s.reading.is_some())
+        .map(|s| {
+            let of_room = room(&s.sensor).and_then(|r| {
+                let rooms = config["plan"]["rooms"].as_array()?;
+                rooms.iter().find(|x| x["id"] == r)?["name"].as_str()
+            });
+            Listed {
+                id: s.sensor.clone(),
+                name: of_room
+                    .or(s.name.as_deref())
+                    .unwrap_or(&s.sensor)
+                    .to_string(),
+                shown: false,
+            }
+        })
+        .collect();
+    all.sort_by_key(|s| (room(&s.id).is_none(), s.id.clone()));
+    let picked = all.iter().any(|s| chosen.contains(&s.id));
+    for s in all
+        .iter_mut()
+        .filter(|s| !picked || chosen.contains(&s.id))
+        .take(limit)
+    {
+        s.shown = true;
+    }
+    let hidden = |id: &str| all.iter().any(|s| s.id == id && !s.shown);
+    input.sensors.sensors.retain(|s| !hidden(&s.sensor));
+    if let Some(t) = &mut input.timeline {
+        t.sensors.retain(|id, _| !hidden(id));
+    }
+    all
 }
 
 #[uniffi::export]
@@ -156,7 +214,12 @@ impl Monitor {
         let raw: Value = serde_json::from_str(&view_json).map_err(failed)?;
         let view: ViewIn = serde_json::from_value(raw.clone()).map_err(failed)?;
         let extra: Extra = serde_json::from_value(raw).unwrap_or_default();
-        let scene = self.rt.block_on(self.build(view, extra))?;
+        let (scene, all) = self.rt.block_on(self.build(view, extra))?;
+        let Some(all) = all else {
+            return serde_json::to_string(&scene).map_err(failed);
+        };
+        let mut scene = serde_json::to_value(&scene).map_err(failed)?;
+        scene["thermometers"] = serde_json::to_value(&all).map_err(failed)?;
         serde_json::to_string(&scene).map_err(failed)
     }
 
@@ -612,9 +675,14 @@ impl Monitor {
         }
     }
 
-    async fn build(&self, view: ViewIn, extra: Extra) -> Result<view::Scene, MonitorError> {
+    async fn build(
+        &self,
+        view: ViewIn,
+        extra: Extra,
+    ) -> Result<(view::Scene, Option<Vec<Listed>>), MonitorError> {
+        let config = self.get("/api/config").await?;
         let mut input = Input {
-            config: from(self.get("/api/config").await?)?,
+            config: from(config.clone())?,
             sensors: from(self.get("/api/sensors").await?)?,
             timeline: self
                 .get(&format!(
@@ -637,6 +705,9 @@ impl Monitor {
             history: None,
             view,
         };
+        let all = extra
+            .limit
+            .map(|n| keep(&mut input, &config, n, &extra.chosen));
         let sensor = view::Model::new(&input).panel_sensor();
         if let Some(sensor) = sensor.filter(|_| extra.chart != Some(false)) {
             let to = thermopro_core::live::now() as i64 + 1;
@@ -652,13 +723,63 @@ impl Monitor {
                 .map(from)
                 .transpose()?;
         }
-        Ok(view::scene(&input))
+        Ok((view::scene(&input), all))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limit_keeps_the_chosen_and_the_placed() {
+        let config = serde_json::json!({
+            "plan": { "rooms": [{ "id": "k", "name": "Kitchen" }] },
+            "sensors": { "C3D4": { "room": "k" }, "F0F0": { "name": "Never heard" } }
+        });
+        let make = || {
+            let sensor = |id: &str| {
+                serde_json::json!({ "sensor": id, "name": id, "reading":
+                { "temperature": 20.0, "humidity": 50.0, "seen": 1.0 } })
+            };
+            let mut sensors: Vec<_> = ["A1B2", "B7E1", "C3D4", "E5F6"].map(sensor).to_vec();
+            sensors.push(serde_json::json!({ "sensor": "F0F0", "name": "Never heard" }));
+            Input {
+                sensors: from(serde_json::json!({ "now": 2.0, "sensors": sensors })).unwrap(),
+                timeline: Some(
+                    from(serde_json::json!({ "from": 0.0, "to": 2.0, "step": 1.0,
+                        "sensors": { "A1B2": [], "B7E1": [], "C3D4": [], "E5F6": [] } }))
+                    .unwrap(),
+                ),
+                ..Default::default()
+            }
+        };
+        let shown = |all: &[Listed]| -> Vec<String> {
+            let shown = all.iter().filter(|s| s.shown);
+            shown.map(|s| s.id.clone()).collect()
+        };
+        let mut input = make();
+        let all = keep(&mut input, &config, 2, &[]);
+        assert_eq!(shown(&all), ["C3D4", "A1B2"]);
+        assert_eq!(all[0].name, "Kitchen");
+        // One without a reading takes no place and stays.
+        let left: Vec<_> = input
+            .sensors
+            .sensors
+            .iter()
+            .map(|s| &s.sensor[..])
+            .collect();
+        assert_eq!(left, ["A1B2", "C3D4", "F0F0"]);
+        assert_eq!(input.timeline.unwrap().sensors.len(), 2);
+
+        let all = keep(&mut make(), &config, 2, &["E5F6".into()]);
+        assert_eq!(shown(&all), ["E5F6"]);
+        // A chosen one that is gone is no choice.
+        let all = keep(&mut make(), &config, 2, &["D0D0".into()]);
+        assert_eq!(shown(&all), ["C3D4", "A1B2"]);
+        let all = keep(&mut make(), &config, 9, &[]);
+        assert_eq!(shown(&all).len(), 4);
+    }
 
     #[test]
     fn origin_drops_the_path() {

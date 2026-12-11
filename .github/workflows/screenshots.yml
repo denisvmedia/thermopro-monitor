@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# The runs are long: a newer push makes the older one useless.
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   screenshots:
     if: contains(github.event.pull_request.labels.*.name, 'ci-screenshots')

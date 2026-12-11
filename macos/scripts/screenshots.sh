@@ -75,6 +75,11 @@ shot mac-editor-first editor -snapshotConfig "$(printf '{}' | base64)"
 shot mac-small-window window -snapshotSize 1180x640 -snapshotDevice sensor:A1B2
 shot mac-small-editor editor -snapshotSize 1180x640 -snapshotConfig "$(printf '{}' | base64)"
 shot mac-settings settings
+# The free version, and what there is to buy. The price comes from the
+# App Store, which a build like this one does not have.
+shot mac-free-window window -snapshotFree YES
+shot mac-free-settings settings -snapshotFree YES
+shot mac-full-version full -snapshotFree YES
 # The fake services answer on this port, but are no thermopro-monitor.
 shot mac-settings-refused settings -snapshotServer http://127.0.0.1:19502
 shot mac-editor editor -snapshotConfig "$(base64 < examples/config.json | tr -d '\n')"

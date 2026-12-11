@@ -32,7 +32,7 @@ network connections, except to the App Store for the purchase.
 
 ## If you buy the full version
 
-Apple handles the purchase on the iPhone and iPad. The app asks the App Store
+Apple handles the purchase on the Mac, iPhone and iPad. The app asks the App Store
 only whether the full version was bought, and keeps the answer on your device.
 The developer does not learn who bought it.
 

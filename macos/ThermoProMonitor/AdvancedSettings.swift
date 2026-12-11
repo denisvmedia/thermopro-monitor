@@ -19,7 +19,13 @@ struct AdvancedSettings: View {
                     ForEach(Source.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
-                if choice == .server { address }
+                if choice == .server {
+                    if store.full {
+                        address
+                    } else {
+                        LabeledContent("Reading a server is a part of the full version.") { FullVersionButton("Full version…") }
+                    }
+                }
                 LabeledContent("Start over") {
                     Button("Reset everything…", role: .destructive) { resetting = true }
                 }

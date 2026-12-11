@@ -12,7 +12,11 @@ struct ExportHistory: View {
             VStack(alignment: .trailing) {
                 HStack {
                     if busy { ProgressView().controlSize(.small) }
-                    Button("Export as CSV…", action: save).disabled(busy || store.historyFile == nil)
+                    if store.full {
+                        Button("Export as CSV…", action: save).disabled(busy || store.historyFile == nil)
+                    } else {
+                        FullVersionButton("Export as CSV…", locked: true)
+                    }
                 }
                 if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
             }

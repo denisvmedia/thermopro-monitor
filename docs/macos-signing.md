@@ -8,7 +8,8 @@ This guide is for the two ways of giving the app to other people:
   Store Connect.
 - **Direct download**: the app is signed with Developer ID, notarized by
   Apple, and downloaded as a ZIP from GitHub Actions. You can attach that
-  ZIP to a GitHub release.
+  ZIP to a GitHub release. The purchase of the full version works only in an
+  app from the App Store, so this one stays the free version.
 
 Both need a paid Apple Developer account. Everything below is done once,
 and then again only when a certificate or key expires (see
@@ -267,7 +268,10 @@ Review Information, Notes** in App Store Connect, for example:
 > The app works on its own: it listens to ThermoPro Bluetooth thermometers
 > near the Mac and shows their readings. It needs no account and no server.
 >
-> Optional: people who run the open source thermopro-monitor server at home
+> The free version shows up to four thermometers. The purchase is in Settings,
+> Full version. It opens more thermometers, the CSV file and reading a server.
+>
+> Optional, in the full version: people who run the open source thermopro-monitor server at home
 > can read it instead. Open Settings, Advanced, choose Server, type the
 > address and press Connect. The app checks the address before it keeps it.
 > If the server controls air conditioners, the app shows them and their

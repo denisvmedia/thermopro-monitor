@@ -46,13 +46,12 @@ A local build is signed ad hoc and needs no Apple account. The App Store
 and the signed download get the same `Release` build with another signature,
 see `docs/macos-signing.md`.
 
-To try a server once without changing the saved settings, pass the
-settings as arguments:
+The purchase needs the App Store. In a run from Xcode, `ios/HeatPlan.storekit`
+stands in for it, and buying costs nothing. A build started in another way is
+the free version.
 
-```sh
-open "build/xcode/Build/Products/Debug/HeatPlan.app" \
-  --args -source server -serverURL http://climate:8080
-```
+A server needs the full version too: buy it in a run from Xcode, then connect
+in Settings, Advanced.
 
 ## Files
 
@@ -64,6 +63,8 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | `ThermoProMonitor/About.swift` | The About window, with the open source components and their licenses |
 | `ThermoProMonitor/Legal.swift` | The notice that this is an independent app |
 | `ThermoProMonitor/Welcome.swift` | The first start: Bluetooth, the thermometers found, the way to Settings |
+| `../apple/Shared/Purchase.swift` | The purchase, shared with the iPhone and iPad app |
+| `ThermoProMonitor/FullVersion.swift` | Settings, Full version: what there is to buy, and the thermometers the free version shows |
 | `ThermoProMonitor/AdvancedSettings.swift` | Settings, Advanced: a server, kept only after a check |
 | `ThermoProMonitor/Store.swift` | The chosen source and view; asks the core for scenes, sends air conditioner changes, keeps the sign-in session |
 | `ThermoProMonitor/PlanScene.swift` | The scene as Swift types |

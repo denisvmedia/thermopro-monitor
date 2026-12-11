@@ -10,6 +10,13 @@ struct MainWindow: View {
     @State private var size = CGSize(width: 1280, height: 820)
     @Environment(\.openWindow) private var openWindow
 
+    /// Within the screen too: macOS makes a sheet no wider than that and
+    /// cuts off the rest.
+    private var chartSize: CGSize {
+        let screen = NSScreen.main?.visibleFrame.size ?? size
+        return CGSize(width: max(min(size.width, screen.width) - 60, 800), height: max(min(size.height, screen.height) - 40, 440))
+    }
+
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
@@ -69,7 +76,7 @@ struct MainWindow: View {
         .sheet(isPresented: $store.chartOpen) {
             ChartSheet().environment(store)
                 // Nearly the whole window, as the page's full screen chart.
-                .frame(width: max(size.width - 60, 860), height: max(size.height - 40, 440))
+                .frame(width: chartSize.width, height: chartSize.height)
         }
         .navigationTitle(store.scene?.title ?? "HeatPlan")
         .navigationSubtitle(store.scene?.status ?? "")

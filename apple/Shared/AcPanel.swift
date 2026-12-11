@@ -9,6 +9,8 @@ struct AcPanel: View {
     let scene: PlanScene
     /// False for a snapshot: ImageRenderer draws no scroll views.
     var scrolls = true
+    /// False where the name already stands above.
+    var titled = true
 
     private static let modes: [(String, String, String)] = [
         ("AUTO", "Auto", "a.circle"), ("COOL", "Cool", "snowflake"), ("HEAT", "Heat", "sun.max"),
@@ -28,9 +30,11 @@ struct AcPanel: View {
     private var content: some View {
         let room = scene.rooms.first { $0.id == ac.room }?.name
         return VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ac.name).font(.title2.weight(.semibold))
-                    Text(room.map { "Air conditioner in \($0)" } ?? "Air conditioner").foregroundStyle(.secondary)
+                if titled {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ac.name).font(.title2.weight(.semibold))
+                        Text(room.map { "Air conditioner in \($0)" } ?? "Air conditioner").foregroundStyle(.secondary)
+                    }
                 }
                 if let unit = store.ac(ac.name) {
                     controls(unit, locked: !(store.acs?.canChange ?? false))

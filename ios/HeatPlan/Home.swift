@@ -7,6 +7,10 @@ struct Home: View {
     @Binding var editing: Bool
     @Environment(Store.self) private var store
     @State private var settings = false
+    @State private var zoom = PlanZoom.whole
+    @AppStorage("panelSize") private var sheet = SheetSize.half
+    /// One line, at the person's text size.
+    @ScaledMetric(relativeTo: .title) private var line = 76.0
 
     private enum Arrangement { case stack, side, desk }
 
@@ -42,19 +46,41 @@ struct Home: View {
     @ViewBuilder private func content(_ size: CGSize) -> some View {
         switch Self.arrangement(size) {
         case .stack:
-            VStack(spacing: 0) {
-                VStack(spacing: 10) {
-                    header(wide: false)
-                    notices.padding(.horizontal, 8)
-                    if store.device == nil { LayerPicker() }
-                    plan(width: size.width - 16, height: size.height * 0.46)
-                    if store.device == nil { timeline.padding(.horizontal, 8) }
+            if store.device == nil {
+                VStack(spacing: 0) {
+                    VStack(spacing: 10) {
+                        header(wide: false)
+                        notices.padding(.horizontal, 8)
+                        LayerPicker()
+                        plan(width: size.width - 16, height: size.height * 0.46)
+                        timeline.padding(.horizontal, 8)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 10)
+                    Card(below: true) { ScrollView { RoomList().padding(16) } }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 10)
-                Card(below: true) { ScrollView { lower.padding(16) } }
+            } else {
+                let heights: [SheetSize: Double] = [.small: line, .half: size.height * 0.52, .full: size.height]
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 10) {
+                        header(wide: false)
+                        notices.padding(.horizontal, 8)
+                        if sheet == .small { LayerPicker() }
+                        GeometryReader { geo in
+                            plan(width: geo.size.width, height: geo.size.height)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        if sheet == .small { timeline.padding(.horizontal, 8) }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 10)
+                    // Under the whole screen's panel the plan keeps its place.
+                    .frame(height: size.height - (sheet == .small ? line : size.height * 0.52))
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .accessibilityHidden(sheet == .full)
+                    DeviceSheet(size: $sheet, heights: heights)
+                }
             }
-            .animation(.snappy, value: store.device)
         case .side:
             let panel = min(max(size.width * 0.38, 310), 420)
             let low = size.height < 500
@@ -155,7 +181,7 @@ struct Home: View {
         if let scene = store.scene {
             let height = max(height, 60)
             let fit = min(max(width, 60), height * scene.viewBox[2] / max(scene.viewBox[3], 1))
-            ZoomablePlan(scene: scene, width: fit, maxHeight: height, device: store.device) { d in
+            ZoomablePlan(scene: scene, width: fit, maxHeight: height, device: store.device, zoom: $zoom) { d in
                 store.device = d == store.device ? nil : d
             }
             .frame(maxWidth: .infinity)
@@ -230,7 +256,7 @@ private struct Nothing: View {
 }
 
 /// A sheet of paper under or beside the plan.
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     /// It reaches the bottom of the screen, so only its top is round.
     let below: Bool
     @ViewBuilder let content: Content

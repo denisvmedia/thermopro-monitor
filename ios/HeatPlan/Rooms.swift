@@ -77,25 +77,36 @@ struct RoomList: View {
     }
 }
 
-/// The chosen room or air conditioner, with a button back to the list.
-struct Chosen: View {
+/// Everything about the chosen room or air conditioner.
+struct DeviceDetails: View {
+    /// False where the name already stands above.
+    var titled = false
     @Environment(Store.self) private var store
 
     var body: some View {
         @Bindable var store = store
-        ZStack(alignment: .topTrailing) {
-            if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
-                AcPanel(ac: ac, scene: scene, scrolls: false).padding(-20)
-            } else if case .sensor(let id) = store.device, let panel = store.scene?.panel, panel.sensor == id {
-                VStack(alignment: .leading, spacing: 14) {
-                    PanelContent(panel: panel, chart: store.chart, range: $store.range)
-                    if panel.silent == true {
-                        Text("It may be out of range, or its battery may be empty. Its history stays.").font(.footnote).foregroundStyle(.secondary)
-                    }
+        if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
+            AcPanel(ac: ac, scene: scene, scrolls: false, titled: titled).padding(-20)
+        } else if case .sensor(let id) = store.device, let panel = store.scene?.panel, panel.sensor == id {
+            VStack(alignment: .leading, spacing: 14) {
+                PanelContent(panel: panel, chart: store.chart, range: $store.range, titled: titled)
+                if panel.silent == true {
+                    Text("It may be out of range, or its battery may be empty. Its history stays.").font(.footnote).foregroundStyle(.secondary)
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 160)
             }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+        }
+    }
+}
+
+/// The chosen device beside the plan, with a button back to the list.
+struct Chosen: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            DeviceDetails(titled: true)
             Button {
                 store.device = nil
             } label: {

@@ -57,7 +57,8 @@ final class Flows: XCTestCase {
         row.tap()
         let large = app.buttons["Show the chart large"]
         wait(large, "the kitchen's chart")
-        if !large.isHittable { app.swipeUp() }
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.9))
+        if !large.isHittable { low.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.6))) }
         large.tap()
         wait(app.buttons["Done"], "the large chart")
         app.buttons["Week"].firstMatch.tap()
@@ -81,6 +82,33 @@ final class Flows: XCTestCase {
         wait(app.buttons["Leave"], "the way out of the example")
         app.buttons["Leave"].tap()
         wait(button("Draw your floor plan"), "the welcome again")
+    }
+
+    /// The room's panel: one line, half of the screen, all of it.
+    func testPanelSizes() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "beside the list on an iPad")
+        open("room", turned: false)
+        let panel = app.descendants(matching: .any)["Size of the panel"].firstMatch
+        wait(panel, "the panel")
+        XCTAssertEqual(panel.value as? String, "Half of the screen")
+        let top = { panel.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)) }
+        let up = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.08))
+        let down = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.97))
+
+        top().press(forDuration: 0.05, thenDragTo: up)
+        wait(app.buttons["Show the chart large"], "the chart")
+        XCTAssertEqual(panel.value as? String, "The whole screen")
+        try picture("phone-panel-full")
+
+        top().press(forDuration: 0.05, thenDragTo: down)
+        XCTAssertTrue(app.buttons["Show the chart large"].waitForNonExistence(timeout: 10), "one line has no chart")
+        XCTAssertEqual(panel.value as? String, "Readings only")
+        wait(app.buttons["Play the period"], "the timeline under the whole plan")
+        try picture("phone-panel-small")
+
+        top().tap()
+        wait(app.buttons["Show the chart large"], "half of the screen again")
+        XCTAssertEqual(panel.value as? String, "Half of the screen")
     }
 
     /// Draws a plan, keeps it, finds it again, and starts over.

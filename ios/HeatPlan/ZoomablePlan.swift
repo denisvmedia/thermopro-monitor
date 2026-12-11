@@ -7,8 +7,9 @@ struct ZoomablePlan: View {
     let width: Double
     let maxHeight: Double
     let device: Device?
+    /// Kept by the screen: the plan moves between its arrangements.
+    @Binding var zoom: PlanZoom
     let select: (Device) -> Void
-    @State private var zoom = PlanZoom.whole
     @State private var pinchedFrom: PlanZoom?
     /// The zoom and the finger's way when this drag began to count.
     @State private var draggedFrom: (zoom: PlanZoom, way: CGSize)?
@@ -42,7 +43,7 @@ struct ZoomablePlan: View {
                 }
             }
             // A room chosen in the list comes into view.
-            .onChange(of: device) { if zoom != .whole, let p = place, !zoom.shows(p) { zoom = zoom.centered(on: p) } }
+            .onChange(of: device, initial: true) { if zoom != .whole, let p = place, !zoom.shows(p) { zoom = zoom.centered(on: p) } }
             // Another plan starts whole.
             .onChange(of: scene.viewBox) { zoom = .whole }
     }

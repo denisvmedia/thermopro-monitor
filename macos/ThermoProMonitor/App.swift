@@ -49,12 +49,7 @@ struct ThermoProMonitorApp: App {
             }
         }
 
-        Window("History", id: ChartWindow.id) {
-            ChartWindow().environment(store).modifier(AppWindow())
-        }
-        .defaultSize(width: 1100, height: 720)
-
-        Window("Floor Plan", id: PlanEditorWindow.id) {
+        Window("Floor plan", id: PlanEditorWindow.id) {
             PlanEditorWindow().environment(store).modifier(AppWindow())
         }
         .defaultSize(width: 1440, height: 940)
@@ -77,7 +72,7 @@ struct SettingsView: View {
                 LabeledContent("Floor plan and names") {
                     VStack(alignment: .trailing) {
                         HStack {
-                            Button("Edit Floor Plan…") { openWindow(id: PlanEditorWindow.id) }
+                            Button("Edit floor plan…") { openWindow(id: PlanEditorWindow.id) }
                             Button("Choose config file…") { choosing = true }
                         }
                         Text("Draw the rooms and place the thermometers, or use a config.json. Without a plan, every thermometer gets a square of its own.")
@@ -91,6 +86,14 @@ struct SettingsView: View {
                 ForEach(Appearance.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+
+            Section {
+                OpenAtLogin()
+                if store.source == .local {
+                    Text("The app records only while it runs and the Mac is awake. Time when it does not stays empty in the charts.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
 
             Section("Menu bar") {
                 Toggle("Temperature", isOn: $store.menuTemperature)

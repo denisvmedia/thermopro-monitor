@@ -7,6 +7,7 @@ struct MainWindow: View {
     static let id = "main"
     @Environment(Store.self) private var store
     @State private var inspector = true
+    @State private var size = CGSize(width: 1280, height: 820)
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -47,7 +48,7 @@ struct MainWindow: View {
                         openWindow(id: PlanEditorWindow.id)
                     }
                 } label: {
-                    Label("Edit Plan", systemImage: "square.split.bottomrightquarter")
+                    Label("Edit plan", systemImage: "square.split.bottomrightquarter")
                         .labelStyle(.titleAndIcon)
                 }
                 .help(store.source == .server ? "Edit the floor plan on the server's page" : "Draw the floor plan and place the thermometers")
@@ -56,11 +57,17 @@ struct MainWindow: View {
                 Button {
                     inspector.toggle()
                 } label: {
-                    Label(inspector ? "Hide Device" : "Show Device", systemImage: "sidebar.trailing")
+                    Label(inspector ? "Hide device" : "Show device", systemImage: "sidebar.trailing")
                         .labelStyle(.titleAndIcon)
                 }
                 .help(inspector ? "Hide the device" : "Show the device")
             }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .sheet(isPresented: $store.chartOpen) {
+            ChartSheet().environment(store)
+                // Nearly the whole window, as the page's full screen chart.
+                .frame(width: max(size.width - 60, 860), height: max(size.height - 40, 440))
         }
         .navigationTitle(store.scene?.title ?? "HeatPlan")
         .navigationSubtitle(store.scene?.status ?? "")
@@ -129,6 +136,14 @@ struct DeviceList: View {
                             Spacer(minLength: 4)
                             Text(pin.text).monospacedDigit().foregroundStyle(pin.stale ? .secondary : .primary).fixedSize()
                             Text(pin.sub).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                            if let level = pin.battery.map({ Int($0) }) {
+                                Image(systemName: Battery.symbol(level))
+                                    .font(.caption)
+                                    // The selected row is blue: white reads better on it.
+                                    .foregroundStyle(selection == .sensor(pin.sensor) ? AnyShapeStyle(.primary) : AnyShapeStyle(Battery.color(level)))
+                                    .help("Battery: \(Battery.text(level))")
+                                    .accessibilityLabel("Battery \(Battery.text(level))")
+                            }
                         }
                         .tag(Device.sensor(pin.sensor))
                     }
@@ -317,14 +332,14 @@ struct AcPanel: View {
                     Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Sign Out") { store.signOut() }.controlSize(.small)
+                    Button("Sign out") { store.signOut() }.controlSize(.small)
                 }
             } else {
                 HStack {
                     Label("View only until you sign in.", systemImage: "lock")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Sign In…") { store.signingIn = true }
+                    Button("Sign in…") { store.signingIn = true }
                         .disabled(store.acs?.signIn == nil)
                 }
             }

@@ -2,16 +2,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The floor plan editor: rooms drawn over an optional picture of the
-/// plan, the thermometers placed in them, and the names. "Use This Plan"
+/// plan, the thermometers placed in them, and the names. "Use this plan"
 /// keeps the result as this app's config file, the same JSON the server
 /// reads.
 struct PlanEditorWindow: View {
     static let id = "plan-editor"
     @Environment(Store.self) private var store
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var model = PlanEditorModel(doc: PlanEditorWindow.current())
     @State private var message: String?
     @State private var guide = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The config this app uses now, or an empty one. For screenshots,
     /// `-snapshotConfig <base64 of a config>` gives one instead (plain
@@ -40,7 +40,10 @@ struct PlanEditorWindow: View {
                     .padding(.vertical, 8)
                     .background(.orange.opacity(0.12))
                 }
-                if guide { PlanGuide(model: model) { guide = false } }
+                if guide {
+                    PlanGuide(model: model) { guide = false }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 PlanCanvas(model: model)
                     .frame(minWidth: 560, minHeight: 260)
                 hint
@@ -49,10 +52,14 @@ struct PlanEditorWindow: View {
             // size, the window would otherwise wrap them letter by letter
             // and grow far past the screen.
             .frame(minWidth: 560)
+            // The guide slides from under the toolbar, and the drawing makes
+            // room for it.
+            .clipped()
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: guide)
             EditorInspector(model: model)
                 .frame(minWidth: 300, idealWidth: 330, maxWidth: 420)
         }
-        .navigationTitle("Floor Plan")
+        .navigationTitle("Floor plan")
         .navigationSubtitle(model.dirty ? "Edited" : "")
         .toolbar { toolbar }
         .task { await listen() }
@@ -60,7 +67,12 @@ struct PlanEditorWindow: View {
         .onAppear {
             model.load(Self.current(), asSaved: true)
             model.startIfEmpty()
-            guide = model.starter != nil
+            // A moment after the window, so it is seen coming.
+            if model.starter != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { guide = true }
+            } else {
+                guide = false
+            }
             if Screenshots.kind == "editor", let first = model.plan.rooms.first { model.pick = .room(first.id) }
         }
     }
@@ -90,14 +102,14 @@ struct PlanEditorWindow: View {
         }
         ToolbarItemGroup(placement: .principal) {
             Toggle(isOn: Bindable(model).drawing) {
-                Label("Draw Room", systemImage: "plus.square.dashed").labelStyle(.titleAndIcon)
+                Label("Draw room", systemImage: "plus.square.dashed").labelStyle(.titleAndIcon)
             }
             .help("Drag a rectangle on the plan to add a room")
             Toggle(isOn: Bindable(model).snap) {
-                Label("Snap to Grid", systemImage: "squareshape.split.3x3").labelStyle(.titleAndIcon)
+                Label("Snap to grid", systemImage: "squareshape.split.3x3").labelStyle(.titleAndIcon)
             }
             .help("Keep corners on the grid and on the corners of other rooms")
-            Button { tracePicture() } label: { Label("Trace Picture…", systemImage: "photo").labelStyle(.titleAndIcon) }
+            Button { tracePicture() } label: { Label("Trace picture…", systemImage: "photo").labelStyle(.titleAndIcon) }
                 .help("Put a picture of the floor plan under the rooms, to draw over it")
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -106,15 +118,15 @@ struct PlanEditorWindow: View {
             }
             .help("Show how to draw a plan, step by step")
             Menu {
-                Button("Open Config…") { openConfig() }
-                Button("Paste Config") { pasteConfig() }
+                Button("Open config…") { openConfig() }
+                Button("Paste config") { pasteConfig() }
                 Divider()
-                Button("Copy Config") { copyConfig() }
+                Button("Copy config") { copyConfig() }
             } label: {
                 Label("Config", systemImage: "doc.text").labelStyle(.titleAndIcon)
             }
             .help("Start from a config.json, or copy this one for a server")
-            Button("Use This Plan") { keep() }
+            Button("Use this plan") { keep() }
                 .keyboardShortcut("s", modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .help("Keep the plan and the names as this app's config (Command-S)")
@@ -148,7 +160,7 @@ struct PlanEditorWindow: View {
                     model.recorded.subtract(gone)
                     model.markSaved()
                     message = nil
-                    dismissWindow(id: Self.id)
+                    close()
                 } catch {
                     message = "The plan was not kept: \(Store.text(error))"
                 }
@@ -156,6 +168,13 @@ struct PlanEditorWindow: View {
         } catch {
             message = "The plan was not kept: \(Store.text(error))"
         }
+    }
+
+    /// Closes the window for good. `dismissWindow` would still ask about a
+    /// plan that was not kept: the question learns only with the next
+    /// drawing that it was.
+    private func close() {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(Self.id) == true }?.close()
     }
 
     private func openConfig() {
@@ -214,10 +233,10 @@ private struct KeepQuestion: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
             content.dismissalConfirmationDialog("Close without keeping the plan?", shouldPresent: unsaved) {
-                Button("Close Without Keeping", role: .destructive) {}
+                Button("Close without keeping", role: .destructive) {}
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your changes are lost. To keep them, press Use This Plan.")
+                Text("Your changes are lost. To keep them, press Use this plan.")
             }
         } else {
             content
@@ -238,7 +257,7 @@ private struct PlanGuide: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Turn this plan into your home").font(.headline)
                 if !model.plan.rooms.isEmpty {
-                    Button("Start from an Empty Sheet") { model.clearPlan() }
+                    Button("Start from an empty sheet") { model.clearPlan() }
                         .buttonStyle(.link)
                         .help("Remove all rooms. Undo brings them back.")
                 }
@@ -250,9 +269,9 @@ private struct PlanGuide: View {
             }
             HStack(alignment: .top, spacing: 16) {
                 step(1, "Shape the rooms", "Click a room, then drag it or its corners. Double-click a wall for a new corner.", done: model.shaped)
-                step(2, "Add and name them", "Draw Room adds one, the Delete key removes one. The name is on the right.", done: model.named)
+                step(2, "Add and name them", "Draw room adds one, the Delete key removes one. The name is on the right.", done: model.named)
                 step(3, "Place the thermometers", "Press Place in the list on the right, then drag the thermometer to its spot.", done: model.placedAny)
-                step(4, "Keep the plan", "Press Use This Plan, at the top right. You can change it at any time.", done: !model.dirty)
+                step(4, "Keep the plan", "Press Use this plan, at the top right. You can change it at any time.", done: !model.dirty)
             }
         }
         .padding(12)
@@ -622,17 +641,17 @@ private struct PlanSection: View {
         Section("Plan") {
             TextField("Title", text: Binding(get: { model.doc.title ?? "" }, set: { model.setTitle($0) }), prompt: Text("Thermometers"))
             HStack {
-                Button("Add Room") { model.addRoomInMiddle() }
-                Button("Fit to Plan") { model.fitToContent() }
+                Button("Add room") { model.addRoomInMiddle() }
+                Button("Fit to plan") { model.fitToContent() }
                     .disabled(model.doc.contentBounds == nil)
                     .help("Frame the drawing around the rooms and thermometers")
             }
             if model.plan.outline.isEmpty {
-                Button("Add Outer Walls") { model.outlineAroundRooms() }
+                Button("Add outer walls") { model.outlineAroundRooms() }
                     .disabled(model.plan.rooms.isEmpty)
                     .help("Draw the outer walls along the outside edge of the rooms")
             } else {
-                Button("Edit Outer Walls") { model.pick = .outline }
+                Button("Edit outer walls") { model.pick = .outline }
             }
         }
         if !model.plan.rooms.isEmpty {
@@ -670,15 +689,15 @@ private struct RoomSection: View {
                 Text("Down").tag(90.0)
             }
             if room.label != nil {
-                Button("Name in the Middle") { model.updateRoom(room.id, kind: "label") { $0.label = nil } }
+                Button("Name in the middle") { model.updateRoom(room.id, kind: "label") { $0.label = nil } }
             }
             LabeledContent("Corners", value: "\(room.points.count)")
             if case .corner(_, let k) = model.pick {
-                Button("Delete Corner") { model.deleteCorner(room.id, k) }
+                Button("Delete corner") { model.deleteCorner(room.id, k) }
                     .disabled(room.points.count <= 3)
             }
             HStack {
-                Button("Delete Room", role: .destructive) { model.deleteRoom(room.id) }
+                Button("Delete room", role: .destructive) { model.deleteRoom(room.id) }
                 Spacer()
                 Button("Done") { model.pick = nil }
             }
@@ -694,15 +713,15 @@ private struct OutlineSection: View {
     var body: some View {
         Section {
             LabeledContent("Corners", value: "\(model.plan.outline.count)")
-            Button("Redraw Around Rooms") { model.outlineAroundRooms() }
+            Button("Redraw around rooms") { model.outlineAroundRooms() }
                 .disabled(model.plan.rooms.isEmpty)
                 .help("Draw the outer walls again along the outside edge of the rooms")
             if case .outlineCorner(let k) = model.pick {
-                Button("Delete Corner") { model.deleteOutlineCorner(k) }
+                Button("Delete corner") { model.deleteOutlineCorner(k) }
                     .disabled(model.plan.outline.count <= 3)
             }
             HStack {
-                Button("Remove Outer Walls", role: .destructive) { model.removeOutline() }
+                Button("Remove outer walls", role: .destructive) { model.removeOutline() }
                 Spacer()
                 Button("Done") { model.pick = nil }
             }
@@ -754,7 +773,7 @@ private struct SensorsSection: View {
                             Text(id).font(.body.monospaced())
                             if let name = model.doc.sensors[id]?.name { Text(name).foregroundStyle(.secondary) }
                             Spacer()
-                            Button("Show Again") { model.stopIgnoring(id) }
+                            Button("Show again") { model.stopIgnoring(id) }
                         }
                     }
                 }
@@ -805,7 +824,7 @@ private struct SensorRow: View {
                         .help("Put it on the plan, in the picked room")
                 }
                 Menu {
-                    Button("Ignore This Thermometer") { model.ignore(id) }
+                    Button("Ignore this thermometer") { model.ignore(id) }
                     Divider()
                     Button("Delete…", role: .destructive) { deleting = true }
                 } label: {
@@ -846,7 +865,7 @@ private struct SensorRow: View {
         .confirmationDialog("Delete \(s?.name ?? id) and its history?", isPresented: $deleting) {
             Button("Delete", role: .destructive) { model.delete(id) }
         } message: {
-            Text("Its name, its place and all its recorded readings are deleted when you press Use This Plan. After that, it cannot be undone. A thermometer that is still in range comes back as a new one. To keep it out, ignore it instead.")
+            Text("Its name, its place and all its recorded readings are deleted when you press Use this plan. After that, it cannot be undone. A thermometer that is still in range comes back as a new one. To keep it out, ignore it instead.")
         }
         .listRowBackground(model.inHand == id ? Palette.warm.opacity(0.18) : model.pick == .sensor(id) ? Color.accentColor.opacity(0.15) : nil)
     }
@@ -866,7 +885,7 @@ private struct PictureSection: View {
                 Button { model.scalePicture(1.1) } label: { Image(systemName: "plus.magnifyingglass") }
                     .help("Larger")
             }
-            Button("Remove Picture", role: .destructive) { model.removePicture() }
+            Button("Remove picture", role: .destructive) { model.removePicture() }
         }
     }
 }

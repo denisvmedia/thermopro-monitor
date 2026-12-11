@@ -92,7 +92,7 @@ final class Store {
             chart.choose(range: range)
         }
     }
-    /// The chosen room's chart, in the panel and in the chart window.
+    /// The chosen room's chart, in the panel and large.
     let chart = ChartModel(range: UserDefaults.standard.string(forKey: "range") ?? "86400")
     /// The timeline's period: seconds, or "all".
     var span = UserDefaults.standard.string(forKey: "span") ?? "86400" {
@@ -118,6 +118,8 @@ final class Store {
     var acs: AcState?
     /// A failed change, shown in the air conditioner's panel.
     var acError: String?
+    /// Whether the chosen room's chart is open large, over the window.
+    var chartOpen = false
     /// Whether the sign-in sheet is open.
     var signingIn = false
     private var acLocal: [String: AcLocal] = [:]
@@ -335,6 +337,7 @@ final class Store {
 
     func restart() {
         monitor = nil
+        chartOpen = false
         dropAcSelection()
         live = nil
         scene = nil
@@ -750,7 +753,7 @@ final class Store {
             if case .ac(let name) = device, let ac = scene.airConditioners.first(where: { $0.name == name }) {
                 AcPanel(ac: ac, scene: scene, scrolls: false).frame(width: 400)
             } else if chart.sensor != nil {
-                HistoryChart(model: chart, range: .constant(range), mouse: false).padding(20).frame(width: 400)
+                HistoryChart(model: chart, range: .constant(range), mouse: false).environment(self).padding(20).frame(width: 400)
             }
         }
         .environment(self)

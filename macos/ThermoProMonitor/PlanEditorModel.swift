@@ -74,7 +74,7 @@ final class PlanEditorModel {
         if d.plan == nil { d.plan = PlanDoc.Plan(viewBox: [0, 0, 1000, 700]) }
     }
 
-    var dirty: Bool { doc != saved }
+    var dirty: Bool { !doc.same(as: saved) }
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !future.isEmpty }
     var plan: PlanDoc.Plan { doc.plan ?? PlanDoc.Plan(viewBox: [0, 0, 1000, 700]) }
@@ -141,7 +141,7 @@ final class PlanEditorModel {
     private(set) var starter: PlanDoc?
 
     /// Whether closing the editor would lose work.
-    var unsaved: Bool { dirty && doc != starter }
+    var unsaved: Bool { dirty && !(starter.map(doc.same) ?? false) }
 
     /// A simple flat to change into one's own, if there is no plan yet:
     /// easier than an empty sheet, and it shows what a plan is.

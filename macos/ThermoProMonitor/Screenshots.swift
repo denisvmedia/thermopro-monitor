@@ -20,7 +20,9 @@ enum Screenshots {
         switch kind {
         case "popover": popover(store)
         case "editor": window(PlanEditorWindow.id)
-        case "chart": window(ChartWindow.id)
+        case "chart":
+            store.chartOpen = true
+            window(MainWindow.id)
         case "welcome": window(WelcomeWindow.id, resize: false)
         case "settings": window("com_apple_SwiftUI_Settings", resize: false)
         default: window(MainWindow.id)
@@ -41,7 +43,7 @@ enum Screenshots {
             w.level = .floating
             NSApp.activate()
             w.makeKeyAndOrderFront(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { report(w.attachedSheet ?? w) }
         }
     }
 
@@ -116,7 +118,7 @@ struct ScreenshotOpener: ViewModifier {
             } else if Screenshots.kind == "editor" {
                 openWindow(id: PlanEditorWindow.id)
             } else if Screenshots.kind == "chart" {
-                openWindow(id: ChartWindow.id)
+                openWindow(id: MainWindow.id)
             } else if Screenshots.kind == "welcome" {
                 openWindow(id: WelcomeWindow.id)
             } else if Screenshots.kind == "settings" {

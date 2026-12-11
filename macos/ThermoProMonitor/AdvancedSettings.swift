@@ -25,7 +25,7 @@ struct AdvancedSettings: View {
                 .pickerStyle(.radioGroup)
                 if choice == .server { server }
                 LabeledContent("Start over") {
-                    Button("Reset Everything…", role: .destructive) { resetting = true }
+                    Button("Reset everything…", role: .destructive) { resetting = true }
                 }
             } label: {
                 // The whole line opens it: the arrow alone is a small target.
@@ -70,6 +70,7 @@ struct AdvancedSettings: View {
         Link(destination: Self.guide) {
             Label("How to set up a server", systemImage: "arrow.up.forward.square")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             status
             Spacer(minLength: 12)
@@ -168,7 +169,7 @@ struct ResetSheet: View {
                 // Return cancels: the safe answer is the easy one.
                 Button("Cancel") { dismiss() }.keyboardShortcut(.defaultAction)
                 Spacer()
-                Button("Reset and Restart", role: .destructive) {
+                Button("Reset and restart", role: .destructive) {
                     working = true
                     store.reset(history: history)
                 }

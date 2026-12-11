@@ -1773,6 +1773,7 @@
    "dot": "rgba(182,230,123,1)",
    "stale": false,
    "low_battery": false,
+   "battery": 100,
    "title": "Kitchen (9C0D)"
   },
   {
@@ -1787,6 +1788,7 @@
    "dot": "rgba(228,221,98,1)",
    "stale": false,
    "low_battery": false,
+   "battery": 100,
    "title": "Living room (A1B2)"
   },
   {
@@ -1801,6 +1803,7 @@
    "dot": "rgba(225,222,99,1)",
    "stale": false,
    "low_battery": false,
+   "battery": 100,
    "title": "B7E1 (B7E1)"
   },
   {
@@ -1815,6 +1818,7 @@
    "dot": "rgba(138,226,166,1)",
    "stale": false,
    "low_battery": true,
+   "battery": 1,
    "title": "Bedroom (C3D4), battery low"
   },
   {
@@ -1829,6 +1833,7 @@
    "dot": "rgba(82,78,189,1)",
    "stale": false,
    "low_battery": false,
+   "battery": 100,
    "title": "Balcony (E5F6)"
   }
  ],

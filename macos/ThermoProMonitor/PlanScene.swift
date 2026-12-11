@@ -55,6 +55,7 @@ struct Pin: Decodable, Identifiable {
     let dot: String
     let stale: Bool
     let lowBattery: Bool
+    let battery: Double?
     let title: String
 }
 

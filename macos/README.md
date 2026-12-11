@@ -59,6 +59,7 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | File | What it does |
 |---|---|
 | `ThermoProMonitor/App.swift` | The menu bar item, the windows and Settings |
+| `ThermoProMonitor/LoginItem.swift` | The switch that opens the app at login |
 | `ThermoProMonitor/Sizes.swift` | Keeps windows within a small screen |
 | `ThermoProMonitor/Legal.swift` | The notice that this is an independent app |
 | `ThermoProMonitor/Welcome.swift` | The first start: Bluetooth, the thermometers found, the way to Settings |
@@ -71,7 +72,7 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app" \
 | `ThermoProMonitor/PanelView.swift` | The chosen thermometer and its chart |
 | `ThermoProMonitor/HistoryChart.swift` | The history chart, and the mouse over it |
 | `ThermoProMonitor/ChartModel.swift` | What the chart shows: zoom, moving in time, loading |
-| `ThermoProMonitor/ChartWindow.swift` | The chosen room's history in a window of its own |
+| `ThermoProMonitor/ChartSheet.swift` | The chosen room's history, large over the window |
 | `ThermoProMonitor/AirConditioners.swift` | Air conditioner state and commands |
 | `ThermoProMonitor/SignIn.swift` | The server's sign-in page in a sheet |
 | `ThermoProMonitor/PlanEditor.swift` | The plan editor's window: the drawing and its drags, the inspector |

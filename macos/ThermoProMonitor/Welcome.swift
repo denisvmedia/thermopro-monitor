@@ -14,11 +14,12 @@ struct WelcomeWindow: View {
     @State private var slow = false
 
     var body: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
+        ScrollView {
+        VStack(spacing: 18) {
+            VStack(spacing: 6) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 112, height: 112)
+                    .frame(width: 84, height: 84)
                     .accessibilityHidden(true)
                 Text("HeatPlan").font(.largeTitle.weight(.semibold))
                 Text("for ThermoPro thermometers").foregroundStyle(.secondary)
@@ -28,24 +29,29 @@ struct WelcomeWindow: View {
                 }
                 .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 bluetooth
                 thermometers
                 step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home. Then put the thermometers where they are.") {}
+                step("power", "Keep it running", "The history is recorded only while the app runs and the Mac is awake.") {
+                    OpenAtLogin().toggleStyle(.switch).controlSize(.small).fixedSize()
+                }
             }
             HStack {
-                Button("Not Now") { finish(drawing: false) }
+                Button("Not now") { finish(drawing: false) }
                 Spacer()
-                Button("Draw Your Floor Plan") { finish(drawing: true) }
+                Button("Draw your floor plan") { finish(drawing: true) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
             Text(Legal.short).font(.caption).foregroundStyle(.tertiary)
         }
-        .padding(28)
+        .padding(24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        .modifier(AsTallAsNeeded())
         .task { await listen() }
         .onAppear {
             // The app was a menu bar app until now, and macOS may leave its

@@ -51,7 +51,7 @@ struct Popover: View {
 
     private var footer: some View {
         HStack {
-            Button("Open Window") { showWindow() }
+            Button("Open window") { showWindow() }
                 .keyboardShortcut(.defaultAction)
             Spacer()
             Button {

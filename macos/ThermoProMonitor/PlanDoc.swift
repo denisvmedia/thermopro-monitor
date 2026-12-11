@@ -138,6 +138,22 @@ struct PlanDoc: Codable, Equatable {
         }
     }
 
+    /// Whether two configs say the same. A text field that was entered and
+    /// left leaves an empty title or an empty entry behind, which is no
+    /// change to the person.
+    func same(as other: PlanDoc) -> Bool { tidy == other.tidy }
+
+    private var tidy: PlanDoc {
+        func blank(_ s: String?) -> Bool { s?.trimmingCharacters(in: .whitespaces).isEmpty ?? true }
+        var d = self
+        if blank(d.title) { d.title = nil }
+        for (id, s) in d.sensors {
+            if blank(s.name) { d.sensors[id]?.name = nil }
+            if d.sensors[id] == SensorPlace() { d.sensors[id] = nil }
+        }
+        return d
+    }
+
     static func decode(_ data: Data) throws -> PlanDoc {
         try JSONDecoder().decode(PlanDoc.self, from: data)
     }

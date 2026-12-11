@@ -8,8 +8,8 @@ import SwiftUI
 final class Purchase {
     static let id = "uk.vojt.denis.thermopro-monitor.full"
 
-    /// A build for the developer's own device has everything, see
-    /// docs/ios-release.md. The release script never makes one.
+    /// A build for the developer's own device has everything. The release
+    /// script never makes one.
     #if UNLOCKED
     static let unlocked = true
     #else

@@ -77,6 +77,43 @@ fn server_mode_builds_the_parity_scene() {
     }
 }
 
+/// The chart an app loads by itself is the scene's chart, with the water in
+/// grams and the extremes per slot; `chart: false` leaves the scene's out.
+#[test]
+fn the_chart_comes_apart_from_the_scene() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../parity/fixtures");
+    let mut charts = 0;
+    for entry in std::fs::read_dir(root).unwrap() {
+        let dir = entry.unwrap().path();
+        if !dir.join("api/history.json").exists() {
+            continue;
+        }
+        let monitor = Monitor::server(serve(dir.clone())).unwrap();
+        let mut view = read(&dir, "view.json");
+        let parse = |s: String| serde_json::from_str::<Value>(&s).unwrap();
+        let scene = parse(monitor.scene(view.to_string()).unwrap());
+        view["chart"] = false.into();
+        assert!(parse(monitor.scene(view.to_string()).unwrap())["chart"].is_null());
+        if scene["chart"].is_null() {
+            continue;
+        }
+        charts += 1;
+        let chart = parse(monitor.chart("A1B2".into(), 0, 10, 300).unwrap());
+        for (k, v) in scene["chart"].as_object().unwrap() {
+            assert_eq!(&chart[k], v, "{} {k}", dir.display());
+        }
+        let n = chart["n"].as_u64().unwrap() as usize;
+        for k in ["grams", "low", "high"] {
+            let a = chart[k].as_array().unwrap();
+            assert_eq!(a.len(), n);
+            for (v, t) in a.iter().zip(chart["temperature"].as_array().unwrap()) {
+                assert_eq!(v.is_null(), t.is_null(), "{k}");
+            }
+        }
+    }
+    assert!(charts > 0);
+}
+
 #[test]
 fn server_address_must_be_http() {
     assert!(Monitor::server("climate:8080".into()).is_err());

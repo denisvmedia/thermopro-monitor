@@ -79,6 +79,9 @@ struct Extra {
     /// The timeline's period in seconds, or "all"; default a day.
     #[serde(default)]
     span: Option<String>,
+    /// False leaves the chart out: the app loads its own with `chart`.
+    #[serde(default)]
+    chart: Option<bool>,
 }
 
 #[uniffi::export]
@@ -116,13 +119,28 @@ impl Monitor {
     }
 
     /// The scene, as JSON, for a view as JSON: `layer`, `idx`, `sel`,
-    /// `layout`, `heat_cols` (as in parity/README.md), `range` and `span`.
+    /// `layout`, `heat_cols` (as in parity/README.md), `range`, `span` and
+    /// `chart`.
     pub fn scene(&self, view_json: String) -> Result<String, MonitorError> {
         let raw: Value = serde_json::from_str(&view_json).map_err(failed)?;
         let view: ViewIn = serde_json::from_value(raw.clone()).map_err(failed)?;
         let extra: Extra = serde_json::from_value(raw).unwrap_or_default();
         let scene = self.rt.block_on(self.build(view, extra))?;
         serde_json::to_string(&scene).map_err(failed)
+    }
+
+    /// A sensor's chart between two Unix times in at most `points` steps,
+    /// as JSON (`view::ChartData`), or `null` without readings.
+    pub fn chart(
+        &self,
+        sensor: String,
+        from: i64,
+        to: i64,
+        points: i64,
+    ) -> Result<String, MonitorError> {
+        let history = self.rt.block_on(self.history(&sensor, from, to, points))?;
+        let data: view::HistoryAnswer = self::from(history)?;
+        serde_json::to_string(&view::chart_data(&data)).map_err(failed)
     }
 
     /// The JSON answer to a GET of one of the service's API paths, such as
@@ -408,16 +426,16 @@ impl Monitor {
         }
     }
 
-    async fn history(&self, sensor: &str, range: Option<&str>) -> Result<Value, MonitorError> {
-        let to = thermopro_core::live::now() as i64 + 1;
-        let from = match range {
-            Some("all") => 0,
-            Some(r) => to - r.parse::<i64>().unwrap_or(86_400),
-            None => to - 86_400,
-        };
+    async fn history(
+        &self,
+        sensor: &str,
+        from: i64,
+        to: i64,
+        points: i64,
+    ) -> Result<Value, MonitorError> {
         match &self.source {
             Source::Local(svc) => serde_json::to_value(
-                svc.history(sensor, Some(from), Some(to), Some(300))
+                svc.history(sensor, Some(from), Some(to), Some(points))
                     .await
                     .map_err(failed)?,
             )
@@ -425,7 +443,7 @@ impl Monitor {
             #[cfg(feature = "server")]
             Source::Server { .. } => {
                 self.get(&format!(
-                    "/api/history?sensor={sensor}&from={from}&to={to}&points=300"
+                    "/api/history?sensor={sensor}&from={from}&to={to}&points={points}"
                 ))
                 .await
             }
@@ -449,9 +467,16 @@ impl Monitor {
             history: None,
             view,
         };
-        if let Some(sensor) = view::Model::new(&input).panel_sensor() {
+        let sensor = view::Model::new(&input).panel_sensor();
+        if let Some(sensor) = sensor.filter(|_| extra.chart != Some(false)) {
+            let to = thermopro_core::live::now() as i64 + 1;
+            let start = match extra.range.as_deref() {
+                Some("all") => 0,
+                Some(r) => to - r.parse::<i64>().unwrap_or(86_400),
+                None => to - 86_400,
+            };
             input.history = self
-                .history(&sensor, extra.range.as_deref())
+                .history(&sensor, start, to, 300)
                 .await
                 .ok()
                 .map(from)

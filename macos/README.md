@@ -88,6 +88,8 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | `ThermoProMonitor/Popover.swift` | The menu bar panel, tiles, legend |
 | `ThermoProMonitor/Window.swift` | The window: sidebar, timeline, device panel, air conditioner panel |
 | `ThermoProMonitor/PanelView.swift` | The chosen thermometer and its chart |
+| `ThermoProMonitor/HistoryChart.swift` | The history chart, and the mouse over it |
+| `ThermoProMonitor/ChartModel.swift` | What the chart shows: zoom, moving in time, loading |
 | `ThermoProMonitor/ChartWindow.swift` | The chosen room's history in a window of its own |
 | `ThermoProMonitor/AirConditioners.swift` | Air conditioner state and commands |
 | `ThermoProMonitor/SignIn.swift` | The server's sign-in page in a sheet |
@@ -99,6 +101,7 @@ open "build/xcode/Build/Products/Debug/ThermoPro Monitor.app" \
 | `ThermoProMonitor/Bluetooth.swift` | Asks for Bluetooth access |
 | `scripts/rust.sh` | Builds `ffi/` for Xcode's architectures and generates the bindings |
 | `scripts/screenshots.sh` | Takes the docs' screenshots against made-up readings (`scripts/demo/`) |
+| `scripts/chart-test.sh` | Tests the chart's model with `Tests/Chart` |
 | `scripts/editor-test.sh` | Tests the plan editor's model with `Tests/PlanEditor`, in both builds |
 | `scripts/check-standalone.sh` | Builds the `AppStore` configuration and checks it has no network access |
 | `Icon/icon.svg` | The app icon: a floor plan in the heat map's colors, with a thermometer for the wall between the rooms |

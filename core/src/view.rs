@@ -336,6 +336,19 @@ pub struct Chart {
     pub water_range: String,
 }
 
+/// A chart to zoom and move in: the scene's chart, with what an app needs
+/// to fit the scales to the part on screen and to show one moment.
+#[derive(Debug, Clone, Serialize)]
+pub struct ChartData {
+    #[serde(flatten)]
+    pub chart: Chart,
+    /// Water in air in g/m³, per slot.
+    pub grams: Vec<Option<f64>>,
+    /// The lowest and the highest temperature of each slot.
+    pub low: Vec<Option<f64>>,
+    pub high: Vec<Option<f64>>,
+}
+
 // ---------- JavaScript-compatible numbers ----------
 
 /// `Math.round`: halves go up.
@@ -1552,6 +1565,31 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
         min: fmt(Some(lo), 1) + "° min",
         max: fmt(Some(hi), 1) + "° max",
         water_range,
+    })
+}
+
+/// [`chart`] with the water in grams and the extremes per slot.
+pub fn chart_data(data: &HistoryAnswer) -> Option<ChartData> {
+    let chart = chart(data)?;
+    let mut low = vec![None; chart.n];
+    let mut high = vec![None; chart.n];
+    let mut grams = vec![None; chart.n];
+    for b in &data.points {
+        let i = ((b.ts - data.from) / data.step)
+            .floor()
+            .min((chart.n - 1) as f64);
+        if i >= 0.0 {
+            let i = i as usize;
+            low[i] = Some(r4(b.temperature_min));
+            high[i] = Some(r4(b.temperature_max));
+            grams[i] = Some(r4(abs_hum(b.temperature, b.humidity)));
+        }
+    }
+    Some(ChartData {
+        chart,
+        grams,
+        low,
+        high,
     })
 }
 

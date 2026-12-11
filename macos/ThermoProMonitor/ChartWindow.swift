@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The chosen room's history in a window of its own, as the page's full
 /// screen chart: tall charts with a time axis and the reading under the
-/// pointer. The window can go full screen.
+/// pointer. The window can go full screen; Esc closes it.
 struct ChartWindow: View {
     static let id = "chart"
     @Environment(Store.self) private var store
@@ -10,8 +10,8 @@ struct ChartWindow: View {
     var body: some View {
         @Bindable var store = store
         Group {
-            if let chart = store.scene?.chart {
-                HistoryChart(chart: chart, range: $store.range, big: true)
+            if store.chart.sensor != nil {
+                HistoryChart(model: store.chart, range: $store.range, big: true)
                     .padding(20)
             } else {
                 ContentUnavailableView("No room chosen", systemImage: "chart.xyaxis.line",

@@ -97,7 +97,7 @@ struct MainWindow: View {
                 AcPanel(ac: ac, scene: scene)
                 #endif
             } else if case .sensor = store.device, let panel = store.scene?.panel {
-                PanelView(panel: panel, chart: store.scene?.chart, range: $store.range)
+                PanelView(panel: panel, chart: store.chart, range: $store.range)
             } else {
                 ContentUnavailableView("No device selected", systemImage: "sensor",
                                        description: Text("Click a thermometer or an air conditioner on the plan or in the sidebar."))

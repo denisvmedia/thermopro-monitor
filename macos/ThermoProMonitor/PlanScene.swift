@@ -19,7 +19,6 @@ struct PlanScene: Decodable {
     let legend: Legend
     let timeline: Timeline?
     let panel: Panel?
-    let chart: HistoryData?
 }
 
 struct Room: Decodable, Identifiable {
@@ -128,28 +127,6 @@ struct Panel: Decodable {
     let rssi: Int?
     let dewPoint: String?
     let water: String?
-}
-
-/// The history of the selected room's sensor, for its chart.
-struct HistoryData: Decodable {
-    let n: Int
-    /// The span the slots cover, in Unix seconds.
-    let from: Double
-    let to: Double
-    let temperature: [Double?]
-    let humidity: [Double?]
-    let water: [Double?]
-    /// The same series smoothed, to draw the lines.
-    let temperatureLine: [Double?]
-    let humidityLine: [Double?]
-    let waterLine: [Double?]
-    let lo: Double
-    let hi: Double
-    let hl: Double
-    let hh: Double
-    let min: String
-    let max: String
-    let waterRange: String
 }
 
 extension PlanScene {

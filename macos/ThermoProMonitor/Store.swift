@@ -73,9 +73,11 @@ final class Store {
     var range = UserDefaults.standard.string(forKey: "range") ?? "86400" {
         didSet {
             UserDefaults.standard.set(range, forKey: "range")
-            refresh()
+            chart.choose(range: range)
         }
     }
+    /// The chosen room's chart, in the panel and in the chart window.
+    let chart = ChartModel(range: UserDefaults.standard.string(forKey: "range") ?? "86400")
     /// The timeline's period: seconds, or "all".
     var span = UserDefaults.standard.string(forKey: "span") ?? "86400" {
         didSet {
@@ -140,9 +142,15 @@ final class Store {
             DispatchQueue.main.async { PlanEditorWindow.snapshot(store: self, to: path) }
             return
         }
+        chart.fetch = { [weak self] in try await self?.history($0, $1, $2) }
         restart()
         if UserDefaults.standard.string(forKey: "snapshot") != nil {
             windowOpen = true
+            // `-snapshotHover 0.4`: the pointer over the chart, as a part
+            // of its width.
+            if UserDefaults.standard.object(forKey: "snapshotHover") != nil {
+                chart.hover(UserDefaults.standard.double(forKey: "snapshotHover"))
+            }
             // `-snapshotDevice sensor:<id>` or `ac:<name>` chooses a device.
             if let d = UserDefaults.standard.string(forKey: "snapshotDevice"), let colon = d.firstIndex(of: ":") {
                 let v = String(d[d.index(after: colon)...])
@@ -150,8 +158,22 @@ final class Store {
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                self?.refresh()
+                self?.chart.refresh()
+            }
         }
+    }
+
+    /// The core's chart for a span of time.
+    private func history(_ sensor: String, _ span: TimeSpan, _ points: Int) async throws -> HistoryData? {
+        guard let monitor else { throw CancellationError() }
+        return try await Task.detached {
+            let json = try monitor.chart(sensor: sensor, from: Int64(span.from), to: Int64(span.to), points: Int64(points))
+            let d = JSONDecoder()
+            d.keyDecodingStrategy = .convertFromSnakeCase
+            return try d.decode(HistoryData?.self, from: Data(json.utf8))
+        }.value
     }
 
     /// The folder for the history database and the config, inside the
@@ -219,6 +241,7 @@ final class Store {
         error = nil
         bluetooth = nil
         bluetoothDenied = false
+        chart.clear()
         generation += 1
         switch source {
         case .local:
@@ -297,7 +320,7 @@ final class Store {
         // The window's scene is built ahead once, so the window opens with
         // its plan; after that only while it is open.
         guard windowOpen || scene == nil else { return }
-        var view: [String: Any] = ["layer": layer, "heat_cols": 96, "range": range, "span": span]
+        var view: [String: Any] = ["layer": layer, "heat_cols": 96, "chart": false, "span": span]
         if let idx { view["idx"] = idx }
         if let sel { view["sel"] = sel }
         // While the window's scene is being built, keep only the newest
@@ -308,12 +331,14 @@ final class Store {
         }
         windowBusy = true
         build(view) { scene in
+            self.chart.show(scene.panel?.sensor)
             self.scene = scene
             self.windowBusy = false
             if let next = self.windowPending {
                 self.windowPending = nil
                 self.windowBusy = true
                 self.build(next) { s in
+                    self.chart.show(s.panel?.sensor)
                     self.scene = s
                     self.windowBusy = false
                 }
@@ -603,6 +628,13 @@ final class Store {
         if Screenshots.kind != nil {
             return Screenshots.show(self)
         }
+        if chart.sensor != nil, !chart.loaded, tries < 20 {
+            Task {
+                await chart.load()
+                snapshot(scene, to: path, tries: tries + 1)
+            }
+            return
+        }
         let dark = UserDefaults.standard.bool(forKey: "snapshotDark")
         if UserDefaults.standard.bool(forKey: "snapshotLive") {
             return liveSnapshot(scene, to: path, dark: dark)
@@ -629,8 +661,8 @@ final class Store {
                 #else
                 Text(ac.name)
                 #endif
-            } else if let chart = scene.chart {
-                HistoryChart(chart: chart, range: .constant(range)).padding(20).frame(width: 400)
+            } else if chart.sensor != nil {
+                HistoryChart(model: chart, range: .constant(range), mouse: false).padding(20).frame(width: 400)
             }
         }
         .environment(self)

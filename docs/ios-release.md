@@ -19,9 +19,7 @@ A simulator has no Bluetooth, so reception can only be checked on a device.
    manage signing**, and your team. Pick the iPhone at the top and press Run.
 
 Such a build is the free version, and it can buy the full one only when the
-purchase exists in App Store Connect. To try everything before that, add
-`UNLOCKED` under Build Settings, **Active Compilation Conditions**. Never do
-it for a build that others get.
+purchase exists in App Store Connect.
 
 XcodeGen writes the project anew, so the team has to be chosen again after
 each `xcodegen generate`.
@@ -66,7 +64,7 @@ it on the others with the same Apple Account.
 1. App Store Connect, **Business**: accept the agreement for paid apps and
    fill in the bank and tax forms. Without it the app gets no price.
 2. The app, **In-App Purchases**, **+**: type **Non-Consumable**, product ID
-   `uk.vojt.denis.thermopro-monitor.full`, with a name, a description and the
+   `uk.vojt.denis.thermopro_monitor.full`, with a name, a description and the
    price. Turn on Family Sharing if you want it: it cannot be turned off again.
 3. The review asks for a picture of the purchase: take `phone-buy.png` from
    the `ios-screenshots` artifact. If it is not there, the test store of the

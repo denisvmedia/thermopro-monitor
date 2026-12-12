@@ -160,7 +160,7 @@ with open(path, "wb") as stream:
         "method": "app-store-connect", "destination": "export", "teamID": team,
         "signingStyle": "manual", "signingCertificate": identity,
         "provisioningProfiles": {bundle: profile, bundle + ".widgets": widgets},
-        # The build number comes from CI alone.
+        # Keep the build number selected for this release.
         "manageAppVersionAndBuildNumber": False,
     }, stream)
 PY

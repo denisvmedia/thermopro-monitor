@@ -388,7 +388,8 @@ Only connect to a thermometer you own. Save raw traces locally.";
                             .get(4..19)
                             .context("short legacy history packet")?;
                         let packet_index = u16::from_le_bytes([piece.value[1], piece.value[2]]);
-                        for (i, row) in data.chunks_exact(3).enumerate() {
+                        let (rows, _) = data.as_chunks::<3>();
+                        for (i, row) in rows.iter().enumerate() {
                             if row[..2] == [0xff, 0xff] {
                                 println!("record {packet_index}:{i} missing");
                             } else {

@@ -25,27 +25,48 @@ mod apple {
     use thermopro_core::{frame, live, memory};
     use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-    const USAGE: &str = "probe_history list
-probe_history inspect ID
-probe_history read ID MINUTES [--set-clock]
+    const USAGE: &str = "probe_history list [SECONDS]
+probe_history observe ID SECONDS
+probe_history inspect ID [HOLD_SECONDS]
+probe_history read ID MINUTES [--set-clock | --interrupt-after PACKETS]
 probe_history legacy ID day|week|year
 
-Inspect discovers GATT services without writes. Read tries the TP357S/TP358S
-protocol. The optional --set-clock writes the local time to this thermometer.
+An extended list reports advertisement counts. Observe prints live CSV
+readings for one thermometer without connecting.
+Inspect discovers GATT services without writes. Hold the connection for up to
+120 seconds to count advertisements. Read tries the TP357S/TP358S protocol.
+The optional --set-clock writes the local time to this thermometer.
+Use --interrupt-after to disconnect during a partial history response.
 Legacy tries the original TP357 protocol without writing the clock.
 Only connect to a thermometer you own. Save raw traces locally.";
 
+    enum Command<'a> {
+        List(Option<u64>),
+        Observe { id: String, seconds: u64 },
+        Probe { id: &'a str, operation: Operation },
+    }
+
     #[derive(Clone, Copy)]
     enum Operation {
-        Inspect,
-        Read { minutes: i64, set_clock: bool },
-        Legacy { opcode: u8, interval: i64 },
+        Inspect {
+            hold_seconds: u64,
+        },
+        Read {
+            minutes: i64,
+            set_clock: bool,
+            interrupt_after: Option<usize>,
+        },
+        Legacy {
+            opcode: u8,
+            interval: i64,
+        },
     }
 
     struct Seen {
         peripheral: Peripheral,
         model: String,
         rssi: Option<i16>,
+        advertisements: u64,
         newest: frame::Newest,
         live_reading: Option<(i64, frame::Frame)>,
     }
@@ -54,27 +75,57 @@ Only connect to a thermometer you own. Save raw traces locally.";
     pub async fn run() -> anyhow::Result<()> {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let request = match args.as_slice() {
+        let command = match args.as_slice() {
             [] | ["help" | "--help" | "-h"] => {
                 println!("{USAGE}");
                 return Ok(());
             }
-            ["list"] => None,
-            ["inspect", id] => Some((*id, Operation::Inspect)),
-            ["read", id, minutes] | ["read", id, minutes, "--set-clock"] => {
+            ["list"] => Command::List(None),
+            ["list", seconds] => Command::List(Some(seconds.parse()?)),
+            ["observe", id, seconds] => Command::Observe {
+                id: id.to_ascii_uppercase(),
+                seconds: seconds.parse()?,
+            },
+            ["inspect", id] => Command::Probe {
+                id,
+                operation: Operation::Inspect { hold_seconds: 0 },
+            },
+            ["inspect", id, seconds] => {
+                let hold_seconds = seconds.parse()?;
+                ensure!(
+                    (1..=120).contains(&hold_seconds),
+                    "hold must be between 1 and 120 seconds"
+                );
+                Command::Probe {
+                    id,
+                    operation: Operation::Inspect { hold_seconds },
+                }
+            }
+            ["read", id, minutes, options @ ..] => {
                 let minutes = minutes.parse()?;
                 ensure!(
                     (1..=memory::MOST).contains(&minutes),
                     "minutes must be between 1 and {}",
                     memory::MOST
                 );
-                Some((
-                    *id,
-                    Operation::Read {
+                let (set_clock, interrupt_after) = match options {
+                    [] => (false, None),
+                    ["--set-clock"] => (true, None),
+                    ["--interrupt-after", count] => {
+                        let count = count.parse()?;
+                        ensure!(count > 0, "packet count must be positive");
+                        (false, Some(count))
+                    }
+                    _ => bail!("{USAGE}"),
+                };
+                Command::Probe {
+                    id,
+                    operation: Operation::Read {
                         minutes,
-                        set_clock: args.len() == 4,
+                        set_clock,
+                        interrupt_after,
                     },
-                ))
+                }
             }
             ["legacy", id, period] => {
                 let (opcode, interval) = match *period {
@@ -83,9 +134,23 @@ Only connect to a thermometer you own. Save raw traces locally.";
                     "year" => (0xa8, 3600),
                     _ => bail!("legacy period must be day, week, or year"),
                 };
-                Some((*id, Operation::Legacy { opcode, interval }))
+                Command::Probe {
+                    id,
+                    operation: Operation::Legacy { opcode, interval },
+                }
             }
             _ => bail!("{USAGE}"),
+        };
+        let scan_seconds = match &command {
+            Command::List(Some(seconds)) | Command::Observe { seconds, .. } => *seconds,
+            _ => 15,
+        };
+        ensure!(scan_seconds > 0, "scan duration must be positive");
+        let observing = if let Command::Observe { id, .. } = &command {
+            println!("epoch,temperature_c,humidity");
+            Some(id.as_str())
+        } else {
+            None
         };
 
         let central = timeout(Duration::from_secs(8), Manager::new())
@@ -105,7 +170,10 @@ Only connect to a thermometer you own. Save raw traces locally.";
         .context("Bluetooth scan did not start")??;
 
         let mut seen: BTreeMap<String, Seen> = BTreeMap::new();
-        timeout(Duration::from_secs(15), async {
+        let scan_end = Instant::now()
+            .checked_add(Duration::from_secs(scan_seconds))
+            .context("scan duration is out of range")?;
+        timeout_at(scan_end, async {
             while let Some(event) = events.next().await {
                 let (id, manufacturer_data) = match event {
                     CentralEvent::ManufacturerDataAdvertisement {
@@ -138,10 +206,12 @@ Only connect to a thermometer you own. Save raw traces locally.";
                 let Some(model) = name.split_whitespace().next() else {
                     continue;
                 };
+                let observed = observing == Some(short_id.as_str());
                 let device = seen.entry(short_id).or_insert_with(|| Seen {
                     peripheral,
                     model: model.to_owned(),
                     rssi: None,
+                    advertisements: 0,
                     newest: frame::Newest::default(),
                     live_reading: None,
                 });
@@ -149,14 +219,21 @@ Only connect to a thermometer you own. Save raw traces locally.";
                     device.peripheral.id() == id,
                     "more than one thermometer advertises the same ID"
                 );
-                device.rssi = props.rssi;
+                if let Some(rssi) = props.rssi.filter(|&signal| signal != 127) {
+                    device.rssi = Some(rssi);
+                }
+                device.advertisements += 1;
                 if let Some(reading) = device
                     .newest
                     .of(&manufacturer_data)
                     .as_ref()
                     .and_then(frame::decode)
                 {
-                    device.live_reading = Some((live::now() as i64, reading));
+                    let epoch = live::now() as i64;
+                    if observed {
+                        println!("{epoch},{:.1},{}", reading.temperature, reading.humidity);
+                    }
+                    device.live_reading = Some((epoch, reading));
                 }
             }
             Ok::<_, anyhow::Error>(())
@@ -164,19 +241,31 @@ Only connect to a thermometer you own. Save raw traces locally.";
         .await
         .unwrap_or(Ok(()))?;
 
-        let result = if let Some((id, op)) = request {
-            let device = seen
-                .get(&id.to_ascii_uppercase())
-                .context("that thermometer did not advertise during the scan")?;
-            probe(&central, device, op).await
-        } else {
-            for (id, s) in &seen {
-                println!("{} {id} RSSI {:?}", s.model, s.rssi);
+        let result = match command {
+            Command::Probe { id, operation } => match seen.get(&id.to_ascii_uppercase()) {
+                Some(device) => probe(&central, device, operation).await,
+                None => Err(anyhow::anyhow!(
+                    "that thermometer did not advertise during the scan"
+                )),
+            },
+            Command::Observe { id, .. } => seen
+                .get(&id)
+                .and_then(|device| device.live_reading.as_ref())
+                .map(|_| ())
+                .context("no decoded live reading from that thermometer during the scan"),
+            Command::List(seconds) => {
+                for (id, s) in &seen {
+                    print!("{} {id} RSSI {:?}", s.model, s.rssi);
+                    if seconds.is_some() {
+                        print!(" advertisements {}", s.advertisements);
+                    }
+                    println!();
+                }
+                if seen.is_empty() {
+                    eprintln!("No supported thermometer advertised during the scan.");
+                }
+                Ok(())
             }
-            if seen.is_empty() {
-                eprintln!("No supported thermometer advertised during the scan.");
-            }
-            Ok(())
         };
         let _ = timeout(Duration::from_secs(5), central.stop_scan()).await;
         result
@@ -191,7 +280,7 @@ Only connect to a thermometer you own. Save raw traces locally.";
             Operation::Legacy { .. } => {
                 ensure!(d.model == "TP357", "the legacy probe is limited to TP357")
             }
-            Operation::Inspect => {}
+            Operation::Inspect { .. } => {}
         }
         let p = &d.peripheral;
         let result = async {
@@ -214,7 +303,7 @@ Only connect to a thermometer you own. Save raw traces locally.";
                     println!("  {} {:?}", ch.uuid, ch.properties);
                 }
             }
-            if !matches!(op, Operation::Inspect) {
+            if !matches!(op, Operation::Inspect { hold_seconds: 0 }) {
                 transfer_with_events(central, d, op).await?;
             }
             Ok(())
@@ -235,14 +324,20 @@ Only connect to a thermometer you own. Save raw traces locally.";
         let mut other_ads = 0;
         let start = Instant::now();
         let target = p.id();
-        let read = timeout(
-            Duration::from_secs(150),
-            transfer(p, op, device.live_reading),
-        );
+        let run = async {
+            match op {
+                Operation::Inspect { hold_seconds } => {
+                    sleep(Duration::from_secs(hold_seconds)).await;
+                    Ok(())
+                }
+                _ => transfer(p, op, device.live_reading).await,
+            }
+        };
+        let read = timeout(Duration::from_secs(150), run);
         tokio::pin!(read);
         let result = loop {
             tokio::select! {
-                result = &mut read => break result.context("transfer time limit")?,
+                result = &mut read => break result.context("transfer time limit").and_then(std::convert::identity),
                 event = events.next() => match event {
                     Some(CentralEvent::ManufacturerDataAdvertisement { id, .. }) if id == target => own_ads += 1,
                     Some(CentralEvent::ManufacturerDataAdvertisement { id, .. }) => {
@@ -261,8 +356,13 @@ Only connect to a thermometer you own. Save raw traces locally.";
                 }
             }
         };
+        let activity = if matches!(op, Operation::Inspect { .. }) {
+            "Connection hold"
+        } else {
+            "Transfer"
+        };
         println!(
-            "Transfer {:.2}s. Advertisements while connected: target {own_ads}, other thermometers {other_ads}",
+            "{activity} {:.2}s. Advertisements while connected: target {own_ads}, other thermometers {other_ads}",
             start.elapsed().as_secs_f64()
         );
         result
@@ -305,7 +405,9 @@ Only connect to a thermometer you own. Save raw traces locally.";
 
         let asked;
         match op {
-            Operation::Read { minutes, set_clock } => {
+            Operation::Read {
+                minutes, set_clock, ..
+            } => {
                 if set_clock {
                     send(p, write, &memory::set_clock(clock()?)).await?;
                     sleep(Duration::from_secs(1)).await;
@@ -320,12 +422,13 @@ Only connect to a thermometer you own. Save raw traces locally.";
                 asked = live::now() as i64;
                 send(p, write, &[opcode, 1, 0, opcode.rotate_left(4)]).await?;
             }
-            Operation::Inspect => unreachable!("checked before subscribing"),
+            Operation::Inspect { .. } => unreachable!("checked before subscribing"),
         }
         println!("Request epoch {asked}");
 
         let mut answer = memory::Answer::default();
         let mut legacy_count = 0;
+        let mut history_packets = 0;
         let mut started = false;
         let idle = Duration::from_secs(10);
         let mut deadline = Instant::now() + idle;
@@ -343,12 +446,26 @@ Only connect to a thermometer you own. Save raw traces locally.";
             }
             println!();
             match op {
-                Operation::Read { .. } => {
+                Operation::Read {
+                    interrupt_after, ..
+                } => {
                     started |= piece.value.starts_with(&[0xcc, 0xcc, 1]);
-                    if started && !(piece.value.len() == 7 && piece.value[0] == 0xc2) {
+                    let current_reading = piece.value.len() == 7
+                        && piece.value[0] == 0xc2
+                        && !piece.value.ends_with(&[0x66, 0x66]);
+                    let history = started && !current_reading;
+                    if history {
+                        history_packets += 1;
                         deadline = Instant::now() + idle;
                     }
                     if !answer.push(&piece.value) {
+                        if history && interrupt_after == Some(history_packets) {
+                            println!("Disconnecting after {history_packets} history packets");
+                            timeout(Duration::from_secs(5), p.disconnect())
+                                .await
+                                .context("disconnect timed out")??;
+                            bail!("history read deliberately interrupted");
+                        }
                         continue;
                     }
                     let records = answer.records().context("damaged history response")?;

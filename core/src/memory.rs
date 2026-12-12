@@ -293,15 +293,20 @@ impl Plan {
 mod tests {
     use super::*;
 
+    fn fixture_packets(fixture: &str) -> impl Iterator<Item = Vec<u8>> {
+        fixture.lines().map(|packet| {
+            (0..packet.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&packet[i..i + 2], 16).unwrap())
+                .collect()
+        })
+    }
+
     #[test]
     fn tp358s_returns_history_without_a_clock_write() {
         let mut answer = Answer::default();
         let mut complete = false;
-        for packet in include_str!("../tests/fixtures/tp358s-no-clock.hex").lines() {
-            let bytes: Vec<_> = (0..packet.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(&packet[i..i + 2], 16).unwrap())
-                .collect();
+        for bytes in fixture_packets(include_str!("../tests/fixtures/tp358s-no-clock.hex")) {
             assert!(!complete);
             complete = answer.push(&bytes);
         }
@@ -309,6 +314,19 @@ mod tests {
         let records = answer.records().unwrap();
         assert_eq!(records.len(), 120);
         assert!(records.iter().flatten().next().is_some());
+    }
+
+    #[test]
+    fn tp358s_interrupted_history_yields_no_records() {
+        let packets: Vec<_> =
+            fixture_packets(include_str!("../tests/fixtures/tp358s-interrupted.hex")).collect();
+        assert_eq!(packets.len(), 2);
+        assert!(packets[0].starts_with(&[0xcc, 0xcc, 0x01]));
+        let mut answer = Answer::default();
+        for packet in packets {
+            assert!(!answer.push(&packet));
+            assert!(answer.records().is_none());
+        }
     }
 
     const AT: Clock = Clock {

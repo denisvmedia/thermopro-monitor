@@ -95,13 +95,13 @@ struct MainWindow: View {
         Group {
             if store.full {
                 HStack(spacing: 4) {
-                    Text("Full version")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
                     Image(systemName: "checkmark")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(Palette.ok)
                         .accessibilityHidden(true)
+                    Text("Full version")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 FullVersionButton("Get full version…")

@@ -95,9 +95,10 @@ struct MainWindow: View {
         Group {
             if store.full {
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Palette.ok)
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.white, Palette.ok)
+                        .font(.system(size: 12))
                         .accessibilityHidden(true)
                     Text("Full version")
                         .font(.caption2)

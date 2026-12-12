@@ -191,6 +191,7 @@ struct AcPanel: View {
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
+        .accessibilityLabel(help)
         .help(help)
     }
 

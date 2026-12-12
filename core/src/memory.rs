@@ -257,6 +257,12 @@ impl Plan {
         self.next.get(sensor).is_none_or(|t| now >= *t)
     }
 
+    /// A manual clock update may make a history read possible again.
+    #[cfg(target_vendor = "apple")]
+    pub fn retry(&mut self, sensor: &str) {
+        self.next.remove(sensor);
+    }
+
     pub fn day_first(&self, sensor: &str) -> bool {
         !self.day.get(sensor).copied().unwrap_or(false)
     }

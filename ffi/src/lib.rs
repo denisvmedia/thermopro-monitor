@@ -162,6 +162,9 @@ impl Monitor {
                 known_only: false,
                 scanner: "local".into(),
                 adapter: None,
+                no_thermometer_history: false,
+                thermometer_history_database_url: None,
+                sync_thermometer_clocks: false,
                 aircon_url: None,
                 interval: 60,
             }))
@@ -192,6 +195,36 @@ impl Monitor {
         if let Source::Local(svc) = &self.source {
             svc.live.thermometer_clock_updates.send_replace(enabled);
         }
+    }
+
+    /// Progress of a local history read and whether the selected sensor can
+    /// receive an explicit clock update.
+    pub fn thermometer_status(&self, sensor: String) -> String {
+        match &self.source {
+            Source::Local(svc) => {
+                #[cfg(target_vendor = "apple")]
+                let can_set_clock = svc.live.can_set_clock_once(&sensor);
+                #[cfg(not(target_vendor = "apple"))]
+                let can_set_clock = false;
+                serde_json::json!({"history": svc.live.history_status(&sensor), "canSetClock": can_set_clock}).to_string()
+            }
+            Source::Server { .. } => "{}".into(),
+        }
+    }
+
+    /// Sends one clock update to the selected local thermometer.
+    pub fn set_thermometer_clock(&self, sensor: String) -> Result<(), MonitorError> {
+        #[cfg(target_vendor = "apple")]
+        if let Source::Local(svc) = &self.source {
+            return self
+                .rt
+                .block_on(svc.live.set_clock_once(&sensor))
+                .map_err(failed);
+        }
+        let _ = sensor;
+        Err(failed(
+            "A manual clock update requires this device's own Bluetooth scanner.",
+        ))
     }
 
     /// The app goes to the background, where a phone may stop it at any

@@ -88,10 +88,11 @@ impl Sqlite {
         Ok(())
     }
 
-    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<u64> {
         let mut tx = self.pool.begin().await?;
+        let mut added = 0;
         for s in samples {
-            sqlx::query(
+            added += sqlx::query(
                 "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (sensor, ts) DO NOTHING",
             )
@@ -102,10 +103,11 @@ impl Sqlite {
             .bind(s.battery.map(i16::from))
             .bind(s.rssi)
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
         }
         tx.commit().await?;
-        Ok(())
+        Ok(added)
     }
 
     pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {

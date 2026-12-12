@@ -10,17 +10,23 @@
 //! temperature in that ID, so a cached device collects entries and the newest
 //! cannot be told apart (see `frame`). After the removal, the next
 //! advertisement brings the device back with exactly one entry. The
-//! thermometers are never paired or connected. On Apple systems the app
-//! connects to read what they remember, see `memory`.
+//! Thermometers are connected one at a time for history reads, see `memory`.
+//! Only the device being read stays in BlueZ's cache during its connection.
 
 #[cfg(target_vendor = "apple")]
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+#[cfg(not(target_os = "linux"))]
 use std::time::Duration;
 
 use crate::live::Live;
 use crate::store::Store;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::run;
 
 /// Where to put what the thermometers remember, see `memory`.
 #[derive(Clone)]
@@ -28,74 +34,8 @@ pub struct Memory {
     pub store: Arc<Store>,
     /// Seconds between stored samples.
     pub interval: i64,
-}
-
-#[cfg(target_os = "linux")]
-pub async fn run(live: Arc<Live>, adapter: Option<String>, memory: Option<Memory>) {
-    // Reading the thermometers' memory is not built for BlueZ yet.
-    let _ = memory;
-    loop {
-        if let Err(e) = scan(&live, adapter.as_deref()).await {
-            tracing::error!("scanner: {e:#}");
-        }
-        live.scanning.store(false, Ordering::Relaxed);
-        // bluetoothd restarts, the adapter resets or powers off: try again.
-        tokio::time::sleep(Duration::from_secs(15)).await;
-    }
-}
-
-#[cfg(target_os = "linux")]
-async fn scan(live: &Live, adapter: Option<&str>) -> anyhow::Result<()> {
-    use bluer::{AdapterEvent, DiscoveryFilter, DiscoveryTransport};
-    use futures::StreamExt;
-
-    let session = bluer::Session::new().await?;
-    let adapter = match adapter {
-        Some(name) => session.adapter(name)?,
-        None => session.default_adapter().await?,
-    };
-    if !adapter.is_powered().await? {
-        anyhow::bail!("adapter {} is powered off", adapter.name());
-    }
-    adapter
-        .set_discovery_filter(DiscoveryFilter {
-            transport: DiscoveryTransport::Le,
-            duplicate_data: true,
-            ..Default::default()
-        })
-        .await?;
-    let mut events = adapter.discover_devices().await?;
-    live.scanning.store(true, Ordering::Relaxed);
-    tracing::info!("scanning on {}", adapter.name());
-    while let Some(event) = events.next().await {
-        let AdapterEvent::DeviceAdded(address) = event else {
-            continue;
-        };
-        let device = adapter.device(address)?;
-        let name = device.name().await.ok().flatten().unwrap_or_default();
-        let text = address.to_string();
-        // Every thermometer is decoded, so new ones can be found even with
-        // --known-only; Live decides what to record.
-        if !crate::frame::is_thermometer(&name) {
-            continue;
-        }
-        let data = device
-            .manufacturer_data()
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        let rssi = device.rssi().await.ok().flatten();
-        if let Some(f) = crate::frame::decode(&data) {
-            live.hear(&text, f, rssi, crate::live::now());
-        }
-        if !device.is_paired().await.unwrap_or(true)
-            && let Err(e) = adapter.remove_device(address).await
-        {
-            tracing::debug!("remove {text}: {e}");
-        }
-    }
-    anyhow::bail!("discovery stopped")
+    /// A separate scanner may fill the shared store for its registered sensors only.
+    pub only_stored_sensors: bool,
 }
 
 // On Apple systems a program sees no device addresses, so a sensor is known by the
@@ -206,6 +146,7 @@ async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
         if let Some(f) = last.and_then(|l| crate::frame::decode(&l)) {
             live.hear(&sensor, f, props.rssi, crate::live::now());
             if crate::memory::remembers(&name) && live.records(&sensor) {
+                live.note_clock_capable(&sensor);
                 let _ = seen.try_send((sensor, id));
             }
         }
@@ -259,13 +200,33 @@ async fn fill(
                 None => return,
             },
         };
-        if !plan.due(&sensor, crate::live::now()) {
+        let manual = live
+            .take_clock_request(&sensor)
+            .filter(|reply| !reply.is_closed());
+        if manual.is_none() && !plan.due(&sensor, crate::live::now()) {
             continue;
         }
         let _connection = connection.lock().await;
         let Ok(p) = central.peripheral(&id).await else {
+            if let Some(reply) = manual {
+                let _ = reply.send(Err(anyhow::anyhow!("The thermometer is out of range.")));
+            }
             continue;
         };
+        if let Some(reply) = manual {
+            let result = tokio::select! {
+                biased;
+                _ = clock_updates.changed() => Err(anyhow::anyhow!("The automatic clock setting changed.")),
+                _ = away.wait_for(|a| *a) => Err(anyhow::anyhow!("Clock update canceled while the app was inactive.")),
+                result = set_clock_once(&p, &live, &sensor, &reply) => result,
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(5), p.disconnect()).await;
+            if result.is_ok() {
+                plan.retry(&sensor);
+            }
+            let _ = reply.send(result);
+            continue;
+        }
         let read = tokio::select! {
             biased;
             _ = clock_updates.changed() => {
@@ -273,21 +234,13 @@ async fn fill(
                 None
             },
             _ = away.wait_for(|a| *a) => None,
-            read = fill_one(&memory, &plan, &p, &sensor, set_clock) => Some(read),
+            read = fill_one(&live, &memory, &sensor, plan.day_first(&sensor), async |count| {
+                ask(&p, count, set_clock).await
+            }) => Some(read),
         };
-        let now = crate::live::now();
         let idle = matches!(read, Some(Ok(None)));
-        match read {
-            Some(Ok(None)) => plan.nothing(&sensor, now),
-            Some(Ok(Some((rows, covered)))) => {
-                tracing::info!("{sensor}: {rows} minutes from its memory");
-                plan.done(&sensor, covered, now);
-            }
-            Some(Err(e)) => {
-                tracing::info!("{sensor}: its memory was not read: {e:#}");
-                plan.failed(&sensor, now);
-            }
-            None => {}
+        if let Some(read) = read {
+            finish_read(&live, &mut plan, &sensor, read);
         }
         if !idle {
             // Also takes back a connection that was never made.
@@ -296,19 +249,52 @@ async fn fill(
     }
 }
 
-/// Reads what is missing of one thermometer. Returns how many rows came and
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+type History = (Vec<Option<(f64, f64)>>, i64);
+
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+type HistoryResult = anyhow::Result<Option<(u64, bool)>>;
+
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+fn finish_read(live: &Live, plan: &mut crate::memory::Plan, sensor: &str, read: HistoryResult) {
+    let now = crate::live::now();
+    match read {
+        Ok(None) => plan.nothing(sensor, now),
+        Ok(Some((added, covered))) => {
+            live.history_reads.fetch_add(1, Ordering::Relaxed);
+            tracing::info!("{sensor}: added {added} rows from its memory");
+            plan.done(sensor, covered, now);
+        }
+        Err(e) => {
+            live.history_errors.fetch_add(1, Ordering::Relaxed);
+            tracing::info!("{sensor}: its memory was not read: {e:#}");
+            plan.failed(sensor, now);
+        }
+    }
+}
+
+/// Reads what is missing of one thermometer. Returns how many rows were added and
 /// whether that was all, or `None` when nothing is missing.
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
 async fn fill_one(
+    live: &Live,
     memory: &Memory,
-    plan: &crate::memory::Plan,
-    p: &btleplug::platform::Peripheral,
     sensor: &str,
-    set_clock: bool,
-) -> anyhow::Result<Option<(usize, bool)>> {
+    day_first: bool,
+    ask: impl AsyncFnOnce(i64) -> anyhow::Result<History>,
+) -> HistoryResult {
     use crate::memory;
 
     let store = &memory.store;
+    if memory.only_stored_sensors
+        && !store
+            .sensors()
+            .await?
+            .iter()
+            .any(|entry| entry.id == sensor)
+    {
+        return Ok(None);
+    }
     let now = crate::live::now() as i64;
     let oldest = now - memory::MOST * 60;
     let from = store.memory_read(sensor).await?.unwrap_or(0).max(oldest);
@@ -316,17 +302,22 @@ async fn fill_one(
     let Some(gap) = memory::first_gap(&times, from, now, memory.interval) else {
         return Ok(None);
     };
-    let (count, covered) = memory::count(gap, now, plan.day_first(sensor));
-    let (records, asked) = ask(p, count, set_clock).await?;
+    let (count, covered) = memory::count(gap, now, day_first);
+    let mut progress = live.reading_history(sensor);
+    let (records, asked) = ask(count).await?;
     let rows = memory::samples(sensor, &records, asked, memory.interval);
     // In parts, so that the app can read the store in between.
+    let mut added = 0;
     for part in rows.chunks(1000) {
-        store.add_samples(part).await?;
+        let count = store.add_samples(part).await?;
+        live.history_rows.fetch_add(count, Ordering::Relaxed);
+        added += count;
     }
     if covered {
         store.set_memory_read(sensor, asked).await?;
     }
-    Ok(Some((rows.len(), covered)))
+    progress.finished(covered);
+    Ok(Some((added, covered)))
 }
 
 /// Connects, asks for the newest `count` records, and returns them with the
@@ -336,47 +327,27 @@ async fn ask(
     p: &btleplug::platform::Peripheral,
     count: i64,
     set_clock: bool,
-) -> anyhow::Result<(Vec<Option<(f64, f64)>>, i64)> {
+) -> anyhow::Result<History> {
     use anyhow::Context;
     use btleplug::api::{Peripheral, WriteType};
     use futures::StreamExt;
     use tokio::time::{sleep, timeout};
 
-    use crate::memory::{self, Answer, Clock};
+    use crate::memory::{self, Answer};
 
-    // It needs an advertisement to connect, and many get lost.
-    timeout(Duration::from_secs(45), p.connect())
-        .await
-        .context("no connection")??;
-    timeout(Duration::from_secs(15), p.discover_services())
-        .await
-        .context("no services")??;
-    let chars = p.characteristics();
-    let find = |uuid: &str| {
-        chars
-            .iter()
-            .find(|c| c.uuid.to_string() == uuid)
-            .with_context(|| format!("no characteristic {uuid}"))
-    };
-    let (notify, write) = (find(memory::NOTIFY)?, find(memory::WRITE)?);
+    let (notify, write) = connect_history(p).await?;
     let mut notifications = p.notifications().await?;
-    timeout(Duration::from_secs(10), p.subscribe(notify))
+    timeout(Duration::from_secs(10), p.subscribe(&notify))
         .await
         .context("no notifications")??;
 
-    let clock = || Clock::local(crate::live::now() as i64).context("no local time");
     if set_clock {
-        p.write(
-            write,
-            &memory::set_clock(clock()?),
-            WriteType::WithoutResponse,
-        )
-        .await?;
+        write_clock(p, &write).await?;
         sleep(Duration::from_secs(1)).await;
     }
     let asked = crate::live::now() as i64;
-    for line in memory::request(clock()?, count) {
-        p.write(write, &line, WriteType::WithoutResponse).await?;
+    for line in memory::request(local_clock()?, count) {
+        p.write(&write, &line, WriteType::WithoutResponse).await?;
         sleep(Duration::from_millis(200)).await;
     }
     let mut answer = Answer::default();
@@ -393,6 +364,75 @@ async fn ask(
     Ok((records, asked))
 }
 
+#[cfg(target_vendor = "apple")]
+async fn connect_history(
+    p: &btleplug::platform::Peripheral,
+) -> anyhow::Result<(btleplug::api::Characteristic, btleplug::api::Characteristic)> {
+    use crate::memory;
+    use anyhow::Context;
+    use btleplug::api::Peripheral;
+    use tokio::time::timeout;
+
+    // It needs an advertisement to connect, and many get lost.
+    timeout(Duration::from_secs(45), p.connect())
+        .await
+        .context("no connection")??;
+    timeout(Duration::from_secs(15), p.discover_services())
+        .await
+        .context("no services")??;
+    let chars = p.characteristics();
+    let find = |uuid: &str| {
+        chars
+            .iter()
+            .find(|c| c.uuid.to_string() == uuid)
+            .cloned()
+            .with_context(|| format!("no characteristic {uuid}"))
+    };
+    Ok((find(memory::NOTIFY)?, find(memory::WRITE)?))
+}
+
+#[cfg(target_vendor = "apple")]
+fn local_clock() -> anyhow::Result<crate::memory::Clock> {
+    use anyhow::Context;
+    crate::memory::Clock::local(crate::live::now() as i64).context("no local time")
+}
+
+#[cfg(target_vendor = "apple")]
+async fn write_clock(
+    p: &btleplug::platform::Peripheral,
+    write: &btleplug::api::Characteristic,
+) -> anyhow::Result<()> {
+    use anyhow::Context;
+    use btleplug::api::{Peripheral, WriteType};
+    let bytes = crate::memory::set_clock(local_clock()?);
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        p.write(write, &bytes, WriteType::WithoutResponse),
+    )
+    .await
+    .context("clock write timed out")??;
+    Ok(())
+}
+
+#[cfg(target_vendor = "apple")]
+async fn set_clock_once(
+    p: &btleplug::platform::Peripheral,
+    live: &Live,
+    sensor: &str,
+    reply: &crate::live::ClockReply,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !reply.is_closed() && live.can_set_clock_once(sensor),
+        "The manual clock update expired or the setting changed."
+    );
+    let (_, write) = connect_history(p).await?;
+    anyhow::ensure!(
+        !reply.is_closed() && live.can_set_clock_once(sensor),
+        "The manual clock update expired or the setting changed."
+    );
+    write_clock(p, &write).await
+}
+
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
 pub async fn run(_live: Arc<Live>, _adapter: Option<String>, _memory: Option<Memory>) {
     let _ = (Ordering::Relaxed, Duration::ZERO);
@@ -400,4 +440,25 @@ pub async fn run(_live: Arc<Live>, _adapter: Option<String>, _memory: Option<Mem
         "Bluetooth scanning needs Linux with BlueZ, macOS or iOS; serving stored data only"
     );
     std::future::pending::<()>().await;
+}
+
+#[cfg(all(test, any(target_os = "linux", target_vendor = "apple")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_separate_history_store_only_reads_registered_sensors() {
+        let memory = Memory {
+            store: Arc::new(Store::open("sqlite::memory:").await.unwrap()),
+            interval: 60,
+            only_stored_sensors: true,
+        };
+        let live = Live::default();
+        let result = fill_one(&live, &memory, "A1B2", true, async |_| {
+            panic!("a sensor absent from the shared database must not be connected")
+        })
+        .await
+        .unwrap();
+        assert!(result.is_none());
+    }
 }

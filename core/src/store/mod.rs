@@ -150,10 +150,10 @@ impl Store {
         }
     }
 
-    /// Writes samples where there are none yet: a stored row stays.
-    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+    /// Returns the number of samples inserted without replacing stored rows.
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<u64> {
         if samples.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
         match self {
             Store::Sqlite(s) => s.add_samples(samples).await,
@@ -409,11 +409,12 @@ pub(crate) mod tests {
             rssi: None,
             ..sample("C3D4", ts, t)
         };
-        for _ in 0..2 {
-            store
+        for expected in [2, 0] {
+            let added = store
                 .add_samples(&[kept(120, 20.0), kept(60, 99.0), kept(0, 19.0)])
                 .await
                 .unwrap();
+            assert_eq!(added, expected);
         }
         assert_eq!(store.times("C3D4", 0).await.unwrap(), [0, 60, 120]);
         assert_eq!(store.times("C3D4", 60).await.unwrap(), [60, 120]);

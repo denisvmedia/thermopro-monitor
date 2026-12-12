@@ -34,12 +34,20 @@ struct Args {
     #[arg(long, env = "THERMOPRO_KNOWN_ONLY")]
     known_only: bool,
 
-    /// Where the readings come from: "local" (this host's Bluetooth, Linux
-    /// only), the URL of another instance's metrics port, or "none".
+    /// Where the readings come from: "local" (this host's Bluetooth), the
+    /// URL of another instance's metrics port, or "none".
     #[arg(long, env = "THERMOPRO_SCANNER", default_value = "local")]
     scanner: String,
 
-    /// On macOS, set supported thermometers' clocks before reading stored history.
+    /// Skip reads of stored history from thermometers on the local radio.
+    #[arg(long, env = "THERMOPRO_NO_THERMOMETER_HISTORY")]
+    no_thermometer_history: bool,
+
+    /// A shared database for recovered history when this host only scans.
+    #[arg(long, env = "THERMOPRO_HISTORY_DATABASE_URL")]
+    thermometer_history_database_url: Option<String>,
+
+    /// Set supported thermometers' clocks before reading stored history.
     #[arg(long, env = "THERMOPRO_SYNC_THERMOMETER_CLOCKS")]
     sync_thermometer_clocks: bool,
 
@@ -126,13 +134,13 @@ async fn main() -> Result<()> {
         known_only: args.known_only,
         scanner: args.scanner.clone(),
         adapter: args.adapter.clone(),
+        no_thermometer_history: args.no_thermometer_history,
+        thermometer_history_database_url: args.thermometer_history_database_url.clone(),
+        sync_thermometer_clocks: args.sync_thermometer_clocks,
         aircon_url: args.aircon_url.clone(),
         interval: args.interval,
     })
     .await?;
-    svc.live
-        .thermometer_clock_updates
-        .send_replace(args.sync_thermometer_clocks);
     let app = server::App { svc, control };
     if let Some(addr) = &args.metrics_listen {
         let listener = tokio::net::TcpListener::bind(addr)

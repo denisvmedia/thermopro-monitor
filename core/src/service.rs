@@ -3,7 +3,7 @@
 //! builds the answers of the API. The server binary serves these answers
 //! over HTTP; the macOS app asks for them directly.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -34,6 +34,12 @@ pub struct Options {
     /// "local", "none", or the URL of another instance's metrics port.
     pub scanner: String,
     pub adapter: Option<String>,
+    /// Skip automatic history reads from thermometers on the local radio.
+    pub no_thermometer_history: bool,
+    /// Optional shared store for recovered history in split scanner setups.
+    pub thermometer_history_database_url: Option<String>,
+    /// Allow the local scanner to set thermometer clocks on history reads.
+    pub sync_thermometer_clocks: bool,
     pub aircon_url: Option<String>,
     /// Seconds between stored samples.
     pub interval: i64,
@@ -74,6 +80,8 @@ pub struct LiveAnswer {
     pub scanning: bool,
     pub readings: Vec<Reading>,
     pub heard: Vec<Reading>,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub thermometer_history: HashMap<String, crate::live::HistoryStatus>,
 }
 
 #[derive(Serialize)]
@@ -111,6 +119,8 @@ pub struct HistoryAnswer {
     pub to: i64,
     pub step: i64,
     pub points: Vec<Bucket>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thermometer_history: Option<crate::live::HistoryStatus>,
     /// `[temperature, humidity]` per point, smoothed for drawing the line.
     /// The points keep the averages for the numbers.
     pub smooth: Vec<[f64; 2]>,
@@ -238,11 +248,25 @@ impl Service {
             names.len()
         );
         let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
+        live.thermometer_clock_updates
+            .send_replace(o.sync_thermometer_clocks);
         match o.scanner.as_str() {
             "local" => {
-                let memory = (o.database_url != "none").then(|| scanner::Memory {
-                    store: store.clone(),
+                let recovery_store = if o.no_thermometer_history {
+                    None
+                } else if let Some(url) = &o.thermometer_history_database_url {
+                    Some(Arc::new(
+                        Store::open(url)
+                            .await
+                            .context("opening the thermometer history database")?,
+                    ))
+                } else {
+                    (o.database_url != "none").then(|| store.clone())
+                };
+                let memory = recovery_store.map(|store| scanner::Memory {
+                    store,
                     interval: o.interval,
+                    only_stored_sensors: o.thermometer_history_database_url.is_some(),
                 });
                 tokio::spawn(scanner::run(live.clone(), o.adapter.clone(), memory));
             }
@@ -294,6 +318,7 @@ impl Service {
             scanning: self.scanning(),
             readings: self.live.readings(),
             heard: self.live.heard(now()),
+            thermometer_history: self.live.all_history_statuses(),
         }
     }
 
@@ -389,6 +414,7 @@ impl Service {
             step,
             smooth: smooth(&points, step),
             points,
+            thermometer_history: self.live.history_status(sensor),
         })
     }
 

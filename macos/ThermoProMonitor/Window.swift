@@ -94,14 +94,18 @@ struct MainWindow: View {
     private var editionFooter: some View {
         Group {
             if store.full {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Palette.ok)
-                        .accessibilityHidden(true)
-                    Text("Full version")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Divider().opacity(0.55)
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.white, Palette.ok)
+                            .font(.system(size: 10))
+                            .accessibilityHidden(true)
+                        Text("Full version")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 FullVersionButton("Get full version…")

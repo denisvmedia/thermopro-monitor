@@ -79,11 +79,15 @@ price is only for tests. In TestFlight a purchase costs nothing.
 ## Each release
 
 1. [Actions → iOS distribution](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/ios-distribution.yml),
-   **Run workflow** on main. With `upload` off, the signed `.ipa` is only an
-   artifact of the run. With it on, the build goes to App Store Connect.
+   **Run workflow** on main. Enter the version and a build number higher than
+   the latest upload for that version in App Store Connect, including builds
+   uploaded from Xcode. With `upload` off, the signed `.ipa` is only an artifact
+   of the run. With it on, the build goes to App Store Connect.
 2. After some minutes the build is in **TestFlight**. Install it on a small
    iPhone, a large iPhone and an iPad, next to real thermometers, and go
-   through the list below.
+   through the list below. For internal testing on iPhone or iPad, first
+   accept the invitation from Apple in TestFlight. If HeatPlan is already
+   listed, use **Update** and check the build number before testing the purchase.
 3. Choose the build in the version's page and submit it for review.
 
 What to check on a device:
@@ -134,11 +138,12 @@ What to check on a device:
 > Works with ThermoPro TP357, TP357S, TP358, TP358S, TP359, TP393 and similar.
 >
 > Good to know: an iPhone or iPad hears the thermometers only while the app is
-> open and they are in range. The TP357S and TP358S remember up to 20 days, and
-> HeatPlan reads the missed time from them when you open it; for that it sets
-> their clock. With other models the time in between stays empty in the
-> history. For them, use HeatPlan on a Mac that stays on, or the free open
-> source server.
+> open and they are in range. When you reopen HeatPlan, it can recover missed
+> readings from a thermometer's memory. We've tested this with the TP358S,
+> which stores up to 20 days of history. The TP357S is expected to work too
+> (best-effort support). HeatPlan sets the thermometer's clock before reading
+> its history. With other models, gaps remain in the history. For continuous
+> recording, use HeatPlan on a Mac that stays on or the free open-source server.
 >
 > HeatPlan is an independent app. It is not made or endorsed by ThermoPro,
 > which is a trademark of its owner. Do not rely on the readings for health,

@@ -8,6 +8,10 @@ on:
         description: App version, for example 0.1.0
         type: string
         required: true
+      build_number:
+        description: Build number greater than the latest upload for this version
+        type: string
+        required: true
       upload:
         description: Upload the build to App Store Connect (TestFlight)
         type: boolean
@@ -38,7 +42,7 @@ jobs:
     timeout-minutes: 90
     env:
       APP_VERSION: ${{ inputs.version }}
-      APP_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      APP_BUILD_NUMBER: ${{ inputs.build_number }}
       UPLOAD_TO_APP_STORE: ${{ inputs.upload }}
       APP_BUNDLE_ID: ${{ vars.MAS_BUNDLE_ID }}
       APP_TEAM_ID: ${{ vars.MAS_TEAM_ID }}

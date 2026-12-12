@@ -20,6 +20,7 @@ struct MainWindow: View {
         @Bindable var store = store
         NavigationSplitView {
             DeviceList(scene: store.scene, selection: $store.device)
+                .safeAreaInset(edge: .bottom, spacing: 0) { editionFooter }
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
         } detail: {
             detail
@@ -88,6 +89,25 @@ struct MainWindow: View {
                 SignInSheet(url: url).environment(store)
             }
         }
+    }
+
+    private var editionFooter: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack {
+                if store.full {
+                    Label("Full version", systemImage: "checkmark.seal")
+                        .foregroundStyle(.secondary)
+                } else {
+                    FullVersionButton("Get full version…")
+                        .buttonStyle(.borderedProminent)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .background(.bar)
     }
 
     private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {

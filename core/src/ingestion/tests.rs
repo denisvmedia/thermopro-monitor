@@ -356,3 +356,31 @@ async fn recent_live_does_not_hide_internal_gap_and_in_range_return_checks_again
         .unwrap();
     assert_eq!(assignment.minutes, 32);
 }
+
+#[tokio::test]
+async fn coalesces_multiple_live_observations_in_the_same_batch_and_bucket() {
+    let ingest = setup().await;
+    let data = live_batch(vec![
+        reading(SENSOR, NOW as f64 + 20.0, 21.0),
+        reading(SENSOR, NOW as f64 + 5.0, 19.0),
+        reading(SENSOR, NOW as f64 + 12.0, 20.0),
+        reading(SENSOR, NOW as f64 - 70.0, 18.0),
+    ]);
+    ingest.ingest(OWNER, &data, NOW + 21).await.unwrap();
+    let rows = ingest.store.samples(SENSOR, NOW - 120, 5).await.unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.ts, r.temperature))
+            .collect::<Vec<_>>(),
+        [(NOW - 120, 18.0), (NOW, 21.0)]
+    );
+    assert_eq!(ingest.live.readings()[0].seen, NOW as f64 + 20.0);
+    assert_eq!(
+        ingest
+            .ingest(OWNER, &data, NOW + 30)
+            .await
+            .unwrap()
+            .added_history_rows,
+        0
+    );
+}

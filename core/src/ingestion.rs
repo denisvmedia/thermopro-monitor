@@ -466,7 +466,7 @@ impl Ingestion {
                 {
                     return Err(Reject::Invalid("invalid or expired live readings"));
                 }
-                let mut observations = Vec::new();
+                let mut observations = HashMap::<_, Observation>::new();
                 let mut accepted = Vec::new();
                 for mut reading in readings {
                     if self.live.ignores(&reading.sensor)
@@ -480,13 +480,18 @@ impl Ingestion {
                     }
                     reading.name.clone_from(&reading.sensor);
                     if self.live.records(&reading.sensor) {
-                        observations.push(observation(reading.clone(), self.interval));
+                        let row = observation(reading.clone(), self.interval);
+                        let key = (reading.sensor.clone(), row.sample.ts);
+                        let newest = observations.entry(key).or_insert_with(|| row.clone());
+                        if row.observed_at > newest.observed_at {
+                            *newest = row;
+                        }
                     }
                     accepted.push(reading);
                 }
                 self.store
                     .commit_ingestion(Write {
-                        observations,
+                        observations: observations.into_values().collect(),
                         history: false,
                         received_at: now,
                         receipt,

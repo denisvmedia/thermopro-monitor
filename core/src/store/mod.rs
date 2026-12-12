@@ -547,11 +547,16 @@ pub(crate) mod tests {
             0.0
         );
 
-        let error = store
-            .commit_ingestion(put(id, 120, 120.0, 27.0, true, Some(receipt)))
-            .await;
-        assert!(error.is_err());
+        let mut uncommitted = put(id, 120, 120.0, 27.0, true, Some(receipt));
+        uncommitted.state = Some((id.into(), "uncommitted".into()));
+        uncommitted.checkpoint = Some((id.into(), 500));
+        assert!(store.commit_ingestion(uncommitted).await.is_err());
         assert_eq!(store.samples(id, 120, 1).await.unwrap().len(), 0);
+        assert_eq!(
+            store.recovery_states().await.unwrap(),
+            [(id.into(), "test state".into())]
+        );
+        assert_eq!(store.memory_read(id).await.unwrap(), Some(300));
 
         store
             .commit_ingestion(put(id, 60, 75.0, 21.0, false, None))

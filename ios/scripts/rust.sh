@@ -1,14 +1,12 @@
 #!/bin/sh
-# Builds the Rust core (ffi/) as a static library for what Xcode builds, a
-# device or the simulator, and generates its Swift bindings into
-# ios/Generated. Xcode runs it before every build; run it by hand once
-# before xcodegen. It always builds Rust in release mode.
+# Packages the Rust core (ffi/) and its Swift bindings for iOS devices and
+# simulators. Run it once before XcodeGen. Xcode then runs it before
+# building the app and widgets.
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "$here/.." && pwd)
 out="$here/Generated"
-platform=${PLATFORM_NAME:-iphoneos}
 # Xcode starts scripts with a short PATH: add the usual places of cargo.
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin"
 # The targets for iOS come with rustup. A cargo from Homebrew has none, so
@@ -24,26 +22,39 @@ export CARGO_TARGET_DIR="$here/build/rust"
 unset SDKROOT MACOSX_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
 
-case "$platform" in
-  iphoneos) target=aarch64-apple-ios ;;
-  iphonesimulator) target=aarch64-apple-ios-sim ;;
-  *) echo "rust.sh: unknown platform $platform" >&2; exit 1 ;;
-esac
-cargo build --manifest-path "$root/Cargo.toml" -p thermopro-ffi --release --target "$target"
-
-# Each platform keeps its own library: the build finds it by the name.
-lib="$CARGO_TARGET_DIR/$target/release/libthermopro_ffi.a"
-mkdir -p "$out/$platform"
-cmp -s "$lib" "$out/$platform/libthermopro_ffi.a" 2>/dev/null || cp "$lib" "$out/$platform/libthermopro_ffi.a"
-
-new=$(mktemp -d)
-trap 'rm -rf "$new"' EXIT
-cargo run --manifest-path "$root/Cargo.toml" -q -p thermopro-ffi --features bindgen --bin uniffi-bindgen -- \
-  generate --library "$lib" --language swift --out-dir "$new"
-# Swift finds a C module by the name module.modulemap in an include path.
-mv "$new/thermopro_ffiFFI.modulemap" "$new/module.modulemap"
-for f in "$new"/*; do
-  cmp -s "$f" "$out/$(basename "$f")" 2>/dev/null || cp "$f" "$out/"
+device=aarch64-apple-ios
+simulator=aarch64-apple-ios-sim
+for target in "$device" "$simulator"; do
+  cargo build --locked --manifest-path "$root/Cargo.toml" -p thermopro-ffi --release --target "$target"
 done
+
+device_lib="$CARGO_TARGET_DIR/$device/release/libthermopro_ffi.a"
+simulator_lib="$CARGO_TARGET_DIR/$simulator/release/libthermopro_ffi.a"
+mkdir -p "$out"
+new=$(mktemp -d "$out/.rust.XXXXXX")
+trap 'rm -rf "$new"' EXIT
+cargo run --locked --manifest-path "$root/Cargo.toml" -q -p thermopro-ffi --features bindgen --bin uniffi-bindgen -- \
+  generate --library "$device_lib" --language swift --out-dir "$new"
+
+headers="$new/headers"
+mkdir "$headers"
+mv "$new/thermopro_ffiFFI.h" "$headers/"
+mv "$new/thermopro_ffiFFI.modulemap" "$headers/module.modulemap"
+
+bundle="$out/ThermoProFFI.xcframework"
+# Keep the existing bundle when its slices and headers already match.
+if ! cmp -s "$device_lib" "$bundle/ios-arm64/libthermopro_ffi.a" ||
+   ! cmp -s "$simulator_lib" "$bundle/ios-arm64-simulator/libthermopro_ffi.a" ||
+   ! diff -qr "$headers" "$bundle/ios-arm64/Headers" >/dev/null 2>&1 ||
+   ! diff -qr "$headers" "$bundle/ios-arm64-simulator/Headers" >/dev/null 2>&1 ||
+   [ ! -f "$bundle/Info.plist" ]; then
+  xcodebuild -create-xcframework \
+    -library "$device_lib" -headers "$headers" \
+    -library "$simulator_lib" -headers "$headers" \
+    -output "$new/ThermoProFFI.xcframework"
+  rm -rf "$bundle"
+  mv "$new/ThermoProFFI.xcframework" "$bundle"
+fi
+cmp -s "$new/thermopro_ffi.swift" "$out/thermopro_ffi.swift" || mv "$new/thermopro_ffi.swift" "$out/"
 # The components and their licenses, for the About screen.
-python3 "$root/macos/scripts/licenses.py" "$out/licenses.json" aarch64-apple-ios
+python3 "$root/macos/scripts/licenses.py" "$out/licenses.json" "$device"

@@ -7,6 +7,7 @@ struct Home: View {
     @Binding var editing: Bool
     @Environment(Store.self) private var store
     @State private var settings = false
+    @State private var editAfterSettings = false
     @State private var buying = Pictures.screen == "buy"
     @State private var zoom = PlanZoom.whole
     @AppStorage("panelSize") private var sheet = SheetSize.half
@@ -26,7 +27,14 @@ struct Home: View {
             content(geo.size)
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-        .sheet(isPresented: $settings) { SettingsScreen().environment(store) }
+        .sheet(isPresented: $settings, onDismiss: {
+            if editAfterSettings {
+                editAfterSettings = false
+                editing = true
+            }
+        }) {
+            SettingsScreen { editAfterSettings = true }
+        }
         .sheet(isPresented: $buying) {
             NavigationStack {
                 FullVersionScreen()
@@ -141,7 +149,10 @@ struct Home: View {
         } else if store.scene != nil, let problem = store.bluetooth {
             BluetoothProblem(text: problem)
         } else if store.scene != nil, let error = store.error {
-            Notice(symbol: "wifi.exclamationmark", title: "Showing the last readings", text: error) {}
+            let text = store.serverLastRead.map {
+                "Last updated \($0.formatted(date: .abbreviated, time: .shortened)). \(error)"
+            } ?? error
+            Notice(symbol: "wifi.exclamationmark", title: "Showing the last readings", text: text) {}
         } else if let away = store.away {
             Notice(symbol: "location.slash", title: "No thermometers near you", text: away) {}
         }

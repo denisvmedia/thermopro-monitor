@@ -1,7 +1,7 @@
 #!/bin/sh
 # Takes pictures of the app in the simulators of an iPhone and an iPad, with
 # the example home, and runs the tests in UITests there. Needs Xcode with an iOS simulator, xcodegen and rustup
-# with the target aarch64-apple-ios-sim.
+# with the targets aarch64-apple-ios and aarch64-apple-ios-sim.
 #
 # Usage: ios/scripts/screenshots.sh OUT_DIR
 set -eu
@@ -23,8 +23,10 @@ trap finish EXIT
 
 # A server with air conditioners, for the one screen the example lacks.
 port=18112
+plain_port=18113
 cargo build --locked
 python3 macos/scripts/demo/seed.py "$work/demo.db" >/dev/null
+cp "$work/demo.db" "$work/plain.db"
 python3 macos/scripts/demo/fake.py &
 server=$!
 target/debug/thermopro-monitor --database-url "sqlite://$work/demo.db" \
@@ -32,8 +34,12 @@ target/debug/thermopro-monitor --database-url "sqlite://$work/demo.db" \
   --aircon-url http://127.0.0.1:19502 --control open --listen "127.0.0.1:$port" \
   >"$work/server.log" 2>&1 &
 server="$server $!"
+target/debug/thermopro-monitor --database-url "sqlite://$work/plain.db" \
+  --config examples/config.json --scanner http://127.0.0.1:19502 \
+  --listen "127.0.0.1:$plain_port" >"$work/plain.log" 2>&1 &
+server="$server $!"
 
-(cd ios && PLATFORM_NAME=iphonesimulator ./scripts/rust.sh && xcodegen generate -q &&
+(cd ios && ./scripts/rust.sh && xcodegen generate -q &&
   xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Debug \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath build/xcode -quiet build-for-testing)
@@ -93,6 +99,8 @@ shot() {
 taps() {
   xcrun simctl uninstall "$1" "$bundle"
   (cd ios && TEST_RUNNER_PICTURES="$out" TEST_RUNNER_CONFIG="$config" \
+    TEST_RUNNER_HEATPLAN_WITH_AC="http://127.0.0.1:$port" \
+    TEST_RUNNER_HEATPLAN_WITHOUT_AC="http://127.0.0.1:$plain_port" \
     xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Debug \
     -destination "id=$1" -derivedDataPath build/xcode \
     -resultBundlePath "$out/tests-$1.xcresult" test-without-building >"$work/tests.log" 2>&1) || {

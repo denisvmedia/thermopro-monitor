@@ -142,7 +142,7 @@ profile=$(install_profile IOS_PROVISIONING_PROFILE "$APP_BUNDLE_ID")
 widgets_profile=$(install_profile IOS_WIDGETS_PROVISIONING_PROFILE "$APP_BUNDLE_ID.widgets")
 
 # The generated Swift file must exist when XcodeGen reads the project.
-PLATFORM_NAME=iphoneos "$here/scripts/rust.sh"
+"$here/scripts/rust.sh"
 (cd "$here" && xcodegen generate)
 xcodebuild -project "$here/HeatPlan.xcodeproj" -scheme HeatPlan -configuration Release \
   -destination generic/platform=iOS -derivedDataPath "$here/build/distribution" \

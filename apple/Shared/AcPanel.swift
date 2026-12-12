@@ -37,7 +37,7 @@ struct AcPanel: View {
                     }
                 }
                 if let unit = store.ac(ac.name) {
-                    controls(unit, locked: !(store.acs?.canChange ?? false))
+                    controls(unit, locked: !store.canChangeAc)
                 } else {
                     summary
                 }

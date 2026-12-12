@@ -205,14 +205,20 @@ impl Monitor {
                 let can_set_clock = svc.live.can_set_clock_once(&sensor);
                 #[cfg(not(target_vendor = "apple"))]
                 let can_set_clock = false;
-                serde_json::json!({"history": svc.live.history_status(&sensor), "canSetClock": can_set_clock}).to_string()
+                serde_json::json!({
+                    "history": svc.live.history_status(&sensor),
+                    "historySupported": svc.live.history_supported(&sensor),
+                    "canSetClock": can_set_clock,
+                })
+                .to_string()
             }
             Source::Server { .. } => self
                 .rt
                 .block_on(self.get("/api/live"))
                 .map(|live| {
                     serde_json::json!({
-                        "history": live["thermometer_history"][sensor],
+                        "history": live["thermometer_history"][&sensor],
+                        "historySupported": live["thermometer_history_supported"][&sensor],
                         "canSetClock": false
                     })
                     .to_string()

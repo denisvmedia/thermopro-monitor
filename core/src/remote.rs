@@ -25,6 +25,8 @@ pub struct LiveAnswer {
     pub heard: Vec<Reading>,
     #[serde(default)]
     pub thermometer_history: HashMap<String, HistoryStatus>,
+    #[serde(default)]
+    pub thermometer_history_supported: HashMap<String, bool>,
 }
 
 pub async fn run(live: Arc<Live>, base: String) {
@@ -39,6 +41,9 @@ pub async fn run(live: Arc<Live>, base: String) {
             Ok(answer) => {
                 live.scanning.store(answer.scanning, Ordering::Relaxed);
                 live.set_remote_history_statuses(answer.thermometer_history);
+                for (sensor, supported) in answer.thermometer_history_supported {
+                    live.note_history_supported(&sensor, supported);
+                }
                 for r in answer.heard {
                     live.note_heard(r);
                 }

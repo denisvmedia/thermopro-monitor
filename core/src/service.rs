@@ -82,6 +82,8 @@ pub struct LiveAnswer {
     pub heard: Vec<Reading>,
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub thermometer_history: HashMap<String, crate::live::HistoryStatus>,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub thermometer_history_supported: HashMap<String, bool>,
 }
 
 #[derive(Serialize)]
@@ -302,6 +304,7 @@ impl Service {
             readings: self.live.readings(),
             heard: self.live.heard(now()),
             thermometer_history: self.live.all_history_statuses(),
+            thermometer_history_supported: self.live.all_history_support(),
         }
     }
 

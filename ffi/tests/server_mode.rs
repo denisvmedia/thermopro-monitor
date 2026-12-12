@@ -283,12 +283,19 @@ fn the_chart_receives_the_servers_recovery_status() {
         "200 OK",
         "application/json",
         "{}",
-        &[("/api/live", r#"{"thermometer_history":{"A1B2":"reading"}}"#)],
+        &[(
+            "/api/live",
+            r#"{"thermometer_history":{"A1B2":"reading"},"thermometer_history_supported":{"A1B2":true,"C3D4":false}}"#,
+        )],
     );
     let monitor = Monitor::server(url).unwrap();
     let status: Value = serde_json::from_str(&monitor.thermometer_status("A1B2".into())).unwrap();
     assert_eq!(status["history"], "reading");
+    assert_eq!(status["historySupported"], true);
     assert_eq!(status["canSetClock"], false);
-    let status: Value = serde_json::from_str(&monitor.thermometer_status("AA22".into())).unwrap();
+    let status: Value = serde_json::from_str(&monitor.thermometer_status("C3D4".into())).unwrap();
     assert!(status["history"].is_null());
+    assert_eq!(status["historySupported"], false);
+    let status: Value = serde_json::from_str(&monitor.thermometer_status("AA22".into())).unwrap();
+    assert!(status["historySupported"].is_null());
 }

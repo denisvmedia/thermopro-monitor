@@ -92,22 +92,24 @@ struct MainWindow: View {
     }
 
     private var editionFooter: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack {
-                if store.full {
-                    Label("Full version", systemImage: "checkmark.seal")
-                        .foregroundStyle(.secondary)
-                } else {
-                    FullVersionButton("Get full version…")
-                        .buttonStyle(.borderedProminent)
+        Group {
+            if store.full {
+                Label {
+                    Text("Full version")
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.tint)
                 }
-                Spacer(minLength: 0)
+                .font(.callout.weight(.medium))
+            } else {
+                FullVersionButton("Get full version…")
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
         }
-        .background(.bar)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     private func layerToggle(_ title: String, _ symbol: String, _ layer: String) -> some View {

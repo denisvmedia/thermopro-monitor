@@ -65,11 +65,12 @@ cargo run -p thermopro-core --example probe_history -- legacy YOUR_ID day
 ```
 
 Keep the inventory and the full capture local. An export for a test fixture
-contains only history notification bytes. For the official-app test, identify
-the target in the official app on another device and keep that app connected
-during the probe attempt. Record whether the probe can connect and complete
-the read. All advertisement counts refer to events delivered by CoreBluetooth
-during the named window.
+contains only history notification bytes. For the official-app test, open the
+same sensor's chart in [TempPro Sensor](https://apps.apple.com/cz/app/temppro-sensor/id1542573749)
+on another device. Use the chart's refresh button during a Mac GATT hold, then
+repeat the refreshes while the Mac runs several short reads. Record the app's
+loading status and whether each Mac read completes. All advertisement counts
+refer to events delivered by CoreBluetooth during the named window.
 
 ## Evidence and support
 
@@ -93,7 +94,7 @@ The history requests in this session used the clock-free mode.
 | Advertisements while connected | The target delivered 56 events in the passive 90 s scan. With its GATT connection held open for 90 s, CoreBluetooth delivered zero target events and 40 events from other thermometers. Other thermometers also delivered two events during the full read. |
 | Weak link | The weakest surveyed unit delivered 33 events in 90 s at a last reported −88 dBm. It completed two short reads, with signal reports of −86 and −89 dBm, connection waits of 31.41 and 30.90 s, and transfer times of 4.78 and 0.86 s. Both reads returned 120 records. |
 | Interrupted transfer | A central-initiated disconnect after two history packets left the decoder with zero records. A new connection returned all 120 requested records in 0.66 s. |
-| Concurrent official app | Awaiting a controlled session with the official app connected on another device. |
+| Concurrent use with the official app | TempPro Sensor displayed `Loading` during a Mac GATT hold and reported `Loading success` for that refresh. In a separate series on the same sensor, both iPhone refreshes reported success and all three Mac reads returned 120 records each. The two apps completed their requests in the same test window. The exact timing of the phone's Bluetooth link and transfers remains unmeasured. |
 
 The [complete capture](../core/tests/fixtures/tp358s-no-clock.hex) and the
 [interrupted capture](../core/tests/fixtures/tp358s-interrupted.hex) contain only

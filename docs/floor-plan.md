@@ -4,20 +4,27 @@ The page can show your home as a map, colored by temperature or humidity.
 You draw the map on the page itself, then copy the result into the config
 file (`--config`). Nothing on the server changes until you do.
 
-![Drawing a flat over a picture of its floor plan: four rooms, a corner moved, then the sensors dragged into place](screenshots/draw-rooms.gif)
+Watch a plan come together from a sample image on the
+[desktop web editor](demos/trace-desktop.mp4) or the
+[mobile web editor](demos/trace-mobile-web.mp4).
+The [iPhone app demo](demos/trace-iphone.mp4) shows tracing two rooms
+after the picture has been loaded.
 
 ## Draw it on the page
 
 1. Open the page and press **Edit layout** (the button with the arrows).
    Without a plan in the config, the editor opens on **Draw rooms**.
-2. Optional: press **Trace a picture** and pick an image of your floor plan,
-   for example a photo or a screenshot from the listing. It shows under a
-   grid, and you draw over it. The picture stays in this browser only.
+2. Optional. Press **Trace a picture** and pick a cropped screenshot or a
+   straight-on photo of your floor plan. The picture sits under the drawing
+   grid and stays in this browser. Open **Tracing tips** for help getting
+   started.
 3. Press **Add room** and drag across the plan to draw a rectangle. Type the
-   room's name in the field that appears.
+   room's name in the field that appears. Start with the largest room and
+   trace the center of each shared wall so adjacent rooms meet at the same
+   corners.
 4. Change the shape:
-   - drag a corner to move it. Corners snap to the grid and to the corners
-     of other rooms. Hold Alt to place a corner off the grid;
+   - drag a corner to move it. Turn off **Grid snap** or hold Alt to place a
+     corner between grid lines. Nearby corners still snap together;
    - drag the **+** in the middle of a wall to add a corner there, for an
      L-shaped room or a hallway;
    - tap a corner and press **Delete corner** to remove it.
@@ -54,6 +61,11 @@ file (`--config`). Nothing on the server changes until you do.
    The Mac app over Bluetooth has a plan editor of its own, with the same
    rooms, outer walls, thermometers and picture to trace; see
    [The floor plan in the app](../README.md#the-floor-plan-in-the-app).
+
+Use **+** and **−** to zoom. Turn on **Pan** to drag the view, then turn it
+off to draw again. On a touch screen, pinch to zoom and move with two
+fingers. With a mouse, hold Ctrl or ⌘ and scroll to zoom around the pointer.
+**Fit** brings the whole plan back into view.
 
 **Undo** (or Ctrl+Z, Cmd+Z on a Mac) steps back through your changes in
 this session. Delete or Backspace removes the selected corner or room.

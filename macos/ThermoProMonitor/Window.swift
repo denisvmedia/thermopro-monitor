@@ -201,7 +201,7 @@ struct DetailView: View {
                 VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.
-                        PlanView(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight, device: store.device) { d in
+                        ZoomablePlan(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight, device: store.device) { d in
                             store.device = d == store.device ? nil : d
                         }
                         .frame(maxWidth: .infinity)

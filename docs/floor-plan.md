@@ -20,6 +20,8 @@ https://github.com/user-attachments/assets/900cfafd-f97e-4075-8248-2bd56f52286e
 
 ### iPhone app
 
+https://github.com/user-attachments/assets/bcb348a2-39e0-41d8-a287-27151165be64
+
 [Download the iPhone MP4](demos/trace-iphone.mp4)
 
 ## Draw it on the page

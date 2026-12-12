@@ -1,10 +1,11 @@
 use std::str::FromStr;
 
 use anyhow::Result;
-use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+use sqlx::{QueryBuilder, Row, Sqlite as Database};
 
-use super::{AC_INSERT_Q, LATEST_SQL, SCHEMA, Sensor, history_sql};
+use super::ingestion::{self, Write};
+use super::{AC_INSERT_Q, LATEST_SQL, SCHEMA, Sensor, StoredLatest, history_sql};
 use crate::model::{AcSample, Bucket, Sample};
 
 pub struct Sqlite {
@@ -23,9 +24,26 @@ impl Sqlite {
             .max_connections(1)
             .connect_with(options)
             .await?;
+        let mut tx = pool.begin().await?;
         for statement in SCHEMA {
-            sqlx::query(*statement).execute(&pool).await?;
+            sqlx::query(*statement).execute(&mut *tx).await?;
         }
+        sqlx::query(ingestion::VERSION_TABLE)
+            .execute(&mut *tx)
+            .await?;
+        if sqlx::query_scalar::<_, i32>("SELECT coalesce(max(version), 0) FROM thermopro_schema")
+            .fetch_one(&mut *tx)
+            .await?
+            == 0
+        {
+            for statement in ingestion::V1 {
+                sqlx::query(*statement).execute(&mut *tx).await?;
+            }
+            sqlx::query("INSERT INTO thermopro_schema VALUES (1)")
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         Ok(Self { pool })
     }
 
@@ -194,17 +212,20 @@ impl Sqlite {
             .get(0)
     }
 
-    pub async fn latest(&self) -> Result<Vec<Sample>> {
+    pub async fn latest(&self) -> Result<Vec<StoredLatest>> {
         let rows = sqlx::query(LATEST_SQL).fetch_all(&self.pool).await?;
         Ok(rows
             .iter()
-            .map(|r| Sample {
-                sensor: r.get(0),
-                ts: r.get(1),
-                temperature: r.get(2),
-                humidity: r.get(3),
-                battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
-                rssi: r.get(5),
+            .map(|r| StoredLatest {
+                sample: Sample {
+                    sensor: r.get(0),
+                    ts: r.get(1),
+                    temperature: r.get(2),
+                    humidity: r.get(3),
+                    battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
+                    rssi: r.get(5),
+                },
+                seen: r.get::<Option<f64>, _>(6).unwrap_or(0.0),
             })
             .collect())
     }
@@ -244,6 +265,97 @@ impl Sqlite {
     }
 }
 
+impl Sqlite {
+    pub(super) async fn commit_ingestion(&self, write: Write) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        let mut added = 0;
+        for chunk in write.observations.chunks(64) {
+            let mut query = QueryBuilder::<Database>::new(ingestion::SAMPLE_INSERT);
+            query.push_values(chunk, |mut bind, row| {
+                let s = &row.sample;
+                bind.push_bind(&s.sensor)
+                    .push_bind(s.ts)
+                    .push_bind(s.temperature)
+                    .push_bind(s.humidity)
+                    .push_bind(s.battery.map(i16::from))
+                    .push_bind(s.rssi)
+                    .push_bind(write.source())
+                    .push_bind(row.observed_at)
+                    .push_bind(write.received_at)
+                    .push_bind(write.collector());
+            });
+            query.push(write.upsert());
+            added += query.build().execute(&mut *tx).await?.rows_affected();
+        }
+        if let Some((sensor, state)) = &write.state {
+            sqlx::query(
+                "INSERT INTO recovery_state (sensor, state) VALUES (?, ?)
+                ON CONFLICT (sensor) DO UPDATE SET state = excluded.state",
+            )
+            .bind(sensor)
+            .bind(state)
+            .execute(&mut *tx)
+            .await?;
+        }
+        if let Some((sensor, ts)) = &write.checkpoint {
+            sqlx::query("INSERT INTO memory_reads (sensor, ts) VALUES (?, ?) ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts WHERE memory_reads.ts < excluded.ts")
+                .bind(sensor).bind(ts).execute(&mut *tx).await?;
+        }
+        if let Some(r) = &write.receipt {
+            sqlx::query("INSERT INTO ingestion_receipts (collector, id, digest, received_at, added) VALUES (?, ?, ?, ?, ?)")
+                .bind(&r.collector).bind(&r.id).bind(&r.digest)
+                .bind(write.received_at).bind(if write.history { added as i64 } else { 0 }).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM ingestion_receipts WHERE received_at < ?")
+                .bind(r.prune_before)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(added)
+    }
+
+    pub async fn receipt(&self, collector: &str, id: &str) -> Result<Option<(String, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT digest, added FROM ingestion_receipts WHERE collector = ? AND id = ?",
+        )
+        .bind(collector)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn recovery_states(&self) -> Result<Vec<(String, String)>> {
+        Ok(sqlx::query_as("SELECT sensor, state FROM recovery_state")
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    pub async fn forgotten_at(&self, sensor: &str) -> Result<Option<f64>> {
+        Ok(
+            sqlx::query_scalar("SELECT cutoff FROM forgotten_sensors WHERE sensor = ?")
+                .bind(sensor)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
+    pub async fn forget_at(&self, sensor: &str, cutoff: f64) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for sql in [
+            "DELETE FROM samples WHERE sensor = ?",
+            "DELETE FROM sensors WHERE id = ?",
+            "DELETE FROM recovery_state WHERE sensor = ?",
+        ] {
+            sqlx::query(sql).bind(sensor).execute(&mut *tx).await?;
+        }
+        sqlx::query("INSERT INTO forgotten_sensors (sensor, cutoff) VALUES (?, ?) ON CONFLICT (sensor) DO UPDATE SET cutoff = excluded.cutoff").bind(sensor).bind(cutoff).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO memory_reads (sensor, ts) VALUES (?, ?) ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts WHERE memory_reads.ts < excluded.ts")
+            .bind(sensor).bind(cutoff as i64).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Store, tests::exercise};
@@ -254,17 +366,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn file_survives_reopening() {
+    async fn migrates_a_legacy_file_and_reopens() {
+        use super::super::tests::{LEGACY_ROWS, check_legacy};
+        use super::{SCHEMA, SqliteConnectOptions, SqlitePoolOptions};
+
         let dir = tempfile::tempdir().unwrap();
-        let url = format!("sqlite://{}", dir.path().join("t.db").display());
-        {
-            let store = Store::open(&url).await.unwrap();
-            store
-                .put_samples(&[super::super::tests::sample("A1B2", 60, 2.8)])
-                .await
-                .unwrap();
+        let path = dir.path().join("t.db");
+        let pool = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+        for statement in SCHEMA.iter().chain(LEGACY_ROWS) {
+            sqlx::query(*statement).execute(&pool).await.unwrap();
         }
-        let store = Store::open(&url).await.unwrap();
-        assert_eq!(store.latest().await.unwrap().len(), 1);
+        pool.close().await;
+        let url = format!("sqlite://{}", path.display());
+        for _ in 0..2 {
+            check_legacy(&Store::open(&url).await.unwrap()).await;
+        }
     }
 }

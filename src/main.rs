@@ -3,6 +3,7 @@
 //! JSON API and Prometheus metrics. Optionally shows and controls air
 //! conditioners through a separate service.
 
+mod collector_api;
 mod server;
 
 use thermopro_core::{config, service};
@@ -12,18 +13,34 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 
-#[derive(Parser, Debug)]
+#[derive(Parser)]
 #[command(version, about)]
 struct Args {
     /// Where to keep the history: sqlite://PATH, postgres://..., or duckdb://PATH
     /// (with the duckdb feature). "none" keeps no history: a scanner that
     /// only feeds another instance.
-    #[arg(
-        long,
-        env = "THERMOPRO_DATABASE_URL",
-        default_value = "sqlite://thermopro.db"
-    )]
-    database_url: String,
+    #[arg(long, env = "THERMOPRO_DATABASE_URL")]
+    database_url: Option<String>,
+
+    /// Run a Bluetooth collector and deliver readings to this server URL.
+    #[arg(long, env = "THERMOPRO_COLLECTOR_SERVER")]
+    collector_server: Option<String>,
+
+    /// Private address for the server's collector API. Requires --scanner none.
+    #[arg(long, env = "THERMOPRO_COLLECTOR_LISTEN")]
+    collector_listen: Option<String>,
+
+    /// Stable collector identity, configured on both the collector and server.
+    #[arg(long, env = "THERMOPRO_COLLECTOR_ID")]
+    collector_id: Option<String>,
+
+    /// Shared collector credential. Supply it through the environment.
+    #[arg(long, env = "THERMOPRO_COLLECTOR_TOKEN", hide_env_values = true)]
+    collector_token: Option<String>,
+
+    /// Collector-only SQLite outbox file on persistent storage.
+    #[arg(long, env = "THERMOPRO_COLLECTOR_SPOOL")]
+    collector_spool: Option<PathBuf>,
 
     /// A JSON file with the sensors' names and optionally a floor plan
     /// (see examples/config.json).
@@ -42,10 +59,6 @@ struct Args {
     /// Skip reads of stored history from thermometers on the local radio.
     #[arg(long, env = "THERMOPRO_NO_THERMOMETER_HISTORY")]
     no_thermometer_history: bool,
-
-    /// A shared database for recovered history when this host only scans.
-    #[arg(long, env = "THERMOPRO_HISTORY_DATABASE_URL")]
-    thermometer_history_database_url: Option<String>,
 
     /// Set supported thermometers' clocks before reading stored history.
     #[arg(long, env = "THERMOPRO_SYNC_THERMOMETER_CLOCKS")]
@@ -112,6 +125,32 @@ async fn main() -> Result<()> {
         )
         .init();
     let args = Args::parse();
+    if std::env::var_os("THERMOPRO_HISTORY_DATABASE_URL").is_some() {
+        bail!("THERMOPRO_HISTORY_DATABASE_URL was removed. Use the private collector API.");
+    }
+    if args.collector_server.is_some() {
+        return run_collector(args).await;
+    }
+    let database_url = args
+        .database_url
+        .as_deref()
+        .unwrap_or("sqlite://thermopro.db");
+    if args.collector_listen.is_some() {
+        anyhow::ensure!(
+            args.scanner == "none" && database_url != "none",
+            "the collector API requires --scanner none and a main database"
+        );
+        collector_credentials(&args)?;
+    } else {
+        anyhow::ensure!(
+            args.collector_id.is_none() && args.collector_token.is_none(),
+            "collector credentials require --collector-listen or --collector-server"
+        );
+    }
+    anyhow::ensure!(
+        args.collector_spool.is_none(),
+        "--collector-spool requires --collector-server"
+    );
 
     let config = match &args.config {
         Some(path) => config::Config::load(path)?,
@@ -129,18 +168,28 @@ async fn main() -> Result<()> {
     };
 
     let svc = service::Service::start(service::Options {
-        database_url: args.database_url.clone(),
+        database_url: database_url.to_owned(),
         config,
         known_only: args.known_only,
         scanner: args.scanner.clone(),
         adapter: args.adapter.clone(),
         no_thermometer_history: args.no_thermometer_history,
-        thermometer_history_database_url: args.thermometer_history_database_url.clone(),
         sync_thermometer_clocks: args.sync_thermometer_clocks,
         aircon_url: args.aircon_url.clone(),
         interval: args.interval,
     })
     .await?;
+    let collector_listener = if let Some(addr) = &args.collector_listen {
+        let (id, token) = collector_credentials(&args)?;
+        let router = collector_api::router(svc.ingestion.clone(), id, token)?;
+        let listener = tokio::net::TcpListener::bind(addr)
+            .await
+            .with_context(|| format!("listening for collectors on {addr}"))?;
+        tracing::info!("collector API on {addr}");
+        Some((listener, router))
+    } else {
+        None
+    };
     let app = server::App { svc, control };
     if let Some(addr) = &args.metrics_listen {
         let listener = tokio::net::TcpListener::bind(addr)
@@ -158,10 +207,81 @@ async fn main() -> Result<()> {
         .await
         .with_context(|| format!("listening on {}", args.listen))?;
     tracing::info!("serving on {}", args.listen);
-    axum::serve(listener, server::router(app))
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    let public = axum::serve(listener, server::router(app)).with_graceful_shutdown(shutdown());
+    if let Some((listener, router)) = collector_listener {
+        tokio::try_join!(
+            public,
+            axum::serve(listener, router).with_graceful_shutdown(shutdown())
+        )?;
+    } else {
+        public.await?;
+    }
     Ok(())
+}
+
+fn collector_credentials(args: &Args) -> Result<(String, String)> {
+    let id = args
+        .collector_id
+        .clone()
+        .context("--collector-id is required")?;
+    let token = args
+        .collector_token
+        .clone()
+        .context("THERMOPRO_COLLECTOR_TOKEN is required")?;
+    anyhow::ensure!(
+        thermopro_core::collector::valid_identity(&id),
+        "invalid collector identity"
+    );
+    anyhow::ensure!(
+        thermopro_core::collector::valid_token(&token),
+        "collector token must be at least 32 visible ASCII characters"
+    );
+    Ok((id, token))
+}
+
+#[cfg(target_os = "linux")]
+async fn run_collector(args: Args) -> Result<()> {
+    anyhow::ensure!(
+        args.collector_listen.is_none()
+            && args.scanner == "local"
+            && args.database_url.as_deref().is_none_or(|url| url == "none"),
+        "collector mode uses a local adapter and its own spool"
+    );
+    let (id, token) = collector_credentials(&args)?;
+    let spool = args
+        .collector_spool
+        .as_deref()
+        .context("--collector-spool is required")?;
+    let url = args
+        .collector_server
+        .as_deref()
+        .context("--collector-server is required")?;
+    let collector = thermopro_core::collector::Collector::open(url, id, token, spool).await?;
+    let listener = if let Some(addr) = &args.metrics_listen {
+        Some(tokio::net::TcpListener::bind(addr).await?)
+    } else {
+        None
+    };
+    collector.start();
+    tokio::spawn(thermopro_core::scanner::run_collector(
+        collector.clone(),
+        args.adapter,
+        !args.no_thermometer_history,
+        args.sync_thermometer_clocks,
+    ));
+    if let Some(listener) = listener {
+        axum::serve(listener, collector_api::metrics(collector))
+            .with_graceful_shutdown(shutdown())
+            .await?;
+    } else {
+        shutdown().await;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn run_collector(_args: Args) -> Result<()> {
+    bail!("split Bluetooth collector mode requires Linux with BlueZ")
 }
 
 async fn shutdown() {

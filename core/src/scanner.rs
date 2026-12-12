@@ -20,23 +20,13 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_os = "linux"))]
 use std::time::Duration;
 
+use crate::ingestion::Ingestion;
 use crate::live::Live;
-use crate::store::Store;
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::run;
-
-/// Where to put what the thermometers remember, see `memory`.
-#[derive(Clone)]
-pub struct Memory {
-    pub store: Arc<Store>,
-    /// Seconds between stored samples.
-    pub interval: i64,
-    /// A separate scanner may fill the shared store for its registered sensors only.
-    pub only_stored_sensors: bool,
-}
+pub use linux::{run, run_collector};
 
 // On Apple systems a program sees no device addresses, so a sensor is known by the
 // ID in its advertised name (see `frame::id_from_name`). btleplug collects the
@@ -47,7 +37,7 @@ pub struct Memory {
 // iOS delivers advertisements only while the app is in front. `Live::rescan`
 // starts the scan anew when it comes back.
 #[cfg(target_vendor = "apple")]
-pub async fn run(live: Arc<Live>, adapter: Option<String>, memory: Option<Memory>) {
+pub async fn run(live: Arc<Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
     if adapter.is_some() {
         tracing::warn!("--adapter is ignored on Apple systems");
     }
@@ -61,7 +51,7 @@ pub async fn run(live: Arc<Live>, adapter: Option<String>, memory: Option<Memory
 }
 
 #[cfg(target_vendor = "apple")]
-async fn scan(live: &Arc<Live>, memory: Option<&Memory>) -> anyhow::Result<()> {
+async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Result<()> {
     use btleplug::api::{
         Central, CentralEvent, CentralState, Manager as _, Peripheral, ScanFilter,
     };
@@ -170,7 +160,7 @@ impl Drop for AbortOnDrop {
 #[cfg(target_vendor = "apple")]
 async fn fill(
     live: Arc<Live>,
-    memory: Memory,
+    memory: Arc<Ingestion>,
     central: btleplug::platform::Adapter,
     connection: Arc<tokio::sync::Mutex<()>>,
     mut heard: tokio::sync::mpsc::Receiver<(String, btleplug::platform::PeripheralId)>,
@@ -278,44 +268,26 @@ fn finish_read(live: &Live, plan: &mut crate::memory::Plan, sensor: &str, read: 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
 async fn fill_one(
     live: &Live,
-    memory: &Memory,
+    memory: &Ingestion,
     sensor: &str,
     day_first: bool,
     ask: impl AsyncFnOnce(i64) -> anyhow::Result<History>,
 ) -> HistoryResult {
-    use crate::memory;
-
-    let store = &memory.store;
-    if memory.only_stored_sensors
-        && !store
-            .sensors()
-            .await?
-            .iter()
-            .any(|entry| entry.id == sensor)
-    {
-        return Ok(None);
-    }
-    let now = crate::live::now() as i64;
-    let oldest = now - memory::MOST * 60;
-    let from = store.memory_read(sensor).await?.unwrap_or(0).max(oldest);
-    let times = store.times(sensor, from).await?;
-    let Some(gap) = memory::first_gap(&times, from, now, memory.interval) else {
+    let started = crate::live::now();
+    let Some(gap) = memory.gap(sensor, started as i64).await? else {
         return Ok(None);
     };
-    let (count, covered) = memory::count(gap, now, day_first);
+    let (count, _) = crate::memory::count(gap, started as i64, day_first);
     let mut progress = live.reading_history(sensor);
     let (records, asked) = ask(count).await?;
-    let rows = memory::samples(sensor, &records, asked, memory.interval);
-    // In parts, so that the app can read the store in between.
-    let mut added = 0;
-    for part in rows.chunks(1000) {
-        let count = store.add_samples(part).await?;
-        live.history_rows.fetch_add(count, Ordering::Relaxed);
-        added += count;
-    }
-    if covered {
-        store.set_memory_read(sensor, asked).await?;
-    }
+    anyhow::ensure!(
+        records.len() <= count as usize,
+        "thermometer returned too many slots"
+    );
+    anyhow::ensure!(!records.is_empty(), "thermometer returned no slots");
+    let (added, covered) = memory
+        .local_history(sensor, started, asked, &records, gap)
+        .await?;
     progress.finished(covered);
     Ok(Some((added, covered)))
 }
@@ -434,31 +406,10 @@ async fn set_clock_once(
 }
 
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
-pub async fn run(_live: Arc<Live>, _adapter: Option<String>, _memory: Option<Memory>) {
+pub async fn run(_live: Arc<Live>, _adapter: Option<String>, _memory: Option<Arc<Ingestion>>) {
     let _ = (Ordering::Relaxed, Duration::ZERO);
     tracing::warn!(
         "Bluetooth scanning needs Linux with BlueZ, macOS or iOS; serving stored data only"
     );
     std::future::pending::<()>().await;
-}
-
-#[cfg(all(test, any(target_os = "linux", target_vendor = "apple")))]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn a_separate_history_store_only_reads_registered_sensors() {
-        let memory = Memory {
-            store: Arc::new(Store::open("sqlite::memory:").await.unwrap()),
-            interval: 60,
-            only_stored_sensors: true,
-        };
-        let live = Live::default();
-        let result = fill_one(&live, &memory, "A1B2", true, async |_| {
-            panic!("a sensor absent from the shared database must not be connected")
-        })
-        .await
-        .unwrap();
-        assert!(result.is_none());
-    }
 }

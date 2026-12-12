@@ -1363,7 +1363,7 @@ async function loadCharts(opts = {}) {
     if (req !== root._req) continue;
     root._loading = false;
     const status = root.querySelector("[data-history-status]");
-    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "Waiting to read older history…" : "";
+    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "Waiting to recover thermometer history…" : "";
     status.hidden = !message;
     if (status.textContent !== message) status.textContent = message;
     // While the wheel glides, keep its span: the new data only fills in.

@@ -10,10 +10,12 @@
 )]
 
 pub mod aircon;
+pub mod collector;
 pub mod config;
 pub mod demo;
 pub mod export;
 pub mod frame;
+pub mod ingestion;
 pub mod live;
 pub mod memory;
 pub mod model;

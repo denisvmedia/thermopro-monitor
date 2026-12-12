@@ -276,3 +276,19 @@ fn no_trace_of_air_conditioners_without_a_service() {
 fn server_address_must_be_http() {
     assert!(Monitor::server("climate:8080".into()).is_err());
 }
+
+#[test]
+fn the_chart_receives_the_servers_recovery_status() {
+    let url = answer(
+        "200 OK",
+        "application/json",
+        "{}",
+        &[("/api/live", r#"{"thermometer_history":{"A1B2":"reading"}}"#)],
+    );
+    let monitor = Monitor::server(url).unwrap();
+    let status: Value = serde_json::from_str(&monitor.thermometer_status("A1B2".into())).unwrap();
+    assert_eq!(status["history"], "reading");
+    assert_eq!(status["canSetClock"], false);
+    let status: Value = serde_json::from_str(&monitor.thermometer_status("AA22".into())).unwrap();
+    assert!(status["history"].is_null());
+}

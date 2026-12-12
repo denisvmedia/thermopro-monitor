@@ -163,7 +163,6 @@ impl Monitor {
                 scanner: "local".into(),
                 adapter: None,
                 no_thermometer_history: false,
-                thermometer_history_database_url: None,
                 sync_thermometer_clocks: false,
                 aircon_url: None,
                 interval: 60,
@@ -208,7 +207,17 @@ impl Monitor {
                 let can_set_clock = false;
                 serde_json::json!({"history": svc.live.history_status(&sensor), "canSetClock": can_set_clock}).to_string()
             }
-            Source::Server { .. } => "{}".into(),
+            Source::Server { .. } => self
+                .rt
+                .block_on(self.get("/api/live"))
+                .map(|live| {
+                    serde_json::json!({
+                        "history": live["thermometer_history"][sensor],
+                        "canSetClock": false
+                    })
+                    .to_string()
+                })
+                .unwrap_or_else(|_| "{}".into()),
         }
     }
 

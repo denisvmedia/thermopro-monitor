@@ -41,9 +41,17 @@ const DAY: i64 = 1_440;
 /// chart and are not worth a connection.
 const SMALLEST_GAP: i64 = 300;
 
+pub(crate) const CHECK_AGAIN: i64 = 600;
+pub(crate) const COMPLETE_COOLDOWN: i64 = 3600;
+pub(crate) const PARTIAL_COOLDOWN: i64 = 20;
+
+pub(crate) fn retry_delay(failures: u32) -> i64 {
+    (15 * (1i64 << failures.min(8))).min(3600)
+}
+
 /// Whether the model with this advertised name gives its history this way.
 pub fn remembers(name: &str) -> bool {
-    name.starts_with("TP357S") || name.starts_with("TP358S")
+    crate::ingestion::Model::from_advertised_name(name).has_history()
 }
 
 /// A local date and time, as the thermometers take it.
@@ -269,23 +277,27 @@ impl Plan {
 
     /// There was no hole.
     pub fn nothing(&mut self, sensor: &str, now: f64) {
-        self.next.insert(sensor.into(), now + 600.0);
+        self.next.insert(sensor.into(), now + CHECK_AGAIN as f64);
     }
 
     pub fn done(&mut self, sensor: &str, covered: bool, now: f64) {
         self.failed.remove(sensor);
         self.day.insert(sensor.into(), true);
         // The rest of the history after the others had their turn.
-        let wait = if covered { 3600.0 } else { 20.0 };
-        self.next.insert(sensor.into(), now + wait);
+        let wait = if covered {
+            COMPLETE_COOLDOWN
+        } else {
+            PARTIAL_COOLDOWN
+        };
+        self.next.insert(sensor.into(), now + wait as f64);
     }
 
     pub fn failed(&mut self, sensor: &str, now: f64) {
         let n = self.failed.entry(sensor.into()).or_default();
         *n += 1;
         // Soon at first: a phone has the app open for a minute or two.
-        let wait = 15.0 * f64::from(1u32 << (*n).min(8));
-        self.next.insert(sensor.into(), now + wait.min(3600.0));
+        self.next
+            .insert(sensor.into(), now + retry_delay(*n) as f64);
     }
 
     /// The app was away: look again now.

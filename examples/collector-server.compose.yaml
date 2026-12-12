@@ -1,0 +1,32 @@
+services:
+  server:
+    image: ${THERMOPRO_IMAGE:?Set THERMOPRO_IMAGE to the release to run}
+    command:
+      - --scanner=none
+      - --database-url=sqlite:///data/thermopro.db
+      - --collector-listen=0.0.0.0:8081
+      - --collector-id=home-radio
+    environment:
+      THERMOPRO_COLLECTOR_TOKEN: ${THERMOPRO_COLLECTOR_TOKEN:?Set a shared collector token}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - history:/data
+
+  collector:
+    image: ${THERMOPRO_IMAGE:?Set THERMOPRO_IMAGE to the release to run}
+    command:
+      - --collector-server=http://server:8081
+      - --collector-id=home-radio
+      - --collector-spool=/data/collector-outbox.db
+    environment:
+      THERMOPRO_COLLECTOR_TOKEN: ${THERMOPRO_COLLECTOR_TOKEN:?Set a shared collector token}
+    depends_on:
+      - server
+    volumes:
+      - outbox:/data
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+
+volumes:
+  history:
+  outbox:

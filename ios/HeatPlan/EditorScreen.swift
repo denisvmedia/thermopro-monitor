@@ -17,6 +17,7 @@ struct EditorScreen: View {
     @State private var photo: PhotosPickerItem?
     @State private var camera = false
     @State private var keeping = false
+    @State private var incoming: IncomingPlan?
 
     private enum Importing { case config, picture }
 
@@ -59,6 +60,10 @@ struct EditorScreen: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your changes are lost. To keep them, tap Use plan.")
+        }
+        .confirmPlan($incoming, message: "This replaces the plan in the editor.") { plan in
+            model.load(plan.doc)
+            (message, guide) = (nil, false)
         }
         .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
                       allowedContentTypes: importing == .picture ? [.image] : [.json], onCompletion: opened(importing))
@@ -154,6 +159,7 @@ struct EditorScreen: View {
                 Divider()
                 Button("Open a config file", systemImage: "folder") { importing = .config }
                 Button("Paste a config", systemImage: "doc.on.clipboard") { paste() }
+                Button("Copy Config", systemImage: "doc.on.doc") { copy() }
                 if let file = model.doc.file {
                     ShareLink("Send this plan", item: file)
                 }
@@ -197,11 +203,17 @@ struct EditorScreen: View {
         load(Data(text.utf8), from: "The text on the clipboard")
     }
 
+    private func copy() {
+        do {
+            UIPasteboard.general.string = String(decoding: try model.doc.json(), as: UTF8.self)
+        } catch {
+            message = "Could not copy the config: \(Store.text(error))"
+        }
+    }
+
     private func load(_ data: Data, from name: String) {
         do {
-            try checkConfig(json: String(decoding: data, as: UTF8.self))
-            model.load(try PlanDoc.decode(data))
-            (message, guide) = (nil, false)
+            incoming = try IncomingPlan(data)
         } catch {
             message = "\(name) is not a plan: \(Store.text(error))"
         }

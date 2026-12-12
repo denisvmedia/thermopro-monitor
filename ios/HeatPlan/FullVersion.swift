@@ -24,7 +24,7 @@ struct FullVersionScreen: View {
                 FullVersionPart("thermometer.medium", "More than \(Store.freeThermometers) thermometers", "As many as your home has.")
                 FullVersionPart("square.grid.2x2", "Widgets", "A room or the plan on the home screen, inside and outside on the lock screen.")
                 FullVersionPart("tablecells", "The history as a CSV file", "For a spreadsheet.")
-                FullVersionPart("server.rack", "Your own server", "For people who run thermopro-monitor at home, with its air conditioners.")
+                FullVersionPart("server.rack", "Your own server", "Read your thermopro-monitor server’s plan and history.")
             }
             Section {
                 if store.full {

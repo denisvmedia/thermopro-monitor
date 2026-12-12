@@ -172,6 +172,34 @@ final class Store {
     /// What the widgets were last told, and when (see `tellWidgets`).
     @ObservationIgnored var widgetsKey = ""
     @ObservationIgnored var widgetsTold = Date.distantPast
+    private(set) var serverLastRead: Date?
+    @ObservationIgnored private var snapshotWritten = Date.distantPast
+
+    private struct ServerSnapshot: Codable {
+        let address: String
+        let date: Date
+        let scene: String
+
+        @MainActor static var file: URL { Store.dataFolder.appendingPathComponent("server-snapshot.json") }
+    }
+
+    private func restoreServerSnapshot() {
+        guard let data = try? Data(contentsOf: ServerSnapshot.file),
+              let saved = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
+              saved.address == serverURL, let scene = try? PlanScene.decode(saved.scene) else { return }
+        (self.live, self.scene, serverLastRead) = (scene, scene, saved.date)
+        error = "Trying to reach the server."
+    }
+
+    private func saveServerSnapshot(_ scene: String) {
+        let now = Date()
+        serverLastRead = now
+        guard now.timeIntervalSince(snapshotWritten) >= 30 else { return }
+        let snapshot = ServerSnapshot(address: serverURL, date: now, scene: scene)
+        guard let data = try? JSONEncoder().encode(snapshot),
+              (try? data.write(to: ServerSnapshot.file, options: [.atomic, .completeFileProtection])) != nil else { return }
+        snapshotWritten = now
+    }
     #endif
     /// The example flat with made-up readings is on screen, not the
     /// person's own thermometers. Not kept: the next start is the real one.
@@ -465,8 +493,16 @@ final class Store {
         seen = [:]
         acs = nil
         acError = nil
+        for pending in acLocal.values { pending.timer?.invalidate() }
         acLocal = [:]
+        acPoll?.invalidate()
+        acPoll = nil
+        acBusy = false
         error = nil
+        #if os(iOS)
+        serverLastRead = nil
+        snapshotWritten = .distantPast
+        #endif
         bluetooth = nil
         bluetoothDenied = false
         bluetoothAsk = false
@@ -489,6 +525,9 @@ final class Store {
                 access.request { [weak self] auth, state in self?.bluetoothChanged(auth, state) }
             }
         case .server:
+            #if os(iOS)
+            restoreServerSnapshot()
+            #endif
             let url = serverURL
             open { try Monitor.server(url: url) }
         }
@@ -553,7 +592,7 @@ final class Store {
         #if os(iOS)
         loadSeen()
         #endif
-        build(["layer": "t", "heat_cols": 48]) {
+        build(["layer": "t", "heat_cols": 48], liveSnapshot: true) {
             self.live = $0
             #if os(iOS)
             Task { await self.tellWidgets() }
@@ -659,8 +698,8 @@ final class Store {
         Task.detached {
             let state = try? JSONDecoder().decode(AcState.self, from: Data(monitor.airConditioners().utf8))
             await MainActor.run {
-                self.acBusy = false
                 guard gen == self.generation else { return }
+                self.acBusy = false
                 self.acs = state
                 if state?.enabled == false { self.dropAcSelection() }
                 then?()
@@ -668,12 +707,19 @@ final class Store {
         }
     }
 
+    var canChangeAc: Bool {
+        #if os(iOS)
+        if serverOffline { return false }
+        #endif
+        return acs?.enabled == true && acs?.canChange == true
+    }
+
     /// A change shows at once and goes to the server after a short pause,
     /// as on the page: a few taps on + or − make one command. The server
     /// keeps it as pending until the unit confirms it through its cloud,
     /// from 2 seconds to a minute; until then the app asks every 2 seconds.
     func changeAc(_ name: String, _ cmd: AcCommand) {
-        guard acs?.canChange == true, !cmd.isEmpty else { return }
+        guard canChangeAc, !cmd.isEmpty else { return }
         acError = nil
         var l = acLocal[name] ?? AcLocal()
         l.cmd.merge(cmd)
@@ -689,16 +735,21 @@ final class Store {
     }
 
     private func sendAc(_ name: String) {
+        guard canChangeAc else {
+            acLocal[name] = nil
+            return
+        }
         guard let monitor, var l = acLocal[name],
               let body = try? JSONEncoder().encode(l.cmd), let json = String(data: body, encoding: .utf8) else { return }
         let sent = l.cmd
         l.timer = nil
         l.inFlight = true
         acLocal[name] = l
+        let gen = generation
         Task.detached {
             let result = Result { try monitor.changeAirConditioner(name: name, commandJson: json) }
             await MainActor.run {
-                guard var l = self.acLocal[name] else { return }
+                guard gen == self.generation, var l = self.acLocal[name] else { return }
                 l.inFlight = false
                 let rest = l.cmd.minus(sent)
                 if case .failure(let e) = result {
@@ -740,7 +791,7 @@ final class Store {
         }
     }
 
-    private func build(_ view: [String: Any], _ done: @escaping @MainActor (PlanScene) -> Void) {
+    private func build(_ view: [String: Any], liveSnapshot: Bool = false, _ done: @escaping @MainActor (PlanScene) -> Void) {
         var view = view
         view["fahrenheit"] = degrees == .fahrenheit
         if let limit {
@@ -758,17 +809,23 @@ final class Store {
             if slow > 0 { try? await Task.sleep(for: .seconds(slow)) }
             #endif
             let result = Result {
-                let scene = try PlanScene.decode(monitor.scene(viewJson: json))
+                let raw = try monitor.scene(viewJson: json)
+                let scene = try PlanScene.decode(raw)
                 // The heat picture is made here, so drawing does not wait.
                 _ = HeatPicture.image(for: scene)
-                return scene
+                return (scene, raw)
             }
             await MainActor.run {
                 guard gen == self.generation else { return }
                 switch result {
-                case .success(let s):
-                    done(s)
+                case .success(let (scene, raw)):
+                    done(scene)
                     self.error = nil
+                    #if os(iOS)
+                    if liveSnapshot, self.source == .server, !self.demo {
+                        self.saveServerSnapshot(raw)
+                    }
+                    #endif
                 case .failure(let e):
                     self.error = Self.text(e)
                     self.windowBusy = false

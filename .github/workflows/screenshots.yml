@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
       - run: brew install xcodegen
       - run: ios/scripts/screenshots.sh "$RUNNER_TEMP/screenshots"

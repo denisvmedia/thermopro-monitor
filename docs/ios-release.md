@@ -10,7 +10,7 @@ the API key of the Mac app work here too. If they are not set up yet, follow
 A simulator has no Bluetooth, so reception can only be checked on a device.
 
 1. Once per Mac: install Xcode, [rustup](https://rustup.rs) and XcodeGen
-   (`brew install xcodegen`), and run `rustup target add aarch64-apple-ios`.
+   (`brew install xcodegen`), and run `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
 2. In the repository: `ios/scripts/rust.sh`, then `cd ios && xcodegen generate`
    and `open HeatPlan.xcodeproj`.
 3. Connect the iPhone with a cable and tap **Trust** on it. On the iPhone

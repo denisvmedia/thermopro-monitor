@@ -84,8 +84,7 @@ final class Flows: XCTestCase {
         app.buttons["Back to the list"].tap()
 
         app.buttons["Settings"].tap()
-        wait(app.staticTexts["About HeatPlan"], "the settings")
-        app.staticTexts["About HeatPlan"].tap()
+        find(app.staticTexts["About HeatPlan"], "the settings").tap()
         wait(app.staticTexts["Open source components"], "the licenses")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Done"].tap()
@@ -181,6 +180,87 @@ final class Flows: XCTestCase {
         try session.refundTransaction(identifier: bought.identifier)
         wait(button("Full version"), "the free version after a refund")
         XCTAssertFalse(purchased.exists)
+    }
+
+    func testServerCapabilities() throws {
+        guard let withAC = ProcessInfo.processInfo.environment["HEATPLAN_WITH_AC"],
+              let withoutAC = ProcessInfo.processInfo.environment["HEATPLAN_WITHOUT_AC"] else {
+            throw XCTSkip("Run with the demo servers from ios/scripts/screenshots.sh")
+        }
+
+        let unit = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label ENDSWITH %@",
+                                                   "Living room", "On")).firstMatch
+        open("home", turned: false, ["-source", "server", "-serverURL", withoutAC])
+        wait(app.staticTexts["Example flat"], "the server's plan")
+        XCTAssertFalse(unit.exists)
+        XCTAssertFalse(app.buttons["Raise the target"].exists)
+        XCTAssertFalse(app.buttons["Sign in…"].exists)
+
+        open("home", turned: false, ["-source", "server", "-serverURL", withAC])
+        wait(app.staticTexts["Example flat"], "the server's plan")
+        find(unit, "the air conditioner in the list").tap()
+        wait(app.buttons["Raise the target"], "the server's air conditioner controls")
+        XCTAssertTrue(app.buttons["Raise the target"].isEnabled)
+        XCTAssertTrue(app.staticTexts["Mode"].exists)
+        XCTAssertTrue(app.staticTexts["Fan"].exists)
+    }
+
+    func testServerChecksAddressAndReturnsToBluetooth() throws {
+        guard let withAC = ProcessInfo.processInfo.environment["HEATPLAN_WITH_AC"],
+              let withoutAC = ProcessInfo.processInfo.environment["HEATPLAN_WITHOUT_AC"] else {
+            throw XCTSkip("Run with the demo servers from ios/scripts/screenshots.sh")
+        }
+        open("home", turned: false, ["-source", "server", "-serverURL", withoutAC])
+        wait(app.staticTexts["Example flat"], "the server's plan")
+        app.buttons["Settings"].tap()
+        find(app.staticTexts["Advanced"], "the advanced settings").tap()
+        let address = app.textFields.firstMatch
+        wait(address, "the current server address")
+
+        func connect(_ url: String) throws {
+            let previous = try XCTUnwrap(address.value as? String)
+            address.tap()
+            address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + url + "\n")
+        }
+
+        try connect("http://127.0.0.1:1")
+        wait(app.buttons["Open Settings"], "the recovery action for a failed connection")
+        wait(app.staticTexts["The app still reads \(withoutAC)."], "the previous server is kept")
+
+        try connect(withAC)
+        let connected = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "1 air conditioner")).firstMatch
+        wait(connected, "the verified new server")
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        let bluetooth = app.descendants(matching: .any)["This \(device)'s Bluetooth"].firstMatch
+        find(bluetooth, "the Bluetooth source").tap()
+        XCTAssertTrue(address.waitForNonExistence(timeout: 10), "the app switched to Bluetooth")
+    }
+
+    func testCopyAndPasteConfig() {
+        let config = """
+        {
+          "title": "Clipboard test",
+          "plan": {
+            "view_box": [0, 0, 100, 100],
+            "outline": [[0, 0], [100, 0], [100, 100], [0, 100]],
+            "rooms": [{"id": "test", "name": "Test room", "points": [[0, 0], [100, 0], [100, 100], [0, 100]]}]
+          },
+          "sensors": {"A1B2": {"name": "Test sensor", "room": "test", "x": 50, "y": 50}}
+        }
+        """
+        app.launchArguments = ["-picture", "editor", "-pictureConfig", Data(config.utf8).base64EncodedString()]
+        app.launch()
+
+        wait(app.buttons["Use plan"], "the editor")
+        app.buttons["More"].tap()
+        app.buttons["Copy Config"].tap()
+        app.buttons["More"].tap()
+        app.buttons["Paste a config"].tap()
+        wait(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '1 room and 1 thermometer.'")).firstMatch,
+             "a preview of the copied plan")
+        app.buttons["Use it"].tap()
+        wait(app.buttons["Use plan"], "the editor with the pasted plan")
+        XCTAssertFalse(app.buttons["Use it"].exists)
     }
 
     /// Draws a plan, keeps it, finds it again, and starts over.

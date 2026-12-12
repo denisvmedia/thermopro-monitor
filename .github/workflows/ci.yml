@@ -59,14 +59,14 @@ jobs:
       - run: macos/scripts/editor-test.sh
       - run: macos/scripts/chart-test.sh
 
-  # The iPhone and iPad app for a device, without signing.
+  # The iPhone and iPad app for devices and simulators, without signing.
   ios:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> ios/build/rust"
@@ -77,7 +77,12 @@ jobs:
       - run: >-
           xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Release
           -sdk iphoneos -destination generic/platform=iOS
-          -derivedDataPath build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
+          -derivedDataPath build/xcode -quiet HEATPLAN_PREBUILT_CORE=YES CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios
+      - run: >-
+          xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Release
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/xcode -quiet HEATPLAN_PREBUILT_CORE=YES CODE_SIGNING_ALLOWED=NO build
         working-directory: ios
 
   # Pull requests build the image too, without pushing it, so a change that

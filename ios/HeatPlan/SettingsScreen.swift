@@ -4,15 +4,10 @@ struct SettingsScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
-    @State private var newPlan: NewPlan?
+    @State private var incoming: IncomingPlan?
     @State private var problem: String?
 
-    private struct NewPlan: Identifiable {
-        let id = UUID()
-        let data: Data
-        let rooms: Int
-        let thermometers: Int
-    }
+    let editPlan: () -> Void
 
     var body: some View {
         @Bindable var store = store
@@ -20,6 +15,12 @@ struct SettingsScreen: View {
             Form {
                 if store.source == .local {
                     Section {
+                        if !store.demo {
+                            Button("Edit floor plan", systemImage: "pencil") {
+                                editPlan()
+                                dismiss()
+                            }
+                        }
                         Button("Open a plan", systemImage: "folder") { choosing = true }
                         if let file = PlanEditorModel.current().file, FileManager.default.fileExists(atPath: Store.configFile.path) {
                             ShareLink(item: file) { Label("Send your plan", systemImage: "square.and.arrow.up") }
@@ -37,6 +38,9 @@ struct SettingsScreen: View {
                     }
                     Picker("Appearance", selection: $store.appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Timeline period", selection: $store.span) {
+                        ForEach(periods, id: \.value) { Text($0.label).tag($0.value) }
                     }
                 }
                 if store.source == .local {
@@ -71,37 +75,23 @@ struct SettingsScreen: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json], onCompletion: opened)
-        .confirmationDialog("Use this plan?", isPresented: Binding(get: { newPlan != nil }, set: { if !$0 { newPlan = nil } }), titleVisibility: .visible, presenting: newPlan) { plan in
-            Button("Use it") { use(plan) }
-            Button("Cancel", role: .cancel) {}
-        } message: { plan in
-            Text("It has \(plan.rooms) room\(plan.rooms == 1 ? "" : "s") and \(plan.thermometers) thermometer\(plan.thermometers == 1 ? "" : "s"). It takes the place of your plan and names. The history stays.")
+        .confirmPlan($incoming, message: IncomingPlan.replacement) { plan in
+            do {
+                try plan.use(in: store)
+                dismiss()
+            } catch {
+                problem = Store.text(error)
+            }
         }
     }
 
     private func opened(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try Data(contentsOf: url)
-            try checkConfig(json: String(decoding: data, as: UTF8.self))
-            let doc = try PlanDoc.decode(data)
+            incoming = try IncomingPlan(file: url)
             problem = nil
-            newPlan = NewPlan(data: data, rooms: doc.plan?.rooms.count ?? 0, thermometers: doc.sensors.count)
         } catch {
             problem = "\(url.lastPathComponent) is not a plan: \(Store.text(error))"
-        }
-    }
-
-    private func use(_ plan: NewPlan) {
-        do {
-            store.showDemo(false)
-            try store.useConfig(plan.data)
-            store.welcomeDone()
-            dismiss()
-        } catch {
-            problem = Store.text(error)
         }
     }
 }
@@ -206,7 +196,8 @@ private struct AdvancedScreen: View {
                 if let problem = server.problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     if problem.hasPrefix("Could not connect") {
-                        Text("If the server is in your home network, check that HeatPlan is allowed under Settings, Privacy & Security, Local Network.")
+                        Text("If this is a local server, allow HeatPlan to use your local network in Settings, then try again.")
+                        Button("Open Settings") { BluetoothAccess.openSettings() }
                     }
                     Text(store.source == .server ? "The app still reads \(store.serverURL)." : "The app still uses Bluetooth.")
                 } else if server.inUse(store) {

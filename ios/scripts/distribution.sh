@@ -142,7 +142,7 @@ profile=$(install_profile IOS_PROVISIONING_PROFILE "$APP_BUNDLE_ID")
 widgets_profile=$(install_profile IOS_WIDGETS_PROVISIONING_PROFILE "$APP_BUNDLE_ID.widgets")
 
 # The generated Swift file must exist when XcodeGen reads the project.
-PLATFORM_NAME=iphoneos "$here/scripts/rust.sh"
+"$here/scripts/rust.sh"
 (cd "$here" && xcodegen generate)
 xcodebuild -project "$here/HeatPlan.xcodeproj" -scheme HeatPlan -configuration Release \
   -destination generic/platform=iOS -derivedDataPath "$here/build/distribution" \
@@ -150,7 +150,7 @@ xcodebuild -project "$here/HeatPlan.xcodeproj" -scheme HeatPlan -configuration R
   MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" \
   APP_ID="$APP_BUNDLE_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
   DEVELOPMENT_TEAM="$APP_TEAM_ID" APP_PROFILE="$profile" WIDGETS_PROFILE="$widgets_profile" \
-  OTHER_CODE_SIGN_FLAGS="--keychain $keychain" archive
+  OTHER_CODE_SIGN_FLAGS="--keychain $keychain" HEATPLAN_PREBUILT_CORE=YES archive
 
 python3 - "$work/export.plist" "$APP_TEAM_ID" "$APP_BUNDLE_ID" "$profile" "$widgets_profile" "$identity" <<'PY'
 import plistlib, sys

@@ -24,6 +24,9 @@ struct TimelineView: View {
         return scheme == .dark ? c : c.deepened()
     }
 
+    private var lower: Double { timeline.bounds?.lowerBound ?? 0 }
+    private var upper: Double { timeline.bounds?.upperBound ?? 0 }
+
     private var position: Int { idx ?? timeline.n - 1 }
 
     private struct Step: Identifiable {
@@ -39,7 +42,7 @@ struct TimelineView: View {
     /// values the day had.
     private var gradient: LinearGradient {
         let n = 6
-        let colors = (0...n).map { ink(timeline.lo + (timeline.hi - timeline.lo) * Double($0) / Double(n)) }
+        let colors = (0...n).map { ink(lower + (upper - lower) * Double($0) / Double(n)) }
         return LinearGradient(colors: colors, startPoint: .bottom, endPoint: .top)
     }
 
@@ -47,9 +50,9 @@ struct TimelineView: View {
     /// the top, fading out at the bottom.
     private var fill: LinearGradient {
         LinearGradient(stops: [
-            .init(color: ink(timeline.hi).opacity(0.45), location: 0),
-            .init(color: ink((timeline.lo + timeline.hi) / 2).opacity(0.22), location: 0.5),
-            .init(color: ink(timeline.lo).opacity(0.03), location: 1),
+            .init(color: ink(upper).opacity(0.45), location: 0),
+            .init(color: ink((lower + upper) / 2).opacity(0.22), location: 0.5),
+            .init(color: ink(lower).opacity(0.03), location: 1),
         ], startPoint: .top, endPoint: .bottom)
     }
 
@@ -86,7 +89,7 @@ struct TimelineView: View {
             }
             Chart {
                 ForEach(steps) { st in
-                    AreaMark(x: .value("Time", st.id), yStart: .value("Base", timeline.lo - pad), yEnd: .value("Value", st.v))
+                    AreaMark(x: .value("Time", st.id), yStart: .value("Base", lower - pad), yEnd: .value("Value", st.v))
                         .foregroundStyle(fill)
                         .interpolationMethod(.catmullRom)
                     LineMark(x: .value("Time", st.id), y: .value("Value", st.v))
@@ -120,7 +123,7 @@ struct TimelineView: View {
                 }
             }
             .chartXScale(domain: -0.5...Double(timeline.n) - 0.5)
-            .chartYScale(domain: (timeline.lo - pad)...(timeline.hi + pad))
+            .chartYScale(domain: (lower - pad)...(upper + pad))
             .chartXAxis {
                 AxisMarks(values: ticks) { v in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
@@ -130,10 +133,12 @@ struct TimelineView: View {
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
-                    AxisValueLabel {
-                        if let d = v.as(Double.self) { Text("\(Int(d.rounded()))\(legend.max.hasSuffix("%") ? "%" : "°")") }
+                if timeline.bounds != nil {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.quaternary)
+                        AxisValueLabel {
+                            if let d = v.as(Double.self) { Text("\(Int(d.rounded()))\(legend.max.hasSuffix("%") ? "%" : "°")") }
+                        }
                     }
                 }
             }
@@ -170,7 +175,7 @@ struct TimelineView: View {
         .onDisappear { stop() }
     }
 
-    private var pad: Double { max((timeline.hi - timeline.lo) * 0.15, 0.2) }
+    private var pad: Double { max((upper - lower) * 0.15, 0.2) }
 
     private func date(_ i: Int) -> Date { timeline.date(i) }
     private var long: Bool { timeline.long }

@@ -31,7 +31,7 @@ struct FullVersionScreen: View {
                     Label("You have the full version. Thank you!", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.ok)
                 } else if let product = purchase.product {
                     Button {
-                        Task { await purchase.buy(action) }
+                        Task { await purchase.buy { try await action($0) } }
                     } label: {
                         Text("Buy for \(product.displayPrice)").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 30)
                     }

@@ -38,6 +38,8 @@ pub struct Live {
     pub rescan: tokio::sync::Notify,
     /// The app is in the background: thermometers are not connected to.
     pub away: tokio::sync::watch::Sender<bool>,
+    /// Whether an automatic history read may write the thermometer clock.
+    pub thermometer_clock_updates: tokio::sync::watch::Sender<bool>,
     pub write_errors: AtomicU64,
 }
 
@@ -334,6 +336,12 @@ fn number(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thermometer_clock_updates_are_disabled_by_default() {
+        let live = Live::new(BTreeMap::new(), false);
+        assert!(!*live.thermometer_clock_updates.borrow());
+    }
 
     fn frame(t: f64) -> Frame {
         Frame {

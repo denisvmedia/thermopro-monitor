@@ -28,7 +28,7 @@ struct WelcomeScreen: View {
                         step("thermometer.medium", "Find the thermometers", "They appear by themselves, with no pairing.")
                     }
                     step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home.")
-                    step("clock", "Open it at home", "\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The TP357S and TP358S remember the time in between, and the app reads it from them.")
+                    step("clock", "Open it at home", "\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. It can recover missed readings from supported thermometers when they are in range again.")
                 }
             }
             .frame(maxWidth: 480)

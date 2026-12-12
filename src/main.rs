@@ -39,6 +39,10 @@ struct Args {
     #[arg(long, env = "THERMOPRO_SCANNER", default_value = "local")]
     scanner: String,
 
+    /// On macOS, set supported thermometers' clocks before reading stored history.
+    #[arg(long, env = "THERMOPRO_SYNC_THERMOMETER_CLOCKS")]
+    sync_thermometer_clocks: bool,
+
     /// The Bluetooth adapter, such as hci0; default: BlueZ's default adapter.
     #[arg(long, env = "THERMOPRO_ADAPTER")]
     adapter: Option<String>,
@@ -126,6 +130,9 @@ async fn main() -> Result<()> {
         interval: args.interval,
     })
     .await?;
+    svc.live
+        .thermometer_clock_updates
+        .send_replace(args.sync_thermometer_clocks);
     let app = server::App { svc, control };
     if let Some(addr) = &args.metrics_listen {
         let listener = tokio::net::TcpListener::bind(addr)

@@ -17,7 +17,7 @@ thermopro-monitor reads ThermoPro Bluetooth thermometers (TP357, TP358,
 TP359, TP393 and similar), keeps every reading, and shows them on a floor
 plan of your home. The thermometers send their readings in Bluetooth
 advertisements, so there is nothing to pair. The apps for the Mac, iPhone and
-iPad also read what a TP357S or TP358S remembers itself, up to 20 days, see
+iPad can also recover stored readings from supported models. See
 [Missed time](#missed-time).
 
 - **A heat map of your rooms**, by temperature or humidity, with a 24-hour
@@ -144,8 +144,8 @@ Spotlight shows its window.
 
 - The app records only while it runs. To keep the history without gaps, turn
   on **Open at login** in the welcome window or in Settings, and keep the Mac
-  awake and in range of the thermometers. What a TP357S or TP358S measured in
-  between is read from it later, see [Missed time](#missed-time).
+  awake and in range of the thermometers. See
+  [recovery for supported thermometers](#missed-time).
 - Without a config file, every thermometer gets a square of its own. Draw
   the plan with **Edit plan** (below), or load a `config.json` in Settings.
 - **Reset everything…** in Settings, Advanced deletes the plan, the names and
@@ -322,20 +322,21 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 
 ### Missed time
 
-The TP357S and the TP358S remember a reading for every minute of the last 20
-days. When the Mac, iPhone or iPad app hears one and its history has a hole of
-more than five minutes, the app connects to it, reads what is missing and
-disconnects. The last day comes first. Readings the app heard itself are never
-replaced.
+HeatPlan can recover missed readings from a TP358S and supports the TP357S on
+a best-effort basis. These models store up to 20 days of minute readings.
 
-- The thermometer must be in range for some seconds. If it does not answer,
-  the app tries again later and shows no error; the hole stays until then.
-- These thermometers give their history only after their clock is set, so the
-  app sets it to the local time of the device on every read.
-- Other models work without this: their history has holes for the time the app
-  did not hear them.
-- The server on Linux does not do this yet
-  ([#40](https://github.com/denisvmedia/thermopro-monitor/issues/40)).
+- HeatPlan tries to fill gaps larger than five minutes. It leaves thermometer
+  clocks alone by default.
+- Some firmware requires a clock update before sharing stored readings.
+  Enable **Set thermometer clocks** in Settings to use the local time of
+  your Mac, iPhone, or iPad for those reads. On iPhone and iPad, the switch
+  is in **History**. Live readings are recorded with either setting.
+- The most recent day comes first. The thermometer must stay in range during
+  the read. If it does not answer, the app tries again later. Readings the app
+  heard live are kept.
+- The macOS server can opt in with `--sync-thermometer-clocks` or
+  `THERMOPRO_SYNC_THERMOMETER_CLOCKS=true`. Linux backfill is tracked in
+  [#40](https://github.com/denisvmedia/thermopro-monitor/issues/40).
 
 [docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
 iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the

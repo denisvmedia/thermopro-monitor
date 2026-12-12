@@ -135,6 +135,15 @@ final class Store {
     }
     private(set) var serverURL: String
 
+    var syncThermometerClocks: Bool {
+        didSet {
+            UserDefaults.standard.set(syncThermometerClocks, forKey: "syncThermometerClocks")
+            if source == .local, !demo {
+                monitor?.setThermometerClockUpdates(enabled: syncThermometerClocks)
+            }
+        }
+    }
+
     /// Whether the person bought the full version (see Purchase).
     var full: Bool {
         didSet {
@@ -207,6 +216,7 @@ final class Store {
         if !bought { source = .local }
         chosen = UserDefaults.standard.stringArray(forKey: "chosenThermometers") ?? []
         degrees = Degrees.current
+        syncThermometerClocks = UserDefaults.standard.bool(forKey: "syncThermometerClocks")
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
@@ -290,6 +300,7 @@ final class Store {
     /// The app as new, without another start: a phone's app cannot start
     /// itself again.
     func startOver(history: Bool) {
+        syncThermometerClocks = false
         monitor = nil
         Self.deleteFiles(history: history)
         #if os(iOS)
@@ -522,6 +533,9 @@ final class Store {
                 self.loading = false
                 switch result {
                 case .success(let m):
+                    if self.source == .local, !self.demo {
+                        m.setThermometerClockUpdates(enabled: self.syncThermometerClocks)
+                    }
                     self.monitor = m
                     self.opened = Date()
                     // A sign-in from before: WebKit keeps its cookies.

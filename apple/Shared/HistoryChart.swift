@@ -177,7 +177,11 @@ struct HistoryChart: View {
         .overlay {
             GeometryReader { g in
                 if mouse {
+                    #if os(macOS)
                     ChartInput(model: model, onEscape: big ? { store.chartOpen = false } : nil) { pointer = $0 }
+                    #else
+                    ChartInput(model: model, closes: big) { pointer = $0 }
+                    #endif
                 }
                 if let k = model.hovered, let data = model.data { tip(data, k, in: g.size) }
             }

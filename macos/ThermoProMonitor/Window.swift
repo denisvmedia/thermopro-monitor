@@ -94,9 +94,15 @@ struct MainWindow: View {
     private var editionFooter: some View {
         Group {
             if store.full {
-                Text("Full version")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("Full version")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Palette.ok)
+                        .accessibilityHidden(true)
+                }
             } else {
                 FullVersionButton("Get full version…")
                     .buttonStyle(.borderedProminent)

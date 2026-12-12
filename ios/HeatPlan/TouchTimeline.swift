@@ -81,13 +81,15 @@ struct TouchTimeline: View {
     private func draw(_ c: inout GraphicsContext, _ size: CGSize) {
         let n = max(timeline.n, 1)
         let w = size.width / Double(n)
-        let range = max(timeline.hi - timeline.lo, 0.5)
-        for (i, v) in timeline.series.enumerated() {
-            guard let v else { continue }
-            let h = 8 + (v - timeline.lo) / range * (size.height - 14)
-            let bar = CGRect(x: Double(i) * w + w * 0.15, y: size.height - h, width: max(w * 0.7, 1), height: h)
-            let color = scheme == .dark ? legend.color(v) : legend.color(v).deepened()
-            c.fill(Path(roundedRect: bar, cornerRadius: min(w * 0.35, 2)), with: .color(color.opacity(i <= position ? 1 : 0.3)))
+        if let bounds = timeline.bounds {
+            let range = max(bounds.upperBound - bounds.lowerBound, 0.5)
+            for (i, v) in timeline.series.enumerated() {
+                guard let v else { continue }
+                let h = 8 + (v - bounds.lowerBound) / range * (size.height - 14)
+                let bar = CGRect(x: Double(i) * w + w * 0.15, y: size.height - h, width: max(w * 0.7, 1), height: h)
+                let color = scheme == .dark ? legend.color(v) : legend.color(v).deepened()
+                c.fill(Path(roundedRect: bar, cornerRadius: min(w * 0.35, 2)), with: .color(color.opacity(i <= position ? 1 : 0.3)))
+            }
         }
         let x = min(max((Double(position) + 0.5) * w, 1.5), size.width - 1.5)
         c.fill(Path(roundedRect: CGRect(x: x - 1.5, y: 0, width: 3, height: size.height), cornerRadius: 1.5), with: .color(.primary))

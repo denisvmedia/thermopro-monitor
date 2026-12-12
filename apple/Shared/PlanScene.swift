@@ -112,8 +112,14 @@ struct Timeline: Decodable {
     let idx: Int
     let live: Bool
     let series: [Double?]
-    let lo: Double
-    let hi: Double
+    // The core sends null bounds when the period has no indoor readings.
+    private let lo: Double?
+    private let hi: Double?
+
+    var bounds: ClosedRange<Double>? {
+        guard let lo, let hi, lo <= hi else { return nil }
+        return lo...hi
+    }
 }
 
 struct Panel: Decodable {

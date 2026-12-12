@@ -98,10 +98,10 @@ struct MainWindow: View {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(Color.white, Palette.ok)
-                        .font(.system(size: 12))
+                        .font(.system(size: 10))
                         .accessibilityHidden(true)
                     Text("Full version")
-                        .font(.caption2)
+                        .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                 }
             } else {

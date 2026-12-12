@@ -94,13 +94,9 @@ struct MainWindow: View {
     private var editionFooter: some View {
         Group {
             if store.full {
-                Label {
-                    Text("Full version")
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.tint)
-                }
-                .font(.callout.weight(.medium))
+                Text("Full version")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             } else {
                 FullVersionButton("Get full version…")
                     .buttonStyle(.borderedProminent)

@@ -493,7 +493,11 @@ final class Store {
         seen = [:]
         acs = nil
         acError = nil
+        for pending in acLocal.values { pending.timer?.invalidate() }
         acLocal = [:]
+        acPoll?.invalidate()
+        acPoll = nil
+        acBusy = false
         error = nil
         #if os(iOS)
         serverLastRead = nil
@@ -694,8 +698,8 @@ final class Store {
         Task.detached {
             let state = try? JSONDecoder().decode(AcState.self, from: Data(monitor.airConditioners().utf8))
             await MainActor.run {
-                self.acBusy = false
                 guard gen == self.generation else { return }
+                self.acBusy = false
                 self.acs = state
                 if state?.enabled == false { self.dropAcSelection() }
                 then?()
@@ -703,14 +707,17 @@ final class Store {
         }
     }
 
+    var canChangeAc: Bool {
+        #if os(iOS)
+        if serverOffline { return false }
+        #endif
+        return acs?.enabled == true && acs?.canChange == true
+    }
+
     /// A change shows at once and goes to the server after a short pause,
     /// as on the page: a few taps on + or − make one command. The server
     /// keeps it as pending until the unit confirms it through its cloud,
     /// from 2 seconds to a minute; until then the app asks every 2 seconds.
-    var canChangeAc: Bool {
-        acs?.enabled == true && acs?.canChange == true && (source != .server || demo || error == nil)
-    }
-
     func changeAc(_ name: String, _ cmd: AcCommand) {
         guard canChangeAc, !cmd.isEmpty else { return }
         acError = nil
@@ -738,10 +745,11 @@ final class Store {
         l.timer = nil
         l.inFlight = true
         acLocal[name] = l
+        let gen = generation
         Task.detached {
             let result = Result { try monitor.changeAirConditioner(name: name, commandJson: json) }
             await MainActor.run {
-                guard var l = self.acLocal[name] else { return }
+                guard gen == self.generation, var l = self.acLocal[name] else { return }
                 l.inFlight = false
                 let rest = l.cmd.minus(sent)
                 if case .failure(let e) = result {

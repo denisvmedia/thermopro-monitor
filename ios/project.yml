@@ -26,7 +26,10 @@ aggregateTargets:
     targets: []
     buildScripts:
       - name: Build the Rust core
-        script: '"$SRCROOT/scripts/rust.sh"'
+        script: |
+          if [ "${HEATPLAN_PREBUILT_CORE:-NO}" != YES ]; then
+            "$SRCROOT/scripts/rust.sh"
+          fi
         basedOnDependencyAnalysis: false
 targets:
   HeatPlan:
@@ -62,6 +65,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json]
+        LSSupportsOpeningDocumentsInPlace: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.utilities

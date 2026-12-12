@@ -42,7 +42,7 @@ server="$server $!"
 (cd ios && ./scripts/rust.sh && xcodegen generate -q &&
   xcodebuild -project HeatPlan.xcodeproj -scheme HeatPlan -configuration Debug \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath build/xcode -quiet build-for-testing)
+    -derivedDataPath build/xcode -quiet HEATPLAN_PREBUILT_CORE=YES build-for-testing)
 app=ios/build/xcode/Build/Products/Debug-iphonesimulator/HeatPlan.app
 
 # The newest runtime, and the largest phone and tablet it has: the store

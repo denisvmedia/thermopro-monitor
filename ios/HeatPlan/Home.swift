@@ -330,12 +330,15 @@ struct BluetoothProblem: View {
 }
 
 extension Store {
+    var serverOffline: Bool { source == .server && !demo && error != nil }
+
     /// Whether any thermometer on the plan is heard now.
-    var fresh: Bool { scene?.pins.contains { !$0.stale } ?? false }
+    var fresh: Bool { !serverOffline && (scene?.pins.contains { !$0.stale } ?? false) }
 
     /// The line under the title.
     var summary: String {
         guard let scene else { return loading ? "Starting…" : "" }
+        if serverOffline { return "Last readings" }
         let all = scene.pins.count, live = scene.pins.filter { !$0.stale }.count
         if all == 0 { return source == .local ? "Listening" : "No thermometers" }
         if live == all { return "Live, \(all) thermometer\(all == 1 ? "" : "s")" }

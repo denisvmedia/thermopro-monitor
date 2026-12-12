@@ -150,7 +150,7 @@ xcodebuild -project "$here/HeatPlan.xcodeproj" -scheme HeatPlan -configuration R
   MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" \
   APP_ID="$APP_BUNDLE_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
   DEVELOPMENT_TEAM="$APP_TEAM_ID" APP_PROFILE="$profile" WIDGETS_PROFILE="$widgets_profile" \
-  OTHER_CODE_SIGN_FLAGS="--keychain $keychain" archive
+  OTHER_CODE_SIGN_FLAGS="--keychain $keychain" HEATPLAN_PREBUILT_CORE=YES archive
 
 python3 - "$work/export.plist" "$APP_TEAM_ID" "$APP_BUNDLE_ID" "$profile" "$widgets_profile" "$identity" <<'PY'
 import plistlib, sys

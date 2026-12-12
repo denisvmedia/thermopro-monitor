@@ -142,9 +142,10 @@ was refused, the panel has a button to the right page of System Settings.
 After that the app stays in the menu bar; opening it again from Finder or
 Spotlight shows its window.
 
-- The app records only while it runs. To keep the history without gaps, turn
-  on **Open at login** in the welcome window or in Settings, and keep the Mac
-  awake and in range of the thermometers. See
+- The app records while it runs. You can turn on **Open at login** in the
+  welcome window or later under **Settings → Startup**. Open Settings from
+  the HeatPlan menu bar panel or press Command-Comma while its window is open.
+  Keep the Mac awake and in range of the thermometers. See
   [recovery for supported thermometers](#missed-time).
 - Without a config file, every thermometer gets a square of its own. Draw
   the plan with **Edit plan** (below), or load a `config.json` in Settings.

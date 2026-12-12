@@ -2,12 +2,19 @@
 //! and the web server.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+#[cfg(target_vendor = "apple")]
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
+
 use crate::frame::{self, Frame};
 use crate::model::{Reading, Sample};
+
+#[cfg(target_vendor = "apple")]
+pub(crate) type ClockReply = tokio::sync::oneshot::Sender<anyhow::Result<()>>;
 
 /// How long a thermometer stays in the discovery list after its last
 /// advertisement.
@@ -40,7 +47,49 @@ pub struct Live {
     pub away: tokio::sync::watch::Sender<bool>,
     /// Whether an automatic history read may write the thermometer clock.
     pub thermometer_clock_updates: tokio::sync::watch::Sender<bool>,
+    history_status: RwLock<HashMap<String, HistoryStatus>>,
+    pub(crate) history_reads: AtomicU64,
+    pub(crate) history_rows: AtomicU64,
+    pub(crate) history_errors: AtomicU64,
+    #[cfg(target_vendor = "apple")]
+    clock_capable: RwLock<BTreeSet<String>>,
+    #[cfg(target_vendor = "apple")]
+    clock_requests: Mutex<HashMap<String, ClockReply>>,
     pub write_errors: AtomicU64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryStatus {
+    Reading,
+    Waiting,
+}
+
+/// Restores the previous state if the scanner is canceled or the read fails.
+pub(crate) struct HistoryRead<'a> {
+    live: &'a Live,
+    sensor: &'a str,
+    after: Option<HistoryStatus>,
+}
+
+impl HistoryRead<'_> {
+    pub(crate) fn finished(&mut self, covered: bool) {
+        self.after = (!covered).then_some(HistoryStatus::Waiting);
+    }
+}
+
+impl Drop for HistoryRead<'_> {
+    fn drop(&mut self) {
+        let mut status = self.live.history_status.write().unwrap();
+        if status.get(self.sensor) != Some(&HistoryStatus::Reading) {
+            return;
+        }
+        if let Some(after) = self.after {
+            status.insert(self.sensor.to_owned(), after);
+        } else {
+            status.remove(self.sensor);
+        }
+    }
 }
 
 impl Live {
@@ -79,6 +128,79 @@ impl Live {
         self.latest.write().unwrap().remove(sensor);
         self.heard.write().unwrap().remove(sensor);
         self.counts.write().unwrap().remove(sensor);
+        self.history_status.write().unwrap().remove(sensor);
+    }
+
+    pub fn history_status(&self, sensor: &str) -> Option<HistoryStatus> {
+        self.history_status.read().unwrap().get(sensor).copied()
+    }
+
+    pub(crate) fn all_history_statuses(&self) -> HashMap<String, HistoryStatus> {
+        self.history_status.read().unwrap().clone()
+    }
+
+    pub(crate) fn set_remote_history_statuses(&self, mut statuses: HashMap<String, HistoryStatus>) {
+        statuses.retain(|sensor, _| self.records(sensor));
+        *self.history_status.write().unwrap() = statuses;
+    }
+
+    pub(crate) fn reading_history<'a>(&'a self, sensor: &'a str) -> HistoryRead<'a> {
+        let after = self
+            .history_status
+            .write()
+            .unwrap()
+            .insert(sensor.to_owned(), HistoryStatus::Reading);
+        HistoryRead {
+            live: self,
+            sensor,
+            after,
+        }
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn note_clock_capable(&self, sensor: &str) {
+        self.clock_capable
+            .write()
+            .unwrap()
+            .insert(sensor.to_owned());
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub fn can_set_clock_once(&self, sensor: &str) -> bool {
+        !*self.thermometer_clock_updates.borrow()
+            && self.records(sensor)
+            && self.clock_capable.read().unwrap().contains(sensor)
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub async fn set_clock_once(&self, sensor: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.can_set_clock_once(sensor),
+            "The selected thermometer cannot be set manually right now."
+        );
+        let (send, receive) = tokio::sync::oneshot::channel();
+        {
+            let mut requests = self.clock_requests.lock().unwrap();
+            requests.retain(|_, previous| !previous.is_closed());
+            anyhow::ensure!(
+                !requests.contains_key(sensor),
+                "A clock update is already waiting for this thermometer."
+            );
+            requests.insert(sensor.to_owned(), send);
+        }
+        let result = tokio::time::timeout(std::time::Duration::from_secs(65), receive).await;
+        self.clock_requests
+            .lock()
+            .unwrap()
+            .retain(|_, pending| !pending.is_closed());
+        result.map_err(|_| {
+            anyhow::anyhow!("No clock update completed. Make sure the thermometer is in range.")
+        })??
+    }
+
+    #[cfg(target_vendor = "apple")]
+    pub(crate) fn take_clock_request(&self, sensor: &str) -> Option<ClockReply> {
+        self.clock_requests.lock().unwrap().remove(sensor)
     }
 
     pub fn known_only(&self) -> bool {
@@ -261,6 +383,30 @@ impl Live {
                 self.write_errors.load(Ordering::Relaxed) as f64,
             )],
         );
+        for (name, help, counter) in [
+            (
+                "thermopro_history_reads_total",
+                "Completed reads of thermometer memory.",
+                &self.history_reads,
+            ),
+            (
+                "thermopro_history_rows_added_total",
+                "History rows inserted without replacing existing samples.",
+                &self.history_rows,
+            ),
+            (
+                "thermopro_history_read_errors_total",
+                "Failed reads of thermometer memory.",
+                &self.history_errors,
+            ),
+        ] {
+            family(
+                name,
+                "counter",
+                help,
+                vec![(String::new(), counter.load(Ordering::Relaxed) as f64)],
+            );
+        }
         // Every sensor in the sensors file, heard or not: an alert can then
         // tell a silent sensor from one that was never configured.
         let configured: Vec<(String, f64)> = self
@@ -336,6 +482,52 @@ fn number(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_history_until_the_older_read_finishes() {
+        let live = Live::default();
+        {
+            let mut first_day = live.reading_history("A1B2");
+            assert_eq!(live.history_status("A1B2"), Some(HistoryStatus::Reading));
+            assert_eq!(live.history_status("C3D4"), None);
+            first_day.finished(false);
+        }
+        assert_eq!(live.history_status("A1B2"), Some(HistoryStatus::Waiting));
+        drop(live.reading_history("A1B2"));
+        assert_eq!(live.history_status("A1B2"), Some(HistoryStatus::Waiting));
+        live.reading_history("A1B2").finished(true);
+        assert_eq!(live.history_status("A1B2"), None);
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn manual_clock_requests_are_one_shot_and_require_automatic_updates_off() {
+        let live = Arc::new(Live::default());
+        live.note_clock_capable("A1B2");
+        assert!(live.set_clock_once("C3D4").await.is_err());
+        live.thermometer_clock_updates.send_replace(true);
+        assert!(live.set_clock_once("A1B2").await.is_err());
+        live.thermometer_clock_updates.send_replace(false);
+        let request = tokio::spawn({
+            let live = live.clone();
+            async move { live.set_clock_once("A1B2").await }
+        });
+        let reply = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Some(reply) = live.take_clock_request("A1B2") {
+                    break reply;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(live.take_clock_request("A1B2").is_none());
+        assert!(live.take_clock_request("C3D4").is_none());
+        reply.send(Ok(())).unwrap();
+        request.await.unwrap().unwrap();
+        assert!(!*live.thermometer_clock_updates.borrow());
+    }
 
     #[test]
     fn thermometer_clock_updates_are_disabled_by_default() {

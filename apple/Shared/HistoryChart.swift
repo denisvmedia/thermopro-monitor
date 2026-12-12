@@ -17,6 +17,14 @@ struct HistoryChart: View {
     @State private var to = Date()
     /// The person is typing a span: it is not replaced by the one on screen.
     @State private var typing = false
+    @State private var thermometerStatus: ThermometerStatus?
+    @State private var clockUpdating = false
+    @State private var clockNotice: (sensor: String, message: String)?
+
+    private struct ThermometerStatus: Decodable {
+        let history: String?
+        let canSetClock: Bool?
+    }
 
     #if os(iOS)
     /// A phone on its side has room for the plots only.
@@ -35,6 +43,7 @@ struct HistoryChart: View {
             header
             plots
             legend
+            thermometerControls
             if big, !low {
                 Text(ChartInput.hint)
                     .font(.caption)
@@ -44,6 +53,55 @@ struct HistoryChart: View {
         .graphite()
         .onAppear { model.appeared(big: big) }
         .onDisappear { model.disappeared(big: big) }
+        .task(id: model.sensor) {
+            thermometerStatus = nil
+            guard mouse, let sensor = model.sensor else { return }
+            while !Task.isCancelled {
+                if let monitor = store.monitor {
+                    let json = monitor.thermometerStatus(sensor: sensor)
+                    thermometerStatus = try? JSONDecoder().decode(ThermometerStatus.self, from: Data(json.utf8))
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    @ViewBuilder private var thermometerControls: some View {
+        if thermometerStatus?.history == "reading" {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Reading history from the thermometer…")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+        } else if thermometerStatus?.history == "waiting" {
+            Text("Waiting to read older history…")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if let sensor = model.sensor, let monitor = store.monitor,
+           store.source == .local, !store.demo, !store.syncThermometerClocks,
+           thermometerStatus?.canSetClock == true {
+            Button("Set thermometer clock") {
+                clockUpdating = true
+                clockNotice = nil
+                Task {
+                    defer { clockUpdating = false }
+                    do {
+                        try await Task.detached { try monitor.setThermometerClock(sensor: sensor) }.value
+                        clockNotice = (sensor, "Clock update sent.")
+                    } catch {
+                        clockNotice = (sensor, error.localizedDescription)
+                    }
+                }
+            }
+            .controlSize(.small)
+            .disabled(clockUpdating)
+            .accessibilityHint("Use this device’s local time for the selected thermometer")
+            if clockUpdating {
+                Text("Sending clock update…").font(.caption).foregroundStyle(.secondary)
+            } else if let notice = clockNotice, notice.sensor == sensor {
+                Text(notice.message).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: The header

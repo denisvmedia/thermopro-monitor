@@ -334,9 +334,19 @@ a best-effort basis. These models store up to 20 days of minute readings.
 - The most recent day comes first. The thermometer must stay in range during
   the read. If it does not answer, the app tries again later. Readings the app
   heard live are kept.
-- The macOS server can opt in with `--sync-thermometer-clocks` or
-  `THERMOPRO_SYNC_THERMOMETER_CLOCKS=true`. Linux backfill is tracked in
-  [#40](https://github.com/denisvmedia/thermopro-monitor/issues/40).
+- On the Mac or iPhone, **Set thermometer clock** under the selected
+  thermometer's chart sends a one-time update while **Set thermometer
+  clocks** is off. It leaves the global setting off.
+- The Linux or macOS server reads history on the host that owns the Bluetooth
+  adapter. Set `--no-thermometer-history` (or `THERMOPRO_NO_THERMOMETER_HISTORY=true`)
+  to disable it, or enable clock writes with `--sync-thermometer-clocks`
+  (or `THERMOPRO_SYNC_THERMOMETER_CLOCKS=true`) if a sensor needs them.
+- In a split deployment, set `THERMOPRO_HISTORY_DATABASE_URL` on the local
+  Bluetooth scanner to the main server's shared PostgreSQL database. The
+  scanner can still use `--database-url none` for live data, and fills gaps
+  only for sensors already registered in the shared database. The remote
+  server continues to record live samples. Use the same sample interval on
+  both instances.
 
 [docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
 iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the

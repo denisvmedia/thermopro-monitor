@@ -101,19 +101,20 @@ impl Duck {
         .await
     }
 
-    pub async fn add_samples(&self, samples: &[Sample]) -> Result<()> {
+    pub async fn add_samples(&self, samples: &[Sample]) -> Result<u64> {
         let samples = samples.to_vec();
         self.with(move |c| {
             let tx = c.transaction()?;
+            let mut added = 0;
             for s in &samples {
-                tx.execute(
+                added += tx.execute(
                     "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
                      ON CONFLICT (sensor, ts) DO NOTHING",
                     params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi],
                 )?;
             }
             tx.commit()?;
-            Ok(())
+            Ok(added as u64)
         })
         .await
     }

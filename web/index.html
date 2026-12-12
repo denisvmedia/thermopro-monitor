@@ -1094,7 +1094,7 @@ function chartHTML(big) {
     <span class="clegend">${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
     ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button></span>`}</div>
     <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div><div class="cempty" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
-    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div>`;
+    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div><p class="chint" role="status" data-history-status hidden></p>`;
 }
 const fmtWhen = (d, long) => long ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 // Draws history `data` into a chart root made by chartHTML. `span` is the
@@ -1362,6 +1362,10 @@ async function loadCharts(opts = {}) {
     try { data = await getJSON(`api/history?sensor=${encodeURIComponent(chartSensor)}&from=${load[0]}&to=${load[1]}&points=${points}`); } catch {}
     if (req !== root._req) continue;
     root._loading = false;
+    const status = root.querySelector("[data-history-status]");
+    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "Waiting to read older history…" : "";
+    status.hidden = !message;
+    if (status.textContent !== message) status.textContent = message;
     // While the wheel glides, keep its span: the new data only fills in.
     if (root._view) { renderChart(root, data, root._span); root._view.raf || (root._view.raf = requestAnimationFrame(() => { root._view && (root._view.raf = 0); glide(root); })); }
     else renderChart(root, data, root._panning ? root._span : span);

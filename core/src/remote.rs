@@ -5,13 +5,14 @@
 //! /api/live every few seconds. Each reading keeps the time the scanner
 //! heard it, so a pull that brings nothing new changes nothing.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::live::Live;
+use crate::live::{HistoryStatus, Live};
 use crate::model::Reading;
 
 #[derive(Deserialize)]
@@ -22,6 +23,8 @@ pub struct LiveAnswer {
     /// older versions.
     #[serde(default)]
     pub heard: Vec<Reading>,
+    #[serde(default)]
+    pub thermometer_history: HashMap<String, HistoryStatus>,
 }
 
 pub async fn run(live: Arc<Live>, base: String) {
@@ -35,6 +38,7 @@ pub async fn run(live: Arc<Live>, base: String) {
         match pull(&client, &url).await {
             Ok(answer) => {
                 live.scanning.store(answer.scanning, Ordering::Relaxed);
+                live.set_remote_history_statuses(answer.thermometer_history);
                 for r in answer.heard {
                     live.note_heard(r);
                 }
@@ -48,6 +52,7 @@ pub async fn run(live: Arc<Live>, base: String) {
             }
             Err(e) => {
                 live.scanning.store(false, Ordering::Relaxed);
+                live.set_remote_history_statuses(HashMap::new());
                 if !failing {
                     tracing::warn!("cannot read the scanner at {base}: {e:#}");
                     failing = true;

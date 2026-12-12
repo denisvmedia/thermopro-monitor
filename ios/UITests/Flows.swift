@@ -231,7 +231,8 @@ final class Flows: XCTestCase {
         let connected = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "1 air conditioner")).firstMatch
         wait(connected, "the verified new server")
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        app.staticTexts["This \(device)'s Bluetooth"].tap()
+        let bluetooth = app.descendants(matching: .any)["This \(device)'s Bluetooth"].firstMatch
+        find(bluetooth, "the Bluetooth source").tap()
         XCTAssertTrue(address.waitForNonExistence(timeout: 10), "the app switched to Bluetooth")
     }
 

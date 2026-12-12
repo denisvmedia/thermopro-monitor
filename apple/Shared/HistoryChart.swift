@@ -57,11 +57,13 @@ struct HistoryChart: View {
             thermometerStatus = nil
             guard mouse, let sensor = model.sensor else { return }
             while !Task.isCancelled {
+                let remote = store.source != .local
                 if let monitor = store.monitor {
-                    let json = monitor.thermometerStatus(sensor: sensor)
+                    let json = await Task.detached { monitor.thermometerStatus(sensor: sensor) }.value
+                    guard !Task.isCancelled else { return }
                     thermometerStatus = try? JSONDecoder().decode(ThermometerStatus.self, from: Data(json.utf8))
                 }
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(remote ? 3 : 1))
             }
         }
     }
@@ -74,7 +76,7 @@ struct HistoryChart: View {
             }
             .font(.caption).foregroundStyle(.secondary)
         } else if thermometerStatus?.history == "waiting" {
-            Text("Waiting to read older history…")
+            Text("Waiting to recover thermometer history…")
                 .font(.caption).foregroundStyle(.secondary)
         }
         if let sensor = model.sensor, let monitor = store.monitor,

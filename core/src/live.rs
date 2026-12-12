@@ -41,6 +41,7 @@ pub struct Live {
     heard: RwLock<HashMap<String, Reading>>,
     counts: RwLock<HashMap<String, u64>>,
     pub scanning: AtomicBool,
+    collector_report_at: AtomicU64,
     /// Asks the scanner to start its scan anew, after the app was away.
     pub rescan: tokio::sync::Notify,
     /// The app is in the background: thermometers are not connected to.
@@ -131,12 +132,34 @@ impl Live {
         self.history_status.write().unwrap().remove(sensor);
     }
 
+    pub(crate) fn note_collector(&self, scanning: bool, at: i64) {
+        self.scanning.store(scanning, Ordering::Relaxed);
+        self.collector_report_at.store(at as u64, Ordering::Relaxed);
+    }
+
+    fn collector_report_is_fresh(&self) -> bool {
+        let at = self.collector_report_at.load(Ordering::Relaxed);
+        at == 0 || now() - (at as f64) < 60.0
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scanning.load(Ordering::Relaxed) && self.collector_report_is_fresh()
+    }
+
     pub fn history_status(&self, sensor: &str) -> Option<HistoryStatus> {
-        self.history_status.read().unwrap().get(sensor).copied()
+        if self.collector_report_is_fresh() {
+            self.history_status.read().unwrap().get(sensor).copied()
+        } else {
+            None
+        }
     }
 
     pub(crate) fn all_history_statuses(&self) -> HashMap<String, HistoryStatus> {
-        self.history_status.read().unwrap().clone()
+        if self.collector_report_is_fresh() {
+            self.history_status.read().unwrap().clone()
+        } else {
+            HashMap::new()
+        }
     }
 
     pub(crate) fn set_remote_history_statuses(&self, mut statuses: HashMap<String, HistoryStatus>) {
@@ -364,15 +387,8 @@ impl Live {
         family(
             "thermopro_scanning",
             "gauge",
-            "1 while BlueZ discovers LE devices for the monitor.",
-            vec![(
-                String::new(),
-                if self.scanning.load(Ordering::Relaxed) {
-                    1.0
-                } else {
-                    0.0
-                },
-            )],
+            "1 while the Bluetooth scanner or collector reports discovery.",
+            vec![(String::new(), if self.is_scanning() { 1.0 } else { 0.0 })],
         );
         family(
             "thermopro_store_write_errors_total",

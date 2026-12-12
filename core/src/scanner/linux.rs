@@ -7,24 +7,63 @@ use futures::StreamExt;
 use tokio::task::JoinSet;
 use tokio::time::{Duration, sleep, timeout};
 
-use super::{History, Memory, fill_one, finish_read};
+use super::{History, HistoryResult, fill_one, finish_read};
+use crate::collector::Collector;
+use crate::ingestion::{Assignment, Ingestion, Model, Report};
+use crate::model::Reading;
 use crate::{frame, live, memory};
 
-pub async fn run(live: Arc<live::Live>, adapter: Option<String>, memory: Option<Memory>) {
+pub async fn run(live: Arc<live::Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
+    run_radio(live, adapter, memory, None).await;
+}
+
+pub async fn run_collector(
+    collector: Arc<Collector>,
+    adapter: Option<String>,
+    history: bool,
+    set_clock: bool,
+) {
+    let live = Arc::new(live::Live::default());
+    live.thermometer_clock_updates.send_replace(set_clock);
+    run_radio(live, adapter, None, Some((collector, history))).await;
+}
+
+async fn run_radio(
+    live: Arc<live::Live>,
+    adapter: Option<String>,
+    memory: Option<Arc<Ingestion>>,
+    collector: Option<(Arc<Collector>, bool)>,
+) {
     loop {
-        if let Err(e) = scan(&live, adapter.as_deref(), memory.as_ref()).await {
+        if let Err(e) = scan(
+            &live,
+            adapter.as_deref(),
+            memory.as_ref(),
+            collector.as_ref(),
+        )
+        .await
+        {
             tracing::error!("scanner: {e:#}");
         }
         live.scanning.store(false, Ordering::Relaxed);
+        if let Some((collector, _)) = &collector {
+            collector.set_adapter(false);
+        }
         // bluetoothd restarts, the adapter resets or powers off: try again.
         sleep(Duration::from_secs(15)).await;
     }
 }
 
+enum Read {
+    Local(HistoryResult),
+    Remote(Assignment, Report),
+}
+
 async fn scan(
     live: &Arc<live::Live>,
     adapter: Option<&str>,
-    memory: Option<&Memory>,
+    memory: Option<&Arc<Ingestion>>,
+    collector: Option<&(Arc<Collector>, bool)>,
 ) -> anyhow::Result<()> {
     let session = Session::new().await?;
     let adapter = match adapter {
@@ -43,11 +82,14 @@ async fn scan(
         .await?;
     let mut events = adapter.discover_devices().await?;
     live.scanning.store(true, Ordering::Relaxed);
+    if let Some((collector, _)) = collector {
+        collector.set_adapter(true);
+    }
     tracing::info!("scanning on {}", adapter.name());
 
     let mut plan = memory::Plan::default();
     let mut reads = JoinSet::new();
-    let mut reserved: Option<(String, Device)> = None;
+    let mut reserved: Option<(String, Device, Option<Assignment>)> = None;
     loop {
         let event = tokio::select! {
             event = events.next() => match event {
@@ -55,8 +97,8 @@ async fn scan(
                 None => break,
             },
             Some(result) = reads.join_next(), if !reads.is_empty() => {
-                if let Some((sensor, device)) = reserved.take() {
-                    finish_read(live, &mut plan, &sensor, result.unwrap_or_else(|e| Err(e.into())));
+                if let Some((sensor, device, assignment)) = reserved.take() {
+                    finish(live, &mut plan, &sensor, collector, assignment, result).await;
                     evict(&adapter, &device).await;
                 }
                 continue;
@@ -67,7 +109,7 @@ async fn scan(
         };
         if reserved
             .as_ref()
-            .is_some_and(|(_, device)| device.address() == address)
+            .is_some_and(|(_, device, _)| device.address() == address)
         {
             continue;
         }
@@ -87,24 +129,68 @@ async fn scan(
         if let Some(reading) = frame::decode(&data) {
             let text = address.to_string();
             let now = live::now();
-            live.hear(&text, reading, device.rssi().await.ok().flatten(), now);
             let sensor = frame::short_id(&text);
+            let rssi = device.rssi().await.ok().flatten();
+            if let Some((collector, history)) = collector {
+                let model = Model::from_advertised_name(&name);
+                collector
+                    .observe(
+                        Reading {
+                            sensor: sensor.clone(),
+                            name: sensor.clone(),
+                            seen: now,
+                            rssi,
+                            temperature: reading.temperature,
+                            humidity: reading.humidity,
+                            battery: reading.battery,
+                        },
+                        model,
+                        *history && model.has_history(),
+                    )
+                    .await;
+                if *history
+                    && reserved.is_none()
+                    && model.has_history()
+                    && let Some(job) = collector.take_assignment(&sensor, model, now as i64)
+                {
+                    reserved = Some((sensor, device.clone(), Some(job.clone())));
+                    let set_clock = *live.thermometer_clock_updates.borrow();
+                    reads.spawn(async move {
+                        let report = match read(&device, job.minutes, set_clock).await {
+                            Ok((slots, asked_at)) if slots.len() <= job.minutes as usize =>
+                                Report::Decoded { asked_at, slots },
+                            Ok(_) => Report::Failed,
+                            Err(error) => {
+                                tracing::info!(sensor = %job.sensor, "collector history read failed: {error:#}");
+                                Report::Failed
+                            }
+                        };
+                        Read::Remote(job, report)
+                    });
+                    continue;
+                }
+                evict(&adapter, &device).await;
+                continue;
+            }
+            live.hear(&text, reading, rssi, now);
             if let Some(memory) = memory.filter(|_| {
                 reserved.is_none()
                     && memory::remembers(&name)
                     && live.records(&sensor)
                     && plan.due(&sensor, now)
             }) {
-                reserved = Some((sensor.clone(), device.clone()));
+                reserved = Some((sensor.clone(), device.clone(), None));
                 let day_first = plan.day_first(&sensor);
                 let live = live.clone();
                 let memory = memory.clone();
                 reads.spawn(async move {
-                    fill_one(&live, &memory, &sensor, day_first, async |count| {
-                        let set_clock = *live.thermometer_clock_updates.borrow();
-                        read(&device, count, set_clock).await
-                    })
-                    .await
+                    Read::Local(
+                        fill_one(&live, &memory, &sensor, day_first, async |count| {
+                            let set_clock = *live.thermometer_clock_updates.borrow();
+                            read(&device, count, set_clock).await
+                        })
+                        .await,
+                    )
                 });
                 continue;
             }
@@ -114,18 +200,42 @@ async fn scan(
 
     // Let the bounded read disconnect before resetting discovery.
     live.scanning.store(false, Ordering::Relaxed);
-    if let Some((sensor, device)) = reserved.take()
+    if let Some((collector, _)) = collector {
+        collector.set_adapter(false);
+    }
+    if let Some((sensor, device, assignment)) = reserved.take()
         && let Some(result) = reads.join_next().await
     {
-        finish_read(
-            live,
-            &mut plan,
-            &sensor,
-            result.unwrap_or_else(|e| Err(e.into())),
-        );
+        finish(live, &mut plan, &sensor, collector, assignment, result).await;
         evict(&adapter, &device).await;
     }
     bail!("discovery stopped")
+}
+
+async fn finish(
+    live: &live::Live,
+    plan: &mut memory::Plan,
+    sensor: &str,
+    collector: Option<&(Arc<Collector>, bool)>,
+    assignment: Option<Assignment>,
+    result: Result<Read, tokio::task::JoinError>,
+) {
+    match result {
+        Ok(Read::Local(result)) => finish_read(live, plan, sensor, result),
+        Ok(Read::Remote(job, report)) => {
+            if let Some((collector, _)) = collector {
+                collector.finish(job, report).await;
+            }
+        }
+        Err(error) => {
+            if let (Some((collector, _)), Some(job)) = (collector, assignment) {
+                tracing::warn!(%error, "collector history task failed");
+                collector.finish(job, Report::Failed).await;
+            } else {
+                finish_read(live, plan, sensor, Err(error.into()));
+            }
+        }
+    }
 }
 
 async fn evict(adapter: &Adapter, device: &Device) {

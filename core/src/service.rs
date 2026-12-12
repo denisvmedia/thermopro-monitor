@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::aircon::Aircon;
 use crate::config::Config;
+use crate::ingestion::Ingestion;
 use crate::live::{Live, now};
 use crate::model::{Bucket, Reading};
 use crate::remote;
@@ -36,8 +37,6 @@ pub struct Options {
     pub adapter: Option<String>,
     /// Skip automatic history reads from thermometers on the local radio.
     pub no_thermometer_history: bool,
-    /// Optional shared store for recovered history in split scanner setups.
-    pub thermometer_history_database_url: Option<String>,
     /// Allow the local scanner to set thermometer clocks on history reads.
     pub sync_thermometer_clocks: bool,
     pub aircon_url: Option<String>,
@@ -48,6 +47,7 @@ pub struct Options {
 pub struct Service {
     pub live: Arc<Live>,
     pub store: Arc<Store>,
+    pub ingestion: Arc<Ingestion>,
     pub config: Arc<Config>,
     pub aircon: Arc<Aircon>,
     pub interval: i64,
@@ -207,8 +207,10 @@ impl Service {
         aircon: Arc<Aircon>,
         interval: i64,
     ) -> Arc<Self> {
+        let ingestion = Ingestion::new(store.clone(), live.clone(), interval);
         Arc::new(Service {
             live,
+            ingestion,
             store,
             config: Arc::new(config),
             aircon,
@@ -250,43 +252,25 @@ impl Service {
         let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
         live.thermometer_clock_updates
             .send_replace(o.sync_thermometer_clocks);
+        let aircon = Aircon::new(o.aircon_url.clone());
+        let svc = Service::new(live, store, o.config, aircon, o.interval);
         match o.scanner.as_str() {
             "local" => {
-                let recovery_store = if o.no_thermometer_history {
-                    None
-                } else if let Some(url) = &o.thermometer_history_database_url {
-                    Some(Arc::new(
-                        Store::open(url)
-                            .await
-                            .context("opening the thermometer history database")?,
-                    ))
-                } else {
-                    (o.database_url != "none").then(|| store.clone())
-                };
-                let memory = recovery_store.map(|store| scanner::Memory {
-                    store,
-                    interval: o.interval,
-                    only_stored_sensors: o.thermometer_history_database_url.is_some(),
-                });
-                tokio::spawn(scanner::run(live.clone(), o.adapter.clone(), memory));
+                let recovery = (o.database_url != "none" && !o.no_thermometer_history)
+                    .then(|| svc.ingestion.clone());
+                tokio::spawn(scanner::run(svc.live.clone(), o.adapter, recovery));
             }
             "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {
-                tokio::spawn(remote::run(live.clone(), url.to_string()));
+                tokio::spawn(remote::run(svc.live.clone(), url.to_string()));
             }
             other => bail!("--scanner must be local, none or a URL, not {other:?}"),
         }
-        let aircon = Aircon::new(o.aircon_url.clone());
-        tokio::spawn(crate::aircon::run(aircon.clone()));
+        tokio::spawn(crate::aircon::run(svc.aircon.clone()));
         if o.database_url != "none" {
-            tokio::spawn(sample_loop(
-                live.clone(),
-                store.clone(),
-                aircon.clone(),
-                o.interval,
-            ));
+            tokio::spawn(sample_loop(svc.clone(), o.scanner != "none"));
         }
-        Ok(Service::new(live, store, o.config, aircon, o.interval))
+        Ok(svc)
     }
 
     /// The example flat with made-up readings, all in memory. `offset` is
@@ -305,12 +289,11 @@ impl Service {
     /// Stores the current readings now, not at the end of the interval: a
     /// phone may stop the app at any moment once it is in the background.
     pub async fn save(&self) -> anyhow::Result<()> {
-        let samples = self.live.samples(now(), self.interval);
-        self.store.put_samples(&samples).await
+        self.ingestion.save_local(now()).await
     }
 
     pub fn scanning(&self) -> bool {
-        self.live.scanning.load(Ordering::Relaxed)
+        self.live.is_scanning()
     }
 
     pub fn live_answer(&self) -> LiveAnswer {
@@ -336,10 +319,7 @@ impl Service {
     /// Deletes a sensor's history and what was heard of it. One that still
     /// sends comes back as a new sensor.
     pub async fn forget(&self, sensor: &str) -> anyhow::Result<()> {
-        self.live.forget(sensor);
-        self.store.forget(sensor).await?;
-        // Its own memory must not bring back what was just deleted.
-        self.store.set_memory_read(sensor, now() as i64).await
+        self.ingestion.forget(sensor, now()).await
     }
 
     pub async fn sensors(&self) -> anyhow::Result<SensorsAnswer> {
@@ -351,7 +331,7 @@ impl Service {
         let stored = self.store.latest().await?;
         let mut ids: Vec<String> = names.keys().cloned().collect();
         ids.extend(live.iter().map(|r| r.sensor.clone()));
-        ids.extend(stored.iter().map(|s| s.sensor.clone()));
+        ids.extend(stored.iter().map(|s| s.sample.sensor.clone()));
         ids.sort();
         ids.dedup();
         // The store may have them from before they were ignored.
@@ -361,15 +341,18 @@ impl Service {
             .map(|id| {
                 let name = names.get(&id).cloned().unwrap_or_else(|| id.clone());
                 let reading = live.iter().find(|r| r.sensor == id).cloned().or_else(|| {
-                    stored.iter().find(|s| s.sensor == id).map(|s| Reading {
-                        sensor: id.clone(),
-                        name: name.clone(),
-                        temperature: s.temperature,
-                        humidity: s.humidity,
-                        battery: s.battery,
-                        rssi: s.rssi,
-                        seen: s.ts as f64,
-                    })
+                    stored
+                        .iter()
+                        .find(|s| s.sample.sensor == id)
+                        .map(|s| Reading {
+                            sensor: id.clone(),
+                            name: name.clone(),
+                            temperature: s.sample.temperature,
+                            humidity: s.sample.humidity,
+                            battery: s.sample.battery,
+                            rssi: s.sample.rssi,
+                            seen: s.seen,
+                        })
                 });
                 SensorEntry {
                     sensor: id,
@@ -429,7 +412,13 @@ impl Service {
     ) -> anyhow::Result<TimelineAnswer> {
         let points = points.unwrap_or(96).clamp(4, 500);
         let mut ids: Vec<String> = self.live.names().keys().cloned().collect();
-        ids.extend(self.store.latest().await?.into_iter().map(|s| s.sensor));
+        ids.extend(
+            self.store
+                .latest()
+                .await?
+                .into_iter()
+                .map(|s| s.sample.sensor),
+        );
         ids.sort();
         ids.dedup();
         // The store may have them from before they were ignored.
@@ -483,7 +472,8 @@ impl Service {
 
 /// Writes one sample per heard sensor and per air conditioner at the end of
 /// every interval.
-async fn sample_loop(live: Arc<Live>, store: Arc<Store>, aircon: Arc<Aircon>, interval: i64) {
+async fn sample_loop(svc: Arc<Service>, local_readings: bool) {
+    let interval = svc.interval;
     loop {
         let now = now();
         let next = (now as i64 / interval + 1) * interval;
@@ -491,14 +481,13 @@ async fn sample_loop(live: Arc<Live>, store: Arc<Store>, aircon: Arc<Aircon>, in
         let wait = (next as f64 - now - 0.5).max(0.0);
         tokio::time::sleep(Duration::from_secs_f64(wait)).await;
         let t = crate::live::now();
-        let samples = live.samples(t, interval);
-        if let Err(e) = store.put_samples(&samples).await {
-            live.write_errors.fetch_add(1, Ordering::Relaxed);
-            tracing::error!("writing {} samples: {e:#}", samples.len());
+        if local_readings && let Err(e) = svc.ingestion.save_local(t).await {
+            svc.live.write_errors.fetch_add(1, Ordering::Relaxed);
+            tracing::error!("writing thermometer samples: {e:#}");
         }
         let ts = t as i64 - (t as i64).rem_euclid(interval);
-        if let Err(e) = store.put_ac_samples(&aircon.samples(ts)).await {
-            live.write_errors.fetch_add(1, Ordering::Relaxed);
+        if let Err(e) = svc.store.put_ac_samples(&svc.aircon.samples(ts)).await {
+            svc.live.write_errors.fetch_add(1, Ordering::Relaxed);
             tracing::error!("writing air conditioner samples: {e:#}");
         }
         tokio::time::sleep(Duration::from_secs(1)).await;

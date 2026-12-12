@@ -69,9 +69,9 @@ All animations and screenshots use made-up readings.
 - History goes to SQLite, PostgreSQL or DuckDB, one row per sensor and
   minute (about 525,000 rows a year per sensor).
 - The page, a JSON API and Prometheus metrics come from the same process.
-- The scanner and the server can be split: run one instance next to the
-  Bluetooth adapter with `--database-url none`, and point the main one at it
-  with `--scanner http://scanner-host:9102`.
+- The collector and server can run on separate hosts. The Linux collector
+  next to the Bluetooth adapter sends live and recovered readings and polls
+  for recovery jobs through the [private collector API](docs/collector-server.md).
 
 ## Run it
 
@@ -342,12 +342,9 @@ a best-effort basis. These models store up to 20 days of minute readings.
   adapter. Set `--no-thermometer-history` (or `THERMOPRO_NO_THERMOMETER_HISTORY=true`)
   to disable it, or enable clock writes with `--sync-thermometer-clocks`
   (or `THERMOPRO_SYNC_THERMOMETER_CLOCKS=true`) if a sensor needs them.
-- In a split deployment, set `THERMOPRO_HISTORY_DATABASE_URL` on the local
-  Bluetooth scanner to the main server's shared PostgreSQL database. The
-  scanner can still use `--database-url none` for live data, and fills gaps
-  only for sensors already registered in the shared database. The remote
-  server continues to record live samples. Use the same sample interval on
-  both instances.
+- For a separate Linux Bluetooth host, use the [collector/server setup](docs/collector-server.md).
+  The collector sends live readings and recovered history through the server's
+  private API. The server plans recovery and owns the main database.
 
 [docs/ios-release.md](docs/ios-release.md) tells how to run it on your own
 iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the
@@ -360,7 +357,12 @@ privacy policy of both apps.
 | `--database-url` | `sqlite://thermopro.db` | `sqlite://PATH`, `postgres://...`, `duckdb://PATH` (build with `--features duckdb`), or `none` |
 | `--config` | | The JSON file above |
 | `--known-only` | off | Record only the sensors in the config file |
-| `--scanner` | `local` | `local`, `none`, or the URL of another instance's metrics port |
+| `--scanner` | `local` | Local Bluetooth, `none`, or the URL of an older scanner's metrics port for legacy live polling |
+| `--collector-listen` | | Server-only private collector API address. Requires `--scanner none` and a database |
+| `--collector-server` | | Run a Linux collector pointed at this base URL |
+| `--collector-id` | | Stable identity configured on both processes |
+| `THERMOPRO_COLLECTOR_TOKEN` | | Shared collector credential, at least 32 visible ASCII characters |
+| `--collector-spool` | | Persistent SQLite outbox path on the collector |
 | `--listen` | `0.0.0.0:8080` | The page and the API |
 | `--metrics-listen` | | A second address for `/metrics`, `/healthz` and `/api/live` only |
 | `--interval` | `60` | Seconds between stored samples |

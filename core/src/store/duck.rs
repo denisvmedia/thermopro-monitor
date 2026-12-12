@@ -1,9 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, anyhow};
-use duckdb::{Connection, params};
+use duckdb::{Connection, OptionalExt, params};
 
-use super::{AC_INSERT_Q, LATEST_SQL, SCHEMA, Sensor, history_sql};
+use super::ingestion::{self, Write};
+
+use super::{AC_INSERT_Q, LATEST_SQL, SCHEMA, Sensor, StoredLatest, history_sql};
 use crate::model::{AcSample, Bucket, Sample};
 
 /// DuckDB is synchronous and allows one writer per file: one connection,
@@ -14,14 +16,28 @@ pub struct Duck {
 
 impl Duck {
     pub fn open(path: &str) -> Result<Self> {
-        let conn = if path.is_empty() || path == ":memory:" {
+        let mut conn = if path.is_empty() || path == ":memory:" {
             Connection::open_in_memory()?
         } else {
             Connection::open(path)?
         };
+        let tx = conn.transaction()?;
         for statement in SCHEMA {
-            conn.execute_batch(statement)?;
+            tx.execute_batch(statement)?;
         }
+        tx.execute_batch(ingestion::VERSION_TABLE)?;
+        if tx.query_row(
+            "SELECT coalesce(max(version), 0) FROM thermopro_schema",
+            [],
+            |row| row.get::<_, i32>(0),
+        )? == 0
+        {
+            for statement in ingestion::V1 {
+                tx.execute_batch(statement)?;
+            }
+            tx.execute_batch("INSERT INTO thermopro_schema VALUES (1)")?;
+        }
+        tx.commit()?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -207,17 +223,21 @@ impl Duck {
             .unwrap()
     }
 
-    pub async fn latest(&self) -> Result<Vec<Sample>> {
+    pub async fn latest(&self) -> Result<Vec<StoredLatest>> {
         self.with(|c| {
             let mut stmt = c.prepare(LATEST_SQL)?;
             let rows = stmt.query_map([], |r| {
-                Ok(Sample {
+                let sample = Sample {
                     sensor: r.get(0)?,
                     ts: r.get(1)?,
                     temperature: r.get(2)?,
                     humidity: r.get(3)?,
                     battery: r.get::<_, Option<i16>>(4)?.map(|b| b as u8),
                     rssi: r.get(5)?,
+                };
+                Ok(StoredLatest {
+                    seen: r.get::<_, Option<f64>>(6)?.unwrap_or(0.0),
+                    sample,
                 })
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -262,6 +282,104 @@ impl Duck {
     }
 }
 
+impl Duck {
+    pub(super) async fn commit_ingestion(&self, write: Write) -> Result<u64> {
+        self.with(move |c| {
+            let tx = c.transaction()?;
+            let mut added = 0;
+            if !write.observations.is_empty() {
+                let sql = format!("{} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?){}",
+                    ingestion::SAMPLE_INSERT, write.upsert());
+                let mut statement = tx.prepare(&sql)?;
+                for row in &write.observations {
+                    let s = &row.sample;
+                    added += statement.execute(params![
+                        s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi,
+                        write.source(), row.observed_at, write.received_at, write.collector()
+                    ])? as u64;
+                }
+            }
+            if let Some((sensor, state)) = &write.state {
+                tx.execute(
+                    &format!("INSERT INTO recovery_state (sensor, state) VALUES (?, ?){}", ingestion::STATE_WRITE),
+                    params![sensor, state],
+                )?;
+            }
+            if let Some((sensor, ts)) = &write.checkpoint {
+                tx.execute(CHECKPOINT, params![sensor, ts])?;
+            }
+            if let Some(r) = &write.receipt {
+                tx.execute(
+                    "INSERT INTO ingestion_receipts (collector, id, digest, received_at, added) VALUES (?, ?, ?, ?, ?)",
+                    params![r.collector, r.id, r.digest, write.received_at, if write.history { added as i64 } else { 0 }],
+                )?;
+                tx.execute("DELETE FROM ingestion_receipts WHERE received_at < ?", [r.prune_before])?;
+            }
+            tx.commit()?;
+            Ok(added)
+        }).await
+    }
+
+    pub async fn receipt(&self, collector: &str, id: &str) -> Result<Option<(String, i64)>> {
+        let (collector, id) = (collector.to_owned(), id.to_owned());
+        self.with(move |c| {
+            Ok(c.query_row(
+                "SELECT digest, added FROM ingestion_receipts WHERE collector = ? AND id = ?",
+                params![collector, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+        })
+        .await
+    }
+
+    pub async fn recovery_states(&self) -> Result<Vec<(String, String)>> {
+        self.with(|c| {
+            let mut stmt = c.prepare("SELECT sensor, state FROM recovery_state")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+    }
+
+    pub async fn forgotten_at(&self, sensor: &str) -> Result<Option<f64>> {
+        let sensor = sensor.to_owned();
+        self.with(move |c| {
+            Ok(c.query_row(
+                "SELECT cutoff FROM forgotten_sensors WHERE sensor = ?",
+                [sensor],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+        .await
+    }
+
+    pub async fn forget_at(&self, sensor: &str, cutoff: f64) -> Result<()> {
+        let sensor = sensor.to_owned();
+        self.with(move |c| {
+            let tx = c.transaction()?;
+            for sql in [
+                "DELETE FROM samples WHERE sensor = ?",
+                "DELETE FROM sensors WHERE id = ?",
+                "DELETE FROM recovery_state WHERE sensor = ?",
+            ] {
+                tx.execute(sql, [&sensor])?;
+            }
+            tx.execute(
+                "INSERT INTO forgotten_sensors (sensor, cutoff) VALUES (?, ?) ON CONFLICT (sensor) DO UPDATE SET cutoff = excluded.cutoff",
+                params![sensor, cutoff],
+            )?;
+            tx.execute(CHECKPOINT, params![sensor, cutoff as i64])?;
+            tx.commit()?;
+            Ok(())
+        }).await
+    }
+}
+
+const CHECKPOINT: &str = "INSERT INTO memory_reads (sensor, ts) VALUES (?, ?)
+    ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts WHERE memory_reads.ts < excluded.ts";
+
 #[cfg(test)]
 mod tests {
     use super::super::{Store, tests::exercise};
@@ -269,5 +387,24 @@ mod tests {
     #[tokio::test]
     async fn in_memory() {
         exercise(&Store::open("duckdb://:memory:").await.unwrap()).await;
+    }
+
+    #[tokio::test]
+    async fn migrates_a_legacy_file_and_reopens() {
+        use super::super::tests::{LEGACY_ROWS, check_legacy};
+        use super::{Connection, SCHEMA};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for statement in SCHEMA.iter().chain(LEGACY_ROWS) {
+                conn.execute_batch(statement).unwrap();
+            }
+        }
+        let url = format!("duckdb://{}", path.display());
+        for _ in 0..2 {
+            check_legacy(&Store::open(&url).await.unwrap()).await;
+        }
     }
 }

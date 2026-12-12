@@ -19,6 +19,7 @@ use crate::model::{AcSample, Bucket, Sample};
 
 #[cfg(feature = "duckdb")]
 mod duck;
+pub(crate) mod ingestion;
 #[cfg(feature = "postgres")]
 mod postgres;
 mod sqlite;
@@ -61,6 +62,12 @@ pub(crate) const AC_INSERT_PG: &str = "INSERT INTO ac_samples (unit, ts, power_o
 pub struct Sensor {
     pub id: String,
     pub name: String,
+}
+
+/// Latest value with a known advertisement time, or zero for recovered-only history.
+pub struct StoredLatest {
+    pub sample: Sample,
+    pub seen: f64,
 }
 
 pub enum Store {
@@ -236,7 +243,7 @@ impl Store {
     }
 
     /// The newest sample of each sensor.
-    pub async fn latest(&self) -> Result<Vec<Sample>> {
+    pub async fn latest(&self) -> Result<Vec<StoredLatest>> {
         match self {
             Store::Sqlite(s) => s.latest().await,
             #[cfg(feature = "postgres")]
@@ -314,8 +321,15 @@ pub(crate) fn history_sql(dollar: bool) -> String {
     )
 }
 
-pub(crate) const LATEST_SQL: &str = "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi \
-     FROM samples s JOIN (SELECT sensor, max(ts) AS ts FROM samples GROUP BY sensor) l \
+pub(crate) const LATEST_SQL: &str =
+    "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi,
+     CASE WHEN s.source = 'live' THEN s.observed_at
+          WHEN s.source = 'device_history' THEN
+              (SELECT COALESCE(p.observed_at, CAST(p.ts AS DOUBLE PRECISION)) FROM samples p
+               WHERE p.sensor = s.sensor AND (p.source = 'live' OR p.source IS NULL)
+               ORDER BY p.ts DESC LIMIT 1)
+          ELSE CAST(s.ts AS DOUBLE PRECISION) END
+     FROM samples s JOIN (SELECT sensor, max(ts) AS ts FROM samples GROUP BY sensor) l
      ON s.sensor = l.sensor AND s.ts = l.ts ORDER BY s.sensor";
 
 #[cfg(test)]
@@ -379,7 +393,13 @@ pub(crate) mod tests {
             .await
             .unwrap();
 
-        let latest = store.latest().await.unwrap();
+        let latest = store
+            .latest()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.sample)
+            .collect::<Vec<_>>();
         assert_eq!(
             latest,
             vec![sample("A1B2", 300, -2.5), sample("C3D4", 60, 21.0)]
@@ -457,5 +477,107 @@ pub(crate) mod tests {
             .unwrap();
         store.put_ac_samples(&[ac(60, 24.0)]).await.unwrap();
         assert_eq!(store.count_ac().await, 2);
+        exercise_ingestion(store).await;
+    }
+
+    pub const LEGACY_ROWS: &[&str] = &[
+        "INSERT INTO sensors VALUES ('AC12', 'Cellar')",
+        "INSERT INTO samples VALUES ('AC12', 60, 12.5, 65.0, 100, -73)",
+        "INSERT INTO ac_samples VALUES ('Air', 60, true, 'HEAT', 22.0, 20.0, 5.0, 123)",
+        "INSERT INTO memory_reads VALUES ('AC12', 61)",
+    ];
+
+    pub async fn check_legacy(store: &Store) {
+        assert_eq!(store.sensors().await.unwrap()[0].name, "Cellar");
+        assert_eq!(
+            store.samples("AC12", 0, 1).await.unwrap()[0].temperature,
+            12.5
+        );
+        assert_eq!(store.latest().await.unwrap()[0].seen, 60.0);
+        assert_eq!(store.count_ac().await, 1);
+        assert_eq!(store.memory_read("AC12").await.unwrap(), Some(61));
+        assert!(store.recovery_states().await.unwrap().is_empty());
+    }
+
+    pub async fn exercise_ingestion(store: &Store) {
+        use super::ingestion::{Observation, Receipt, Write};
+
+        let put = |sensor, bucket, seen, t, history, receipt: Option<Receipt>| Write {
+            observations: vec![Observation {
+                sample: sample(sensor, bucket, t),
+                observed_at: seen,
+            }],
+            history,
+            received_at: 300,
+            receipt,
+            state: history.then(|| (sensor.to_owned(), "test state".into())),
+            checkpoint: history.then(|| (sensor.to_owned(), 300)),
+        };
+        let receipt = Receipt {
+            collector: "test-collector".into(),
+            id: "batch".into(),
+            digest: "digest".into(),
+            prune_before: 0,
+        };
+        let id = "11A1";
+        store.forget_at(id, 1.0).await.unwrap();
+
+        assert_eq!(
+            store
+                .commit_ingestion(put(id, 60, 60.0, 20.0, true, Some(receipt.clone())))
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store.receipt("test-collector", "batch").await.unwrap(),
+            Some(("digest".into(), 1))
+        );
+        assert_eq!(store.forgotten_at(id).await.unwrap(), Some(1.0));
+        assert_eq!(store.memory_read(id).await.unwrap(), Some(300));
+        assert_eq!(
+            store
+                .latest()
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|r| r.sample.sensor == id)
+                .unwrap()
+                .seen,
+            0.0
+        );
+
+        let mut uncommitted = put(id, 120, 120.0, 27.0, true, Some(receipt));
+        uncommitted.state = Some((id.into(), "uncommitted".into()));
+        uncommitted.checkpoint = Some((id.into(), 500));
+        assert!(store.commit_ingestion(uncommitted).await.is_err());
+        assert_eq!(store.samples(id, 120, 1).await.unwrap().len(), 0);
+        assert_eq!(
+            store.recovery_states().await.unwrap(),
+            [(id.into(), "test state".into())]
+        );
+        assert_eq!(store.memory_read(id).await.unwrap(), Some(300));
+
+        store
+            .commit_ingestion(put(id, 60, 75.0, 21.0, false, None))
+            .await
+            .unwrap();
+        store
+            .commit_ingestion(put(id, 60, 70.0, 40.0, false, None))
+            .await
+            .unwrap();
+        store
+            .commit_ingestion(put(id, 60, 60.0, 41.0, true, None))
+            .await
+            .unwrap();
+        let latest = store
+            .latest()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|r| r.sample.sensor == id)
+            .unwrap();
+        assert_eq!(latest.sample.temperature, 21.0);
+        assert_eq!(latest.seen, 75.0);
     }
 }

@@ -1,8 +1,9 @@
 use anyhow::Result;
-use sqlx::Row;
 use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::{Postgres as Database, QueryBuilder, Row};
 
-use super::{AC_INSERT_PG, LATEST_SQL, SCHEMA, Sensor, history_sql};
+use super::ingestion::{self, Write};
+use super::{AC_INSERT_PG, LATEST_SQL, SCHEMA, Sensor, StoredLatest, history_sql};
 use crate::model::{AcSample, Bucket, Sample};
 
 pub struct Postgres {
@@ -12,9 +13,34 @@ pub struct Postgres {
 impl Postgres {
     pub async fn open(url: &str) -> Result<Self> {
         let pool = PgPoolOptions::new().max_connections(4).connect(url).await?;
+        Self::open_pool(pool).await
+    }
+
+    async fn open_pool(pool: PgPool) -> Result<Self> {
+        let mut tx = pool.begin().await?;
+        // Serialize initialization when the server is restarted concurrently.
+        sqlx::query("SELECT pg_advisory_xact_lock(817274435279711)")
+            .execute(&mut *tx)
+            .await?;
         for statement in SCHEMA {
-            sqlx::query(*statement).execute(&pool).await?;
+            sqlx::query(*statement).execute(&mut *tx).await?;
         }
+        sqlx::query(ingestion::VERSION_TABLE)
+            .execute(&mut *tx)
+            .await?;
+        if sqlx::query_scalar::<_, i32>("SELECT coalesce(max(version), 0) FROM thermopro_schema")
+            .fetch_one(&mut *tx)
+            .await?
+            == 0
+        {
+            for statement in ingestion::V1 {
+                sqlx::query(*statement).execute(&mut *tx).await?;
+            }
+            sqlx::query("INSERT INTO thermopro_schema VALUES (1)")
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         Ok(Self { pool })
     }
 
@@ -183,17 +209,20 @@ impl Postgres {
             .get(0)
     }
 
-    pub async fn latest(&self) -> Result<Vec<Sample>> {
+    pub async fn latest(&self) -> Result<Vec<StoredLatest>> {
         let rows = sqlx::query(LATEST_SQL).fetch_all(&self.pool).await?;
         Ok(rows
             .iter()
-            .map(|r| Sample {
-                sensor: r.get(0),
-                ts: r.get(1),
-                temperature: r.get(2),
-                humidity: r.get(3),
-                battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
-                rssi: r.get(5),
+            .map(|r| StoredLatest {
+                sample: Sample {
+                    sensor: r.get(0),
+                    ts: r.get(1),
+                    temperature: r.get(2),
+                    humidity: r.get(3),
+                    battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
+                    rssi: r.get(5),
+                },
+                seen: r.get::<Option<f64>, _>(6).unwrap_or(0.0),
             })
             .collect())
     }
@@ -233,6 +262,97 @@ impl Postgres {
     }
 }
 
+impl Postgres {
+    pub(super) async fn commit_ingestion(&self, write: Write) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        let mut added = 0;
+        for chunk in write.observations.chunks(64) {
+            let mut query = QueryBuilder::<Database>::new(ingestion::SAMPLE_INSERT);
+            query.push_values(chunk, |mut bind, row| {
+                let s = &row.sample;
+                bind.push_bind(&s.sensor)
+                    .push_bind(s.ts)
+                    .push_bind(s.temperature)
+                    .push_bind(s.humidity)
+                    .push_bind(s.battery.map(i16::from))
+                    .push_bind(s.rssi)
+                    .push_bind(write.source())
+                    .push_bind(row.observed_at)
+                    .push_bind(write.received_at)
+                    .push_bind(write.collector());
+            });
+            query.push(write.upsert());
+            added += query.build().execute(&mut *tx).await?.rows_affected();
+        }
+        if let Some((sensor, state)) = &write.state {
+            sqlx::query(
+                "INSERT INTO recovery_state (sensor, state) VALUES ($1, $2)
+                ON CONFLICT (sensor) DO UPDATE SET state = excluded.state",
+            )
+            .bind(sensor)
+            .bind(state)
+            .execute(&mut *tx)
+            .await?;
+        }
+        if let Some((sensor, ts)) = &write.checkpoint {
+            sqlx::query("INSERT INTO memory_reads (sensor, ts) VALUES ($1, $2) ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts WHERE memory_reads.ts < excluded.ts")
+                .bind(sensor).bind(ts).execute(&mut *tx).await?;
+        }
+        if let Some(r) = &write.receipt {
+            sqlx::query("INSERT INTO ingestion_receipts (collector, id, digest, received_at, added) VALUES ($1, $2, $3, $4, $5)")
+                .bind(&r.collector).bind(&r.id).bind(&r.digest)
+                .bind(write.received_at).bind(if write.history { added as i64 } else { 0 }).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM ingestion_receipts WHERE received_at < $1")
+                .bind(r.prune_before)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(added)
+    }
+
+    pub async fn receipt(&self, collector: &str, id: &str) -> Result<Option<(String, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT digest, added FROM ingestion_receipts WHERE collector = $1 AND id = $2",
+        )
+        .bind(collector)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn recovery_states(&self) -> Result<Vec<(String, String)>> {
+        Ok(sqlx::query_as("SELECT sensor, state FROM recovery_state")
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    pub async fn forgotten_at(&self, sensor: &str) -> Result<Option<f64>> {
+        Ok(
+            sqlx::query_scalar("SELECT cutoff FROM forgotten_sensors WHERE sensor = $1")
+                .bind(sensor)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
+    pub async fn forget_at(&self, sensor: &str, cutoff: f64) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for sql in [
+            "DELETE FROM samples WHERE sensor = $1",
+            "DELETE FROM sensors WHERE id = $1",
+            "DELETE FROM recovery_state WHERE sensor = $1",
+        ] {
+            sqlx::query(sql).bind(sensor).execute(&mut *tx).await?;
+        }
+        sqlx::query("INSERT INTO forgotten_sensors (sensor, cutoff) VALUES ($1, $2) ON CONFLICT (sensor) DO UPDATE SET cutoff = excluded.cutoff").bind(sensor).bind(cutoff).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO memory_reads (sensor, ts) VALUES ($1, $2) ON CONFLICT (sensor) DO UPDATE SET ts = excluded.ts WHERE memory_reads.ts < excluded.ts")
+            .bind(sensor).bind(cutoff as i64).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Store, tests::exercise};
@@ -244,13 +364,42 @@ mod tests {
             eprintln!("THERMOPRO_TEST_POSTGRES is not set, skipping");
             return;
         };
-        let store = Store::open(&url).await.unwrap();
-        if let super::super::Store::Postgres(pg) = &store {
-            sqlx::query("TRUNCATE samples, sensors, ac_samples")
-                .execute(&pg.pool)
-                .await
-                .unwrap();
+        use super::super::tests::{LEGACY_ROWS, check_legacy};
+        use super::{PgPool, PgPoolOptions, Postgres, SCHEMA};
+
+        let admin = PgPool::connect(&url).await.unwrap();
+        let schema = format!("thermopro_test_{}", uuid::Uuid::new_v4().simple());
+        // The only dynamic SQL here is a hex UUID in an identifier we generated.
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
+        let options = options.options([("search_path", schema.as_str())]);
+        let pool = PgPoolOptions::new()
+            .connect_with(options.clone())
+            .await
+            .unwrap();
+        for statement in SCHEMA.iter().chain(LEGACY_ROWS) {
+            sqlx::query(*statement).execute(&pool).await.unwrap();
         }
+        for _ in 0..2 {
+            let store = Store::Postgres(Postgres::open_pool(pool.clone()).await.unwrap());
+            check_legacy(&store).await;
+        }
+        pool.close().await;
+
+        let pool = PgPoolOptions::new().connect_with(options).await.unwrap();
+        sqlx::query("TRUNCATE samples, sensors, ac_samples, memory_reads")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let store = Store::Postgres(Postgres::open_pool(pool.clone()).await.unwrap());
         exercise(&store).await;
+        pool.close().await;
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
+            .execute(&admin)
+            .await
+            .unwrap();
     }
 }

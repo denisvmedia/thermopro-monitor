@@ -3181,14 +3181,17 @@ dependencies = [
  "btleplug",
  "duckdb",
  "futures",
+ "hex",
  "libc",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tempfile",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3211,8 +3214,11 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "http-body-util",
  "serde",
  "serde_json",
+ "subtle",
+ "tempfile",
  "thermopro-core",
  "tokio",
  "tower",
@@ -3757,6 +3763,7 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

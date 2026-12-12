@@ -4,11 +4,23 @@ The page can show your home as a map, colored by temperature or humidity.
 You draw the map on the page itself, then copy the result into the config
 file (`--config`). Nothing on the server changes until you do.
 
-Watch a plan come together from a sample image on the
-[desktop web editor](demos/trace-desktop.mp4) or the
-[mobile web editor](demos/trace-mobile-web.mp4).
-The [iPhone app demo](demos/trace-iphone.mp4) shows tracing two rooms
-after the picture has been loaded.
+## Watch a tracing demo
+
+### Desktop web
+
+https://github.com/user-attachments/assets/ec93a82a-e361-4187-8fc4-a344219fb611
+
+[Download the desktop MP4](demos/trace-desktop.mp4)
+
+### Mobile web
+
+https://github.com/user-attachments/assets/900cfafd-f97e-4075-8248-2bd56f52286e
+
+[Download the mobile web MP4](demos/trace-mobile-web.mp4)
+
+### iPhone app
+
+[Download the iPhone MP4](demos/trace-iphone.mp4)
 
 ## Draw it on the page
 

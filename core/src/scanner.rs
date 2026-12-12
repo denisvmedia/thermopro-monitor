@@ -15,6 +15,7 @@
 
 #[cfg(target_vendor = "apple")]
 use std::collections::HashMap;
+#[cfg(not(target_os = "linux"))]
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 #[cfg(not(target_os = "linux"))]

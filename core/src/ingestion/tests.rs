@@ -293,6 +293,8 @@ async fn recording_policy_keeps_discovery_and_forget_fences_delayed_packets() {
             .assignment
             .is_none()
     );
+    assert_eq!(live.history_supported(SENSOR), Some(false));
+    assert_eq!(live.history_supported("A1B3"), Some(true));
     let raw = live_batch(vec![
         reading(SENSOR, (NOW - 10) as f64, 19.0),
         reading("A1B3", (NOW - 10) as f64, 19.0),

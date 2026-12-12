@@ -44,16 +44,18 @@ pub struct Live {
     collector_report_at: AtomicU64,
     /// Asks the scanner to start its scan anew, after the app was away.
     pub rescan: tokio::sync::Notify,
+    /// A restarted Apple scan should reconsider recovery as devices return.
+    #[cfg(target_vendor = "apple")]
+    pub(crate) history_rescan: tokio::sync::Notify,
     /// The app is in the background: thermometers are not connected to.
     pub away: tokio::sync::watch::Sender<bool>,
     /// Whether an automatic history read may write the thermometer clock.
     pub thermometer_clock_updates: tokio::sync::watch::Sender<bool>,
     history_status: RwLock<HashMap<String, HistoryStatus>>,
+    history_supported: RwLock<HashMap<String, bool>>,
     pub(crate) history_reads: AtomicU64,
     pub(crate) history_rows: AtomicU64,
     pub(crate) history_errors: AtomicU64,
-    #[cfg(target_vendor = "apple")]
-    clock_capable: RwLock<BTreeSet<String>>,
     #[cfg(target_vendor = "apple")]
     clock_requests: Mutex<HashMap<String, ClockReply>>,
     pub write_errors: AtomicU64,
@@ -130,6 +132,7 @@ impl Live {
         self.heard.write().unwrap().remove(sensor);
         self.counts.write().unwrap().remove(sensor);
         self.history_status.write().unwrap().remove(sensor);
+        self.history_supported.write().unwrap().remove(sensor);
     }
 
     pub(crate) fn note_collector(&self, scanning: bool, at: i64) {
@@ -180,19 +183,29 @@ impl Live {
         }
     }
 
-    #[cfg(target_vendor = "apple")]
-    pub(crate) fn note_clock_capable(&self, sensor: &str) {
-        self.clock_capable
-            .write()
-            .unwrap()
-            .insert(sensor.to_owned());
+    pub(crate) fn note_history_supported(&self, sensor: &str, supported: bool) {
+        if self.ignores(sensor) {
+            return;
+        }
+        let mut known = self.history_supported.write().unwrap();
+        if known.get(sensor) != Some(&supported) {
+            known.insert(sensor.to_owned(), supported);
+        }
+    }
+
+    pub fn history_supported(&self, sensor: &str) -> Option<bool> {
+        self.history_supported.read().unwrap().get(sensor).copied()
+    }
+
+    pub(crate) fn all_history_support(&self) -> HashMap<String, bool> {
+        self.history_supported.read().unwrap().clone()
     }
 
     #[cfg(target_vendor = "apple")]
     pub fn can_set_clock_once(&self, sensor: &str) -> bool {
         !*self.thermometer_clock_updates.borrow()
             && self.records(sensor)
-            && self.clock_capable.read().unwrap().contains(sensor)
+            && self.history_supported(sensor) == Some(true)
     }
 
     #[cfg(target_vendor = "apple")]
@@ -500,6 +513,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn history_support_distinguishes_unheard_unsupported_and_supported_sensors() {
+        let live = Live::ignoring(BTreeMap::new(), false, BTreeSet::from(["AA22".into()]));
+        assert_eq!(live.history_supported("A1B2"), None);
+        live.note_history_supported("A1B2", false);
+        live.note_history_supported("C3D4", true);
+        live.note_history_supported("AA22", true);
+        assert_eq!(live.history_supported("A1B2"), Some(false));
+        assert_eq!(live.history_supported("C3D4"), Some(true));
+        assert_eq!(live.history_supported("AA22"), None);
+        live.forget("C3D4");
+        assert_eq!(live.history_supported("C3D4"), None);
+    }
+
+    #[test]
     fn reports_history_until_the_older_read_finishes() {
         let live = Live::default();
         {
@@ -519,7 +546,7 @@ mod tests {
     #[tokio::test]
     async fn manual_clock_requests_are_one_shot_and_require_automatic_updates_off() {
         let live = Arc::new(Live::default());
-        live.note_clock_capable("A1B2");
+        live.note_history_supported("A1B2", true);
         assert!(live.set_clock_once("C3D4").await.is_err());
         live.thermometer_clock_updates.send_replace(true);
         assert!(live.set_clock_once("A1B2").await.is_err());

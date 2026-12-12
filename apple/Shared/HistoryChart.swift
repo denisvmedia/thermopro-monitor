@@ -23,6 +23,7 @@ struct HistoryChart: View {
 
     private struct ThermometerStatus: Decodable {
         let history: String?
+        let historySupported: Bool?
         let canSetClock: Bool?
     }
 
@@ -77,6 +78,9 @@ struct HistoryChart: View {
             .font(.caption).foregroundStyle(.secondary)
         } else if thermometerStatus?.history == "waiting" {
             Text("Waiting to recover thermometer history…")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if thermometerStatus?.historySupported == false {
+            Text("HeatPlan can’t recover missed readings from this thermometer.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         if let sensor = model.sensor, let monitor = store.monitor,

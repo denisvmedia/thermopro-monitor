@@ -295,6 +295,10 @@ impl Ingestion {
             return Err(Reject::Invalid("invalid sensor availability"));
         }
         let _guard = self.order.lock().await;
+        for device in &poll.devices {
+            self.live
+                .note_history_supported(&device.sensor, device.model.has_history());
+        }
         let mut states = self.states().await?;
         let mut assignment = None;
         let mut busy = false;

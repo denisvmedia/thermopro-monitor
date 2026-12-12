@@ -93,6 +93,8 @@ async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Resu
             () = live.rescan.notified() => {
                 central.stop_scan().await?;
                 central.start_scan(ScanFilter::default()).await?;
+                newest.clear();
+                live.history_rescan.notify_one();
                 tracing::debug!("scanning again");
                 continue;
             }
@@ -101,7 +103,9 @@ async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Resu
             CentralEvent::StateUpdate(state) => {
                 let on = state == CentralState::PoweredOn;
                 live.scanning.store(on, Ordering::Relaxed);
-                if !on {
+                if on {
+                    live.history_rescan.notify_one();
+                } else {
                     tracing::warn!("Bluetooth is {state:?}");
                 }
                 continue;
@@ -136,8 +140,9 @@ async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Resu
         }
         if let Some(f) = last.and_then(|l| crate::frame::decode(&l)) {
             live.hear(&sensor, f, props.rssi, crate::live::now());
-            if crate::memory::remembers(&name) && live.records(&sensor) {
-                live.note_clock_capable(&sensor);
+            let supported = crate::memory::remembers(&name);
+            live.note_history_supported(&sensor, supported);
+            if supported && live.records(&sensor) {
                 let _ = seen.try_send((sensor, id));
             }
         }
@@ -186,6 +191,10 @@ async fn fill(
                 continue;
             },
             _ = away.changed() => continue,
+            () = live.history_rescan.notified() => {
+                plan.awake();
+                continue;
+            },
             next = heard.recv() => match next {
                 Some(next) => next,
                 None => return,
@@ -225,6 +234,10 @@ async fn fill(
                 None
             },
             _ = away.wait_for(|a| *a) => None,
+            () = live.history_rescan.notified() => {
+                plan.awake();
+                None
+            },
             read = fill_one(&live, &memory, &sensor, plan.day_first(&sensor), async |count| {
                 ask(&p, count, set_clock).await
             }) => Some(read),

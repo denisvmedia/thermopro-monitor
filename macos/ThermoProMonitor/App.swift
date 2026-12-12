@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -22,6 +23,9 @@ struct ThermoProMonitorApp: App {
             }
             .modifier(ScreenshotOpener(store: store))
             .modifier(WelcomeOpener(store: store))
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+                store.resume()
+            }
             // The one view that exists from the start.
             .task { purchase.follow(store) }
         }
@@ -99,7 +103,7 @@ struct SettingsView: View {
             Section {
                 if store.source == .local {
                     Toggle("Set thermometer clocks", isOn: $store.syncThermometerClocks)
-                    Text("HeatPlan records while it runs and the Mac is awake. Some models need a clock update to share stored readings. Turn this on to set their clocks to the Mac’s local time before each history read.")
+                    Text("HeatPlan can recover missed readings from supported thermometers when they’re back in range. Some models need a clock update to share stored readings. Turn this on to set their clocks to the Mac’s local time before each history read.")
                         .font(.caption).foregroundStyle(.secondary)
                     ExportHistory()
                 }

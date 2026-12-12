@@ -173,11 +173,10 @@ async fn scan(
                 continue;
             }
             live.hear(&text, reading, rssi, now);
+            let supported = memory::remembers(&name);
+            live.note_history_supported(&sensor, supported);
             if let Some(memory) = memory.filter(|_| {
-                reserved.is_none()
-                    && memory::remembers(&name)
-                    && live.records(&sensor)
-                    && plan.due(&sensor, now)
+                reserved.is_none() && supported && live.records(&sensor) && plan.due(&sensor, now)
             }) {
                 reserved = Some((sensor.clone(), device.clone(), None));
                 let day_first = plan.day_first(&sensor);

@@ -482,6 +482,22 @@ mod tests {
     }
 
     #[test]
+    fn waking_rechecks_gaps_without_repeating_the_first_day_pass() {
+        let mut plan = Plan::default();
+        plan.done("A1B2", true, 1000.0);
+        plan.failed("C3D4", 1000.0);
+        assert!(!plan.due("A1B2", 1010.0));
+        assert!(!plan.due("C3D4", 1010.0));
+
+        plan.awake();
+
+        assert!(plan.due("A1B2", 1010.0));
+        assert!(!plan.day_first("A1B2"));
+        assert!(plan.due("C3D4", 1010.0));
+        assert!(plan.day_first("C3D4"));
+    }
+
+    #[test]
     fn waits_longer_after_each_failure() {
         let mut p = Plan::default();
         assert!(p.due("A1B2", 0.0) && p.day_first("A1B2"));

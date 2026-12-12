@@ -57,9 +57,8 @@ struct Popover: View {
             Button {
                 showSettings()
             } label: {
-                Image(systemName: "gearshape")
+                Label("Settings…", systemImage: "gearshape")
             }
-            .help("Settings")
             Button {
                 NSApp.terminate(nil)
             } label: {

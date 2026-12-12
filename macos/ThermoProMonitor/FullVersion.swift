@@ -77,7 +77,6 @@ struct HiddenThermometers: View {
 struct FullVersionSheet: View {
     @Environment(Store.self) private var store
     @Environment(Purchase.self) private var purchase
-    @Environment(\.purchase) private var action
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -123,9 +122,11 @@ struct FullVersionSheet: View {
                 if purchase.busy { ProgressView().controlSize(.small) }
                 Button("Not now") { dismiss() }
                 if let product = purchase.product {
-                    Button("Buy for \(product.displayPrice)") { Task { await purchase.buy(action) } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(purchase.busy)
+                    Button("Buy for \(product.displayPrice)") {
+                        Task { await purchase.buy { try await $0.purchase() } }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(purchase.busy)
                 } else if !purchase.busy {
                     Button("Try again") { Task { await purchase.load() } }
                 }

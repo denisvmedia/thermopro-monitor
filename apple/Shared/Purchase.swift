@@ -22,6 +22,7 @@ final class Purchase {
     private(set) var message: String?
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private weak var store: Store?
+    @ObservationIgnored private var entitlementRevision = 0
 
     /// Follows the App Store while the app runs: a purchase on another
     /// device, one that a parent allowed, or a refund.
@@ -31,18 +32,39 @@ final class Purchase {
         listening = Task { [weak self] in
             await self?.check()
             for await result in StoreKit.Transaction.updates {
-                if case .verified(let t) = result { await t.finish() }
-                await self?.check()
+                if case .verified(let transaction) = result {
+                    await self?.apply(transaction)
+                    await transaction.finish()
+                }
             }
         }
     }
 
     /// Whether the full version is bought, by the App Store's signed word.
-    private func check() async {
+    private func check(excluding revokedID: UInt64? = nil) async {
+        entitlementRevision += 1
+        let revision = entitlementRevision
         var owned = false
         for await result in StoreKit.Transaction.currentEntitlements {
-            if case .verified(let t) = result, t.productID == Self.id, t.revocationDate == nil { owned = true }
+            if case .verified(let transaction) = result,
+               transaction.productID == Self.id, transaction.revocationDate == nil,
+               transaction.id != revokedID { owned = true }
         }
+        guard revision == entitlementRevision else { return }
+        setOwned(owned)
+    }
+
+    private func apply(_ transaction: StoreKit.Transaction) async {
+        guard transaction.productID == Self.id else { return }
+        if transaction.revocationDate == nil {
+            entitlementRevision += 1
+            setOwned(true)
+        } else {
+            await check(excluding: transaction.id)
+        }
+    }
+
+    private func setOwned(_ owned: Bool) {
         if owned { message = nil }
         if let store, store.full != owned { store.full = owned }
     }
@@ -55,15 +77,16 @@ final class Purchase {
         message = product == nil ? "The App Store does not answer. Check the connection and try again." : nil
     }
 
-    func buy(_ purchase: PurchaseAction) async {
+    func buy(_ start: (Product) async throws -> Product.PurchaseResult) async {
         guard let product, !busy else { return }
         (busy, message) = (true, nil)
         defer { busy = false }
         do {
-            switch try await purchase(product) {
-            case .success(.verified(let t)):
-                await t.finish()
-                await check()
+            switch try await start(product) {
+            case .success(.verified(let transaction)):
+                // The verified result may arrive before the entitlement query sees it.
+                await apply(transaction)
+                await transaction.finish()
             case .success(.unverified):
                 message = "The App Store's answer could not be checked. Nothing was unlocked. Try “Restore purchase”."
             case .pending:

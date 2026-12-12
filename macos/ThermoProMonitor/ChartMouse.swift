@@ -7,15 +7,14 @@ struct ChartInput: NSViewRepresentable {
     static let hint = "Drag over the chart to zoom into a span. Scroll to see more or less around the pointer. Scroll sideways, hold Shift, or drag with the middle button to move in time. Double-click to step back. Click a series to hide it. Esc closes the chart."
 
     let model: ChartModel
-    /// Esc closes the window, as it closes the page's full screen chart.
-    let closes: Bool
+    let onEscape: (() -> Void)?
     let moved: (CGPoint?) -> Void
 
     func makeNSView(context: Context) -> MouseView { MouseView() }
 
     func updateNSView(_ v: MouseView, context: Context) {
         v.model = model
-        v.closes = closes
+        v.onEscape = onEscape
         v.moved = moved
     }
 
@@ -23,7 +22,7 @@ struct ChartInput: NSViewRepresentable {
 
     final class MouseView: NSView {
         var model: ChartModel?
-        var closes = false
+        var onEscape: (() -> Void)?
         var moved: (CGPoint?) -> Void = { _ in }
         private var keys: Any?
 
@@ -103,8 +102,8 @@ struct ChartInput: NSViewRepresentable {
             keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
                 let esc = e.keyCode == 53, number = e.windowNumber
                 let mine = MainActor.assumeIsolated { () -> Bool in
-                    guard esc, let self, self.closes, let w = self.window, w.windowNumber == number else { return false }
-                    w.close()
+                    guard esc, let self, self.window?.windowNumber == number, let onEscape = self.onEscape else { return false }
+                    onEscape()
                     return true
                 }
                 return mine ? nil : e

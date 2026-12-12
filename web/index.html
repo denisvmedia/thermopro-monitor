@@ -40,7 +40,8 @@
   .stagebox { container-type: inline-size; }
   .stage { --ar: 0.83; position: relative; width: min(100%, calc(72vh * var(--ar))); aspect-ratio: var(--ar); margin: 0 auto; }
   .stage canvas, .stage svg.plan { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .editing svg.plan { touch-action: none; }
+  .editing .stage { overflow: hidden; touch-action: none; }
+  .editing #heat { transform-origin: top left; }
   svg.plan .room { fill: transparent; stroke: none; cursor: pointer; }
   svg.plan .room:hover { fill: rgba(255,255,255,.05); }
   svg.plan .room.sel { fill: rgba(255,255,255,.08); }
@@ -67,7 +68,7 @@
   .btn[aria-pressed="true"] { background: var(--warn); color: #1b1404; }
   .editbar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(255,207,90,.12); border: 1px solid rgba(255,207,90,.35); color: #ffe7a6; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin: 6px 0 2px; }
   .editing .editbar { display: flex; }
-  .editbar span { flex: 1; min-width: 180px; }
+  #ehint { flex: 1 1 180px; }
   .editbar .btn { background: rgba(0,0,0,.25); color: #ffe7a6; }
   .editing .pin, .editing .ac { cursor: grab; }
   .editing .pin rect { stroke: var(--warn); stroke-width: 1.2; stroke-dasharray: 3 2; }
@@ -80,6 +81,16 @@
   .editbar .btn:disabled, .editbar .seg button:disabled { opacity: .4; cursor: default; }
   .roomtools { display: none; flex: 1 1 100%; gap: 8px; align-items: center; flex-wrap: wrap; }
   .rooms-mode .roomtools { display: flex; }
+  .viewtools { display: none; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .editing .viewtools { display: flex; }
+  .viewtools .btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .viewtools .btn:disabled { opacity: .4; cursor: default; }
+  .viewtools output { min-width: 4ch; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .trace-help { display: none; flex: 1 1 100%; color: var(--muted); font-size: 13px; }
+  .rooms-mode .trace-help { display: block; }
+  .trace-help summary { color: var(--ink); cursor: pointer; padding: 5px 0; width: fit-content; }
+  .trace-help ul { margin: 4px 0 6px; padding-left: 20px; }
+  .trace-help li + li { margin-top: 4px; }
   .editbar .roomprops { flex: 0 1 auto; min-width: 0; display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .roomprops[hidden], .editbar [hidden] { display: none; }
   .roomprops input[type=text] { background: rgba(0,0,0,.3); border: 1px solid rgba(255,207,90,.4); color: var(--ink); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 13px; width: 160px; }
@@ -90,12 +101,13 @@
   svg.plan .grid.major { stroke: rgba(255,255,255,.13); }
   svg.plan .pic { opacity: .55; pointer-events: none; }
   .rooms-mode svg.plan .room.rsel { fill: rgba(255,207,90,.16); cursor: move; }
-  .rooms-mode svg.plan .rname { pointer-events: auto; cursor: move; }
+  .rooms-mode svg.plan .rname { pointer-events: auto; cursor: move; fill: var(--ink); stroke: var(--bg); stroke-width: 3px; paint-order: stroke; vector-effect: non-scaling-stroke; }
   svg.plan .corner { fill: #0e1622; stroke: var(--warn); stroke-width: 2px; cursor: grab; }
   svg.plan .corner.on { fill: var(--warn); }
   svg.plan .mid { fill: rgba(255,207,90,.25); stroke: var(--warn); stroke-width: 1.5px; cursor: copy; }
   svg.plan .draft { fill: rgba(255,207,90,.18); stroke: var(--warn); stroke-width: 1.5px; stroke-dasharray: 5 4; pointer-events: none; }
   .adding svg.plan, .adding svg.plan .room { cursor: crosshair; }
+  .panning svg.plan, .panning svg.plan * { cursor: grab; }
   .devlist { display: none; flex: 1 1 100%; gap: 6px; flex-direction: column; max-height: 260px; overflow-y: auto; }
   .editing:not(.rooms-mode) .devlist { display: flex; }
   .dev { display: grid; grid-template-columns: 22px minmax(110px, 190px) 1fr auto; gap: 8px; align-items: center; background: rgba(0,0,0,.22); border-radius: 10px; padding: 5px 6px 5px 8px; }
@@ -331,6 +343,9 @@
     .tools { flex: 1 1 100%; justify-content: space-between; }
     .tools .seg { flex: 1; } .tools .seg button { flex: 1; justify-content: center; }
   }
+  @media (pointer: coarse) {
+    .roomprops input[type=text] { font-size: 16px; }
+  }
 </style>
 
 </head>
@@ -342,7 +357,7 @@
       <h1><span id="title">Thermometers</span><span id="status"></span></h1>
       <button class="unsaved" id="unsaved" hidden title="The layout drawn in this browser differs from the config file. Copy config, paste it into the file and restart the service."></button>
       <div class="tools">
-        <button class="btn" id="edit" aria-pressed="false"><svg class="i"><use href="#i-move"/></svg><span class="lbl">Edit layout</span></button>
+        <button class="btn" id="edit" aria-label="Edit layout" aria-pressed="false"><svg class="i"><use href="#i-move"/></svg><span class="lbl">Edit layout</span></button>
         <div class="seg" role="group" aria-label="Layer">
           <button data-layer="t" aria-pressed="true"><svg class="i"><use href="#i-therm"/></svg>Temperature</button>
           <button data-layer="h"><svg class="i"><use href="#i-drop"/></svg>Humidity</button>
@@ -356,8 +371,10 @@
       <div class="roomtools">
         <button class="btn" id="addroom" aria-pressed="false">Add room</button>
         <button class="btn" id="undo" disabled>Undo</button>
-        <label class="btn" id="picbtn">Trace a picture<input type="file" accept="image/*" id="picfile" hidden></label>
+        <button class="btn" id="picbtn">Trace a picture</button>
+        <input type="file" accept="image/*" id="picfile" hidden>
         <button class="btn" id="nopic" hidden>Remove picture</button>
+        <button class="btn" id="gridsnap" aria-pressed="true" title="Snap corners to the grid">Grid snap</button>
         <span class="roomprops" id="roomprops" hidden>
           <input type="text" id="rname" aria-label="Room name" maxlength="40">
           <label><input type="checkbox" id="routside"> Outside</label>
@@ -369,6 +386,22 @@
       <div class="devlist" id="devlist" aria-label="Devices"></div>
     </div>
     <textarea id="layoutOut" readonly aria-label="Config"></textarea>
+    <div class="viewtools" role="group" aria-label="Plan view">
+      <button class="btn" id="planout" aria-label="Zoom out" disabled>−</button>
+      <output id="planzoom" aria-label="Plan zoom">100%</output>
+      <button class="btn" id="planin" aria-label="Zoom in">+</button>
+      <button class="btn" id="planfit" aria-label="Fit whole plan" disabled>Fit</button>
+      <button class="btn" id="planpan" aria-pressed="false" disabled>Pan</button>
+      <details class="trace-help">
+        <summary>Tracing tips</summary>
+        <ul>
+          <li>Start with an empty plan and a cropped, straight-on image.</li>
+          <li>Trace the largest room first. Follow the center of shared walls so neighboring rooms meet at the same corners.</li>
+          <li>Start with a rectangle, then drag the + on a wall to add a corner. Turn off Grid snap to align with the picture more precisely.</li>
+          <li>Pinch to zoom and move with two fingers, or use the zoom buttons and Pan. With a mouse, Ctrl or ⌘ + scroll zooms at the pointer.</li>
+        </ul>
+      </details>
+    </div>
     <div class="stagebox"><div class="stage" id="stage">
       <canvas id="heat"></canvas>
       <svg class="plan" id="plan"></svg>
@@ -519,6 +552,7 @@ function sensorName(id) {
 }
 // Where a sensor sits and in which room, from the config or a saved edit.
 function sensorPlace(id) {
+  if (sensorPreview?.id === id) return sensorPreview.place;
   const saved = savedLayout().sensors?.[id];
   const c = saved || state.cfg.sensors[id] || {};
   let room = c.room, at = c.x != null && c.y != null ? [c.x, c.y] : null;
@@ -744,6 +778,47 @@ function drawHeat() {
 
 // ---------- plan overlay ----------
 let dragMoved = false;
+let sensorPreview = null;
+const MAX_PLAN_ZOOM = 8;
+const V = { zoom: 1, x: 0, y: 0, pan: false };
+function visibleBox() {
+  const [x, y, w, h] = state.plan.viewBox;
+  return [x + V.x * w, y + V.y * h, w / V.zoom, h / V.zoom];
+}
+function applyPlanViewport() {
+  $("#plan").setAttribute("viewBox", visibleBox().join(" "));
+  $("#heat").style.transform = V.zoom === 1 ? "" :
+    `translate(${-V.x * V.zoom * 100}%, ${-V.y * V.zoom * 100}%) scale(${V.zoom})`;
+}
+function syncViewTools() {
+  const fit = V.zoom === 1;
+  $("#planzoom").textContent = Math.round(V.zoom * 100) + "%";
+  $("#planout").disabled = $("#planfit").disabled = $("#planpan").disabled = fit;
+  $("#planin").disabled = V.zoom === MAX_PLAN_ZOOM;
+  $("#planpan").setAttribute("aria-pressed", String(V.pan));
+  $(".map").classList.toggle("panning", V.pan);
+}
+function fitPlan() {
+  Object.assign(V, { zoom: 1, x: 0, y: 0, pan: false });
+  syncViewTools();
+}
+// Move the same plan point from one position in the viewport to another.
+// Positions are fractions of the viewport, so resizing keeps the same crop.
+function moveView(zoom, from = [0.5, 0.5], to = from) {
+  const oldZoom = V.zoom;
+  zoom = Math.max(1, Math.min(MAX_PLAN_ZOOM, zoom));
+  const clampOffset = (v) => Math.min(1 - 1 / zoom, Math.max(0, v));
+  V.x = clampOffset(V.x + from[0] / oldZoom - to[0] / zoom);
+  V.y = clampOffset(V.y + from[1] / oldZoom - to[1] / zoom);
+  V.zoom = zoom;
+  if (zoom === 1) V.pan = false;
+  applyPlanViewport();
+  if (zoom !== oldZoom) {
+    syncViewTools();
+    const handles = $("#plan .handles");
+    if (handles) drawHandles(handles);
+  }
+}
 // What an air conditioner on the plan shows. Its state is today's: at an
 // earlier time on the slider it is drawn faded and without airflow, not as
 // it was then.
@@ -770,10 +845,10 @@ function pinView(s) {
 }
 function drawPlan() {
   const svg = $("#plan");
-  const [x0, y0, w, h] = state.plan.viewBox;
-  svg.setAttribute("viewBox", `${x0} ${y0} ${w} ${h}`);
+  const [, , w, h] = state.plan.viewBox;
   $("#stage").style.aspectRatio = `${w} / ${h}`;
   $("#stage").style.setProperty("--ar", w / h);
+  applyPlanViewport();
   svg.replaceChildren();
   const unit = planUnit(); // sizes below were tuned for a 440 x 528 plan
   svg.style.setProperty("--u", unit);
@@ -825,7 +900,7 @@ function drawPlan() {
     svgEl("title", {}, g).textContent = pv.title;
     g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
   }
-  if (drawing) drawHandles(svg);
+  if (drawing) drawHandles(svgEl("g", { class: "handles" }, svg));
 }
 
 // ---------- top tiles ----------
@@ -1482,11 +1557,85 @@ function snapToWall(p) {
   if ((p[0] - best.q[0]) * nx + (p[1] - best.q[1]) * ny < 0) { nx = -nx; ny = -ny; }
   return { at: [best.q[0] + nx * 7 * unit, best.q[1] + ny * 7 * unit], angle: (Math.atan2(ny, nx) * 180) / Math.PI - 90, wall: [best.a, best.b] };
 }
+function setupPlanNavigation(plan, cancelEdit) {
+  const touches = new Map();
+  let pinching = false, pan = null;
+  const viewportPoint = (ev) => {
+    const b = plan.getBoundingClientRect();
+    return [(ev.clientX - b.left) / b.width, (ev.clientY - b.top) / b.height];
+  };
+  const touchView = () => {
+    const [a, b] = touches.values();
+    return { center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], span: Math.hypot((a[0] - b[0]) * plan.clientWidth, (a[1] - b[1]) * plan.clientHeight) };
+  };
+  const consume = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+  plan.addEventListener("pointerdown", (ev) => {
+    if (!state.editing) return;
+    if (ev.button !== 0) { consume(ev); return; }
+    if (ev.pointerType === "touch") {
+      touches.set(ev.pointerId, viewportPoint(ev));
+      plan.setPointerCapture(ev.pointerId);
+      if (touches.size > 1 || pinching) {
+        pinching = true;
+        pan = null;
+        // The first finger may have already started drawing or dragging.
+        cancelEdit();
+        consume(ev);
+        return;
+      }
+    }
+    if (V.pan) {
+      pan = { id: ev.pointerId, at: viewportPoint(ev) };
+      plan.setPointerCapture(ev.pointerId);
+      consume(ev);
+    }
+  }, true);
+  plan.addEventListener("pointermove", (ev) => {
+    if (touches.has(ev.pointerId)) {
+      const before = pinching && touches.size > 1 ? touchView() : null;
+      touches.set(ev.pointerId, viewportPoint(ev));
+      if (before) {
+        const after = touchView();
+        moveView(V.zoom * Math.max(1, after.span) / Math.max(1, before.span), before.center, after.center);
+      }
+      if (pinching) { consume(ev); return; }
+    }
+    if (pan?.id === ev.pointerId) {
+      const at = viewportPoint(ev);
+      moveView(V.zoom, pan.at, at);
+      pan.at = at;
+      consume(ev);
+    }
+  }, true);
+  const end = (ev) => {
+    if (touches.delete(ev.pointerId) && pinching) {
+      if (!touches.size) pinching = false;
+      consume(ev);
+    }
+    if (pan?.id === ev.pointerId) { pan = null; consume(ev); }
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) plan.addEventListener(type, end, true);
+  plan.addEventListener("wheel", (ev) => {
+    if (!state.editing || !(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    if (touches.size || pan || ev.buttons) return;
+    const dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? plan.clientHeight : 1);
+    moveView(V.zoom * Math.exp(-dy / 300), viewportPoint(ev));
+  }, { passive: false });
+  $("#planin").addEventListener("click", () => { cancelEdit(); moveView(V.zoom * 1.5); });
+  $("#planout").addEventListener("click", () => { cancelEdit(); moveView(V.zoom / 1.5); });
+  $("#planfit").addEventListener("click", () => { cancelEdit(); moveView(1); });
+  $("#planpan").addEventListener("click", () => { cancelEdit(); V.pan = !V.pan; syncViewTools(); });
+}
 function setupEditing() {
   const plan = $("#plan");
   let drag = null, raf = false;
   const toSvg = (ev) => { const pt = plan.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const r = pt.matrixTransform(plan.getScreenCTM().inverse()); return [r.x, r.y]; };
+  const cancelDrawing = setupDrawing(plan, toSvg);
+  const cancelEdit = () => { cancelDrawing(); finishDevice(false); };
+  setupPlanNavigation(plan, cancelEdit);
   const setEditing = (on) => {
+    cancelEdit();
     state.editing = on;
     $(".map").classList.toggle("editing", on);
     $("#edit").setAttribute("aria-pressed", String(on));
@@ -1503,7 +1652,11 @@ function setupEditing() {
     if (state.unsaved) { e.preventDefault(); e.returnValue = ""; }
   });
   $("#done").addEventListener("click", () => setEditing(false));
-  for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode));
+  for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => {
+    if (b.dataset.mode === R.mode) return;
+    cancelEdit();
+    setMode(b.dataset.mode);
+  });
   $("#reset").addEventListener("click", (e) => {
     const b = e.currentTarget;
     clearTimeout(b.timer);
@@ -1515,13 +1668,14 @@ function setupEditing() {
     }
     delete b.dataset.armed;
     b.textContent = "Reset";
+    cancelEdit();
     localStorage.removeItem("layout");
     if (roomsMode()) startDrawing();
+    fitPlan();
     replan();
     syncTools();
     toast("Back to the config file.");
   });
-  setupDrawing(plan, toSvg);
   $("#copy").addEventListener("click", async (e) => {
     const text = JSON.stringify(exportConfig(), null, 2), out = $("#layoutOut");
     out.value = text; out.style.display = "block"; out.select();
@@ -1532,21 +1686,21 @@ function setupEditing() {
   });
   plan.addEventListener("pointerdown", (ev) => {
     dragMoved = false;
-    if (!state.editing || state.plan.auto || roomsMode()) return;
+    if (drag || !state.editing || state.plan.auto || roomsMode()) return;
     const g = ev.target.closest("[data-sensor],[data-ac]");
     if (!g) return;
     ev.preventDefault();
     try { plan.setPointerCapture(ev.pointerId); } catch {}
     const isAc = g.dataset.ac != null, id = isAc ? g.dataset.ac : g.dataset.sensor;
     const pl = isAc ? acPlace(id) : sensorPlace(id), p = toSvg(ev);
-    drag = { g, id, isAc, at: pl.at, angle: pl.angle || 0, off: [pl.at[0] - p[0], pl.at[1] - p[1]], start: p, scale: g.getAttribute("transform").match(/scale\(([^)]+)\)/)?.[1] || 1 };
+    drag = { pointer: ev.pointerId, g, id, isAc, at: pl.at, angle: pl.angle || 0, off: [pl.at[0] - p[0], pl.at[1] - p[1]], start: p, scale: g.getAttribute("transform").match(/scale\(([^)]+)\)/)?.[1] || 1 };
     plan.append(g);
     document.body.classList.add("dragging");
   });
   plan.addEventListener("pointermove", (ev) => {
-    if (!drag) return;
+    if (drag?.pointer !== ev.pointerId) return;
     const p = toSvg(ev);
-    if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 2) dragMoved = true;
+    if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 2 * unitsPerPx()) dragMoved = true;
     const want = [p[0] + drag.off[0], p[1] + drag.off[1]];
     plan.querySelector(".snap")?.remove();
     if (drag.isAc) {
@@ -1558,24 +1712,27 @@ function setupEditing() {
       drag.at = want;
       drag.g.setAttribute("transform", `translate(${want[0]},${want[1]}) scale(${drag.scale})`);
       const room = state.plan.rooms.find((r) => inside(want, r.points));
-      editDevice("sensors", drag.id, { room: room?.id, x: want[0], y: want[1] });
+      sensorPreview = { id: drag.id, place: { room: room?.id, at: want } };
       if (!raf) { raf = true; requestAnimationFrame(() => { raf = false; drawHeat(); }); }
     }
   });
-  const end = () => {
+  function finishDevice(save) {
     if (!drag) return;
-    const room = state.plan.rooms.find((r) => inside(drag.at, r.points))?.id;
-    if (drag.isAc) editDevice("air_conditioners", drag.id, { room, x: drag.at[0], y: drag.at[1], angle: drag.angle });
-    else editDevice("sensors", drag.id, { room, x: drag.at[0], y: drag.at[1] });
+    if (save && dragMoved) {
+      const room = state.plan.rooms.find((r) => inside(drag.at, r.points))?.id;
+      if (drag.isAc) editDevice("air_conditioners", drag.id, { room, x: drag.at[0], y: drag.at[1], angle: drag.angle });
+      else editDevice("sensors", drag.id, { room, x: drag.at[0], y: drag.at[1] });
+    }
     drag = null;
+    sensorPreview = null;
     document.body.classList.remove("dragging");
     drawAll();
     renderDevices();
     setTimeout(() => (dragMoved = false), 0);
-  };
-  plan.addEventListener("pointerup", end);
-  plan.addEventListener("pointercancel", end);
-  plan.addEventListener("lostpointercapture", end);
+  }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    plan.addEventListener(type, (ev) => { if (drag?.pointer === ev.pointerId) finishDevice(type === "pointerup"); });
+  }
 }
 
 // ---------- drawing rooms ----------
@@ -1583,7 +1740,7 @@ function setupEditing() {
 // saved in this browser like a moved sensor, and Copy config puts it into
 // the file. Corners snap to a grid and to each other; corners at the same
 // spot belong to all the rooms that meet there and move together.
-const R = { mode: "place", draft: null, view: null, step: 10, history: [], sel: null, corner: null, adding: false, rect: null, pic: null };
+const R = { mode: "place", draft: null, view: null, step: 10, history: [], sel: null, corner: null, adding: false, rect: null, pic: null, snap: true };
 try { R.pic = JSON.parse(localStorage.getItem("plan-picture") || "null"); } catch {}
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -1632,6 +1789,7 @@ function startDrawing() {
 }
 function setMode(mode) {
   R.mode = mode;
+  fitPlan();
   if (mode === "rooms" && state.editing) startDrawing(); else { R.draft = null; R.adding = false; }
   $(".map").classList.toggle("rooms-mode", roomsMode());
   for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
@@ -1694,6 +1852,7 @@ function syncTools() {
   $('[data-mode="place"]').disabled = !basePlan() && !(R.draft && R.draft.rooms.length);
   $("#undo").disabled = R.history.length < 2;
   $("#addroom").setAttribute("aria-pressed", String(R.adding));
+  $("#gridsnap").setAttribute("aria-pressed", String(R.snap));
   $("#roomprops").hidden = !r;
   if (r) {
     if (document.activeElement !== $("#rname")) $("#rname").value = r.name;
@@ -1704,11 +1863,11 @@ function syncTools() {
   $("#nopic").hidden = !R.pic;
   renderDevices();
   $("#ehint").textContent = !drawing
-    ? "Drag the devices on the plan; an air conditioner sticks to the nearest wall. Below: name the sensors, and point at a row to find its device. Changes stay in this browser until you copy them into the config file."
-    : R.adding ? "Drag on the plan to draw a room. You can change its shape afterward."
-    : r ? "Drag a corner to move it, a + on a wall to add a corner, or the room itself. Drag the name to move it." + (matchMedia("(pointer: fine)").matches ? " Hold Alt to leave the grid." : "")
-    : R.draft.rooms.length ? "Tap a room to change it, or drag any corner. Corners snap to the grid and to each other."
-    : "Press Add room and drag on the plan. To draw over your floor plan, trace a picture of it first.";
+    ? "Drag devices into their rooms. Name your sensors below, then use Copy config to export the layout."
+    : R.adding ? "Drag between opposite corners to draw a room."
+    : r ? "Drag corners to follow the walls. Drag a + to add a corner, or select Add room to keep drawing."
+    : R.draft.rooms.length ? "Select a room to rename it or adjust its walls."
+    : "Trace a picture of your floor plan, or select Add room to start from scratch.";
 }
 // The device list under Place devices: every sensor heard or configured,
 // and every air conditioner, with what the page knows about it.
@@ -1858,7 +2017,7 @@ function updateFinds(d) {
     row.querySelector(".bars").title = r.rssi == null ? "" : `Signal ${r.rssi} dBm`;
   });
 }
-const unitsPerPx = () => state.plan.viewBox[2] / ($("#plan").clientWidth || 600);
+const unitsPerPx = () => visibleBox()[2] / ($("#plan").clientWidth || 600);
 function drawGrid(svg) {
   if (R.pic) svgEl("image", { href: R.pic.data, x: R.pic.x, y: R.pic.y, width: R.pic.w * R.pic.s, height: R.pic.h * R.pic.s, class: "pic", preserveAspectRatio: "none" }, svg);
   const [x0, y0, w, h] = state.plan.viewBox, st = R.step;
@@ -1869,6 +2028,7 @@ function drawGrid(svg) {
   svgEl("path", { d: major, class: "grid major", "vector-effect": "non-scaling-stroke" }, svg);
 }
 function drawHandles(svg) {
+  svg.replaceChildren();
   const px = unitsPerPx(), rad = (matchMedia("(pointer: coarse)").matches ? 11 : 6.5) * px;
   const r = selRoom();
   if (r) r.points.forEach((a, i) => {
@@ -1937,10 +2097,12 @@ function deleteRoom() {
   commit();
 }
 async function tracePicture(file) {
+  const draft = R.draft;
   // A data: URL, since the page's content policy allows no blob: images.
   const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(file); });
   const img = new Image();
   if (url) await new Promise((ok) => { img.onload = ok; img.onerror = ok; img.src = url; });
+  if (R.draft !== draft || !roomsMode()) return;
   if (!img.naturalWidth) { toast("This file is not a picture the browser can open."); return; }
   const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement("canvas");
@@ -1959,6 +2121,7 @@ async function tracePicture(file) {
     R.draft.view_box = [0, 0, pic.w, pic.h];
     R.step = niceStep(Math.max(pic.w, pic.h));
     R.view = null;
+    fitPlan();
   }
   R.pic = pic;
   try { localStorage.setItem("plan-picture", JSON.stringify(pic)); } catch { toast("The picture is too large to keep after a reload. It stays until then."); }
@@ -1970,31 +2133,33 @@ async function tracePicture(file) {
 function setupDrawing(plan, toSvg) {
   let d = null;
   plan.addEventListener("pointerdown", (ev) => {
-    if (!roomsMode()) return;
+    if (d || !roomsMode()) return;
     ev.preventDefault();
     try { plan.setPointerCapture(ev.pointerId); } catch {}
-    const p = toSvg(ev), t = ev.target, free = ev.altKey;
-    if (R.adding) { const a = snapPoint(p, [], free); d = { kind: "rect", a, start: p }; R.rect = [a, a]; return; }
-    if (t.dataset.corner != null) { d = { kind: "corner", k: t.dataset.corner, refs: refsOf(t.dataset.corner), start: p }; return; }
+    const p = toSvg(ev), t = ev.target, free = ev.altKey || !R.snap;
+    const begin = (kind, fields) => { d = { kind, pointer: ev.pointerId, before: clone(R.draft), start: p, ...fields }; };
+    if (R.adding) { const a = snapPoint(p, [], free); begin("rect", { a, free }); R.rect = [a, a]; return; }
+    if (t.dataset.corner != null) { begin("corner", { k: t.dataset.corner, refs: refsOf(t.dataset.corner) }); return; }
     if (t.dataset.mid != null) {
       const r = selRoom(), i = +t.dataset.mid, a = r.points[i], b = r.points[(i + 1) % r.points.length];
       const m = [r1((a[0] + b[0]) / 2), r1((a[1] + b[1]) / 2)];
+      begin("corner", { k: ptKey(m), moved: true });
       splitWall(a, b, m);
-      d = { kind: "corner", k: ptKey(m), refs: refsOf(ptKey(m)), start: p, moved: true };
+      d.refs = refsOf(d.k);
       drawPlan();
       return;
     }
     if (t.dataset.label != null) {
       const r = R.draft.rooms.find((x) => x.id === t.dataset.label), at = r.label || centroid(r.points);
       R.sel = r.id;
-      d = { kind: "label", r, off: [at[0] - p[0], at[1] - p[1]], start: p };
+      begin("label", { r, off: [at[0] - p[0], at[1] - p[1]] });
       syncTools();
       return;
     }
     if (t.dataset.room != null) {
       if (R.sel === t.dataset.room) {
         const r = selRoom();
-        d = { kind: "room", r, orig: clone(r.points), label: r.label ? [...r.label] : null, start: p };
+        begin("room", { r, orig: clone(r.points), label: r.label ? [...r.label] : null });
       } else { R.sel = t.dataset.room; R.corner = null; syncTools(); drawPlan(); }
       return;
     }
@@ -2003,11 +2168,11 @@ function setupDrawing(plan, toSvg) {
     drawPlan();
   });
   plan.addEventListener("pointermove", (ev) => {
-    if (!d) return;
-    const p = toSvg(ev), free = ev.altKey;
+    if (d?.pointer !== ev.pointerId) return;
+    const p = toSvg(ev), free = ev.altKey || !R.snap;
     if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) < 3 * unitsPerPx()) return;
     d.moved = true;
-    if (d.kind === "rect") R.rect = [d.a, snapPoint(p, [], free)];
+    if (d.kind === "rect") { R.rect = [d.a, snapPoint(p, [], free)]; d.free ||= free; }
     else if (d.kind === "corner") {
       const q = snapPoint(p, d.refs, free);
       for (const [poly, i] of d.refs) poly[i] = [q[0], q[1]];
@@ -2027,14 +2192,15 @@ function setupDrawing(plan, toSvg) {
     }
     drawPlan();
   });
-  const end = () => {
-    if (!d) return;
+  const end = (ev) => {
+    if (d?.pointer !== ev.pointerId) return;
     const g = d;
     d = null;
     if (g.kind === "rect") {
       const [a, b] = R.rect;
       R.rect = null;
-      if (Math.abs(b[0] - a[0]) >= R.step * 0.99 && Math.abs(b[1] - a[1]) >= R.step * 0.99) {
+      const minSide = g.free ? 4 * unitsPerPx() : R.step * 0.99;
+      if (Math.abs(b[0] - a[0]) >= minSide && Math.abs(b[1] - a[1]) >= minSide) {
         const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
         let n = R.draft.rooms.length + 1;
         while (R.draft.rooms.some((r) => r.id === "room-" + n)) n++;
@@ -2042,23 +2208,35 @@ function setupDrawing(plan, toSvg) {
         R.sel = "room-" + n;
         R.adding = false;
         commit();
-        $("#rname").focus();
-        $("#rname").select();
+        if (ev.pointerType !== "touch") {
+          $("#rname").focus({ preventScroll: true });
+          $("#rname").select();
+        }
       } else { drawPlan(); syncTools(); }
       return;
     }
     if (g.kind === "corner" && !g.moved) { R.corner = R.corner === g.k ? null : g.k; syncTools(); drawPlan(); return; }
     if (g.moved) commit();
   };
+  const cancel = () => {
+    if (!d) return;
+    R.draft = d.before;
+    d = R.rect = null;
+    replan();
+    syncTools();
+  };
   plan.addEventListener("pointerup", end);
-  plan.addEventListener("pointercancel", end);
-  plan.addEventListener("lostpointercapture", end);
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    plan.addEventListener(type, (ev) => { if (d?.pointer === ev.pointerId) cancel(); });
+  }
   $("#findclose").addEventListener("click", closeFinder);
   $("#finder").addEventListener("close", closeFinder);
   $("#addroom").addEventListener("click", () => { R.adding = !R.adding; R.sel = R.corner = null; syncTools(); drawPlan(); });
   $("#undo").addEventListener("click", undo);
   $("#delroom").addEventListener("click", deleteRoom);
   $("#delcorner").addEventListener("click", () => R.corner && deleteCorner(R.corner));
+  $("#gridsnap").addEventListener("click", () => { R.snap = !R.snap; syncTools(); });
+  $("#picbtn").addEventListener("click", () => $("#picfile").click());
   $("#picfile").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) await tracePicture(f); });
   $("#nopic").addEventListener("click", () => { R.pic = null; localStorage.removeItem("plan-picture"); replan(); syncTools(); });
   $("#rname").addEventListener("input", (e) => { const r = selRoom(); if (r) { r.name = e.target.value; state.plan.rooms.find((x) => x.id === r.id).name = r.name; drawPlan(); } });
@@ -2071,8 +2249,9 @@ function setupDrawing(plan, toSvg) {
     if (!roomsMode() || e.target.closest("input, textarea")) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (R.corner) deleteCorner(R.corner); else if (R.sel) deleteRoom(); }
-    else if (e.key === "Escape") { R.adding = false; R.sel = R.corner = R.rect = null; syncTools(); drawPlan(); }
+    else if (e.key === "Escape") { cancel(); R.adding = false; R.sel = R.corner = null; syncTools(); drawPlan(); }
   });
+  return cancel;
 }
 
 // ---------- loading ----------

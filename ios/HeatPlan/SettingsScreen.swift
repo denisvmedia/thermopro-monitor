@@ -46,7 +46,8 @@ struct SettingsScreen: View {
                         } else if let file = store.historyFile {
                             ShareLink(item: file, preview: SharePreview(HistoryFile.name)) { Label("Export as CSV", systemImage: "tablecells") }
                         }
-                        Text("\(Platform.device.prefix(1).uppercased())\(Platform.device.dropFirst()) hears the thermometers only while the app is open. The app then reads the missed time from the models that remember it, the TP357S and TP358S, and sets their clock. With other models it stays empty in the charts.")
+                        Toggle("Set thermometer clocks", isOn: $store.syncThermometerClocks)
+                        Text("HeatPlan hears the thermometers while the app is open. Some models need a clock update to share stored readings. Turn this on to set their clocks to this device’s local time before each history read.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

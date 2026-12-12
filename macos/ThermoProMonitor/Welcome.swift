@@ -32,7 +32,7 @@ struct WelcomeWindow: View {
                 bluetooth
                 thermometers
                 step("square.split.bottomrightquarter", "Draw your home", "Start from a simple floor plan and change it until it looks like your home. Then put the thermometers where they are.") {}
-                step("power", "Keep it running", "The history is recorded while the app runs and the Mac is awake. Missed time is read from the TP357S and TP358S, which remember it.") {
+                step("power", "Keep it running", "The history is recorded while the app runs and the Mac is awake. It can recover missed readings from supported thermometers when they are in range again.") {
                     OpenAtLogin().toggleStyle(.switch).controlSize(.small).fixedSize()
                 }
             }

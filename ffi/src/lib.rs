@@ -187,6 +187,13 @@ impl Monitor {
         }))
     }
 
+    /// Allows the local scanner to set thermometer clocks for history recovery.
+    pub fn set_thermometer_clock_updates(&self, enabled: bool) {
+        if let Source::Local(svc) = &self.source {
+            svc.live.thermometer_clock_updates.send_replace(enabled);
+        }
+    }
+
     /// The app goes to the background, where a phone may stop it at any
     /// moment: what was heard in the current minute is stored now.
     pub fn pause(&self) -> Result<(), MonitorError> {

@@ -238,6 +238,7 @@ async fn fill(
 
     let mut plan = crate::memory::Plan::default();
     let mut away = live.away.subscribe();
+    let mut clock_updates = live.thermometer_clock_updates.subscribe();
     loop {
         if *away.borrow_and_update() {
             if away.wait_for(|a| !a).await.is_err() {
@@ -245,12 +246,18 @@ async fn fill(
             }
             plan.awake();
         }
+        let set_clock = *clock_updates.borrow();
         let (sensor, id) = tokio::select! {
+            biased;
+            _ = clock_updates.changed() => {
+                plan = crate::memory::Plan::default();
+                continue;
+            },
+            _ = away.changed() => continue,
             next = heard.recv() => match next {
                 Some(next) => next,
                 None => return,
             },
-            _ = away.changed() => continue,
         };
         if !plan.due(&sensor, crate::live::now()) {
             continue;
@@ -260,8 +267,13 @@ async fn fill(
             continue;
         };
         let read = tokio::select! {
-            read = fill_one(&memory, &plan, &p, &sensor) => Some(read),
+            biased;
+            _ = clock_updates.changed() => {
+                plan = crate::memory::Plan::default();
+                None
+            },
             _ = away.wait_for(|a| *a) => None,
+            read = fill_one(&memory, &plan, &p, &sensor, set_clock) => Some(read),
         };
         let now = crate::live::now();
         let idle = matches!(read, Some(Ok(None)));
@@ -292,6 +304,7 @@ async fn fill_one(
     plan: &crate::memory::Plan,
     p: &btleplug::platform::Peripheral,
     sensor: &str,
+    set_clock: bool,
 ) -> anyhow::Result<Option<(usize, bool)>> {
     use crate::memory;
 
@@ -304,7 +317,7 @@ async fn fill_one(
         return Ok(None);
     };
     let (count, covered) = memory::count(gap, now, plan.day_first(sensor));
-    let (records, asked) = ask(p, count).await?;
+    let (records, asked) = ask(p, count, set_clock).await?;
     let rows = memory::samples(sensor, &records, asked, memory.interval);
     // In parts, so that the app can read the store in between.
     for part in rows.chunks(1000) {
@@ -322,6 +335,7 @@ async fn fill_one(
 async fn ask(
     p: &btleplug::platform::Peripheral,
     count: i64,
+    set_clock: bool,
 ) -> anyhow::Result<(Vec<Option<(f64, f64)>>, i64)> {
     use anyhow::Context;
     use btleplug::api::{Peripheral, WriteType};
@@ -351,13 +365,15 @@ async fn ask(
         .context("no notifications")??;
 
     let clock = || Clock::local(crate::live::now() as i64).context("no local time");
-    p.write(
-        write,
-        &memory::set_clock(clock()?),
-        WriteType::WithoutResponse,
-    )
-    .await?;
-    sleep(Duration::from_secs(1)).await;
+    if set_clock {
+        p.write(
+            write,
+            &memory::set_clock(clock()?),
+            WriteType::WithoutResponse,
+        )
+        .await?;
+        sleep(Duration::from_secs(1)).await;
+    }
     let asked = crate::live::now() as i64;
     for line in memory::request(clock()?, count) {
         p.write(write, &line, WriteType::WithoutResponse).await?;

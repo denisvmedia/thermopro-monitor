@@ -4,9 +4,9 @@
 //! give them over a Bluetooth connection. This module has the protocol and
 //! decides what to read; it does no Bluetooth itself, `scanner` does.
 //!
-//! A read writes three things to the thermometer, always the same: its
-//! clock (it gives no history before that), two fixed lines, and how many
-//! records to send. The answer comes in pieces:
+//! A read sends two fixed commands and a request for a number of records.
+//! Some firmware requires a clock write before those commands. The answer
+//! comes in pieces:
 //!
 //! | bytes  | meaning                                              |
 //! |--------|------------------------------------------------------|
@@ -292,6 +292,24 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tp358s_returns_history_without_a_clock_write() {
+        let mut answer = Answer::default();
+        let mut complete = false;
+        for packet in include_str!("../tests/fixtures/tp358s-no-clock.hex").lines() {
+            let bytes: Vec<_> = (0..packet.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&packet[i..i + 2], 16).unwrap())
+                .collect();
+            assert!(!complete);
+            complete = answer.push(&bytes);
+        }
+        assert!(complete);
+        let records = answer.records().unwrap();
+        assert_eq!(records.len(), 120);
+        assert!(records.iter().flatten().next().is_some());
+    }
 
     const AT: Clock = Clock {
         year: 26,

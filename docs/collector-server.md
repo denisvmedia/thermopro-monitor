@@ -105,12 +105,13 @@ connection so the scanner can return to live discovery sooner.
 - The foreground chart asks for recovery only for gaps in its visible range.
   Extra data requested for scrolling and other history API reads do not
   schedule Bluetooth connections. Closing, changing or hiding the chart
-  releases its request. The server chooses a recent visible gap for a
+  releases its request. The server chooses recent visible gaps for a
   supported thermometer that the collector can hear.
 - Thermometers send a sequence of recent minutes, starting with the
-  newest. The collector requests enough slots to reach the gap, and the
-  server saves only missing timestamps inside that gap. The chart refreshes
-  as data comes in and can then request the next gap.
+  newest. The server groups gaps within the last six hours of the same view
+  into one read and saves only missing timestamps in those gaps. After a
+  failed read, the next attempt starts with the newest gap. The chart
+  refreshes as data arrives.
 - The radio starts a history connection only after a period of stable
   live reception. It pauses discovery during the bounded connection to
   avoid radio stalls on controllers that cannot reliably scan and read at

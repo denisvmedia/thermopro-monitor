@@ -161,7 +161,21 @@ struct Lease {
     requested_gap: i64,
     #[serde(default)]
     visible_until: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    additional_gaps: Vec<Gap>,
     phase: Option<Phase>,
+}
+
+impl Lease {
+    fn gaps(&self) -> impl Iterator<Item = Gap> + Clone + '_ {
+        self.visible_until
+            .map(|to| Gap {
+                from: self.requested_gap,
+                to,
+            })
+            .into_iter()
+            .chain(self.additional_gaps.iter().copied())
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -212,13 +226,15 @@ impl Ingestion {
         &self,
         view: Uuid,
         revision: u64,
-        demand: Option<(&str, Gap)>,
+        demand: Option<(&str, Vec<Gap>)>,
         now: i64,
     ) {
         self.views.update(
             view,
             revision,
-            demand.filter(|(sensor, _)| normalized(sensor) && self.live.records(sensor)),
+            demand.filter(|(sensor, gaps)| {
+                !gaps.is_empty() && normalized(sensor) && self.live.records(sensor)
+            }),
             now,
         );
     }
@@ -399,16 +415,7 @@ impl Ingestion {
                 } else if lease.phase.is_none()
                     && (!available.contains_key(sensor.as_str())
                         || !lease.assignment.can_start(now)
-                        || !lease.visible_until.is_some_and(|to| {
-                            demand.still_visible(
-                                sensor,
-                                Gap {
-                                    from: lease.requested_gap,
-                                    to,
-                                },
-                                self.interval,
-                            )
-                        }))
+                        || !demand.still_visible(sensor, lease.gaps(), self.interval))
                 {
                     // Release an unstarted job if its missing samples are
                     // no longer fully visible or its device has gone silent.
@@ -442,12 +449,19 @@ impl Ingestion {
                 {
                     continue;
                 }
+                // A failed wider read falls back to the newest gap on retry.
+                let additional_gaps = if state.failures == 0 {
+                    demand.batch(&device.sensor, now, self.interval)
+                } else {
+                    Vec::new()
+                };
+                let oldest = additional_gaps.last().copied().unwrap_or(gap);
                 let job = Assignment {
                     job_id: state.retry_job.take().unwrap_or_else(Uuid::new_v4),
                     attempt_id: Uuid::new_v4(),
                     sensor: device.sensor.clone(),
                     model: device.model,
-                    minutes: gap.minutes(now),
+                    minutes: oldest.minutes(now),
                     expires_at: now + LEASE_SECONDS,
                 };
                 state.expired_attempt = None;
@@ -457,6 +471,7 @@ impl Ingestion {
                     issued_at: now,
                     requested_gap: gap.from,
                     visible_until: Some(gap.to),
+                    additional_gaps,
                     phase: None,
                 });
                 self.save_state(&device.sensor, state, now).await?;
@@ -612,12 +627,9 @@ impl Ingestion {
                     ));
                 }
                 let cutoff = self.store.forgotten_at(&sensor).await?;
-                let gap = Gap {
-                    from: lease.requested_gap,
-                    to: lease
-                        .visible_until
-                        .ok_or(Reject::Conflict("recovery job had no visible range"))?,
-                };
+                if lease.visible_until.is_none() {
+                    return Err(Reject::Conflict("recovery job had no visible range"));
+                }
                 let mut observations = Vec::new();
                 match report {
                     Report::Decoded { asked_at, slots } => {
@@ -634,12 +646,15 @@ impl Ingestion {
                         }
                         observations =
                             history_rows(&sensor, &slots, asked_at, self.interval, cutoff);
-                        observations.retain(|row| gap.contains(row.sample.ts));
+                        observations
+                            .retain(|row| lease.gaps().any(|gap| gap.contains(row.sample.ts)));
                         if slots.is_empty() {
                             failed(state, Outcome::Empty, now);
                         } else if observations.len() as i64
-                            == (gap.to - 1).div_euclid(self.interval)
-                                - (gap.from - 1).div_euclid(self.interval)
+                            == lease
+                                .gaps()
+                                .map(|gap| gap.slots(self.interval))
+                                .sum::<i64>()
                             && !observations.is_empty()
                         {
                             succeeded(state, Outcome::Complete, now + memory::PARTIAL_COOLDOWN);

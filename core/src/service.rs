@@ -417,7 +417,7 @@ impl Service {
         let view = uuid::Uuid::parse_str(view)
             .map_err(|_| Error::BadRequest("invalid history view".into()))?;
         let now = now() as i64;
-        let gap = crate::history_view::visible_gap(
+        let gaps = crate::history_view::visible_gaps(
             visible.0.max(loaded.0),
             visible.1.min(loaded.1),
             answer.step,
@@ -425,13 +425,14 @@ impl Service {
             &answer.points,
             now,
         );
+        let visible = !gaps.is_empty();
         self.ingestion.update_view(
             view,
             revision,
-            gap.map(|gap| (answer.sensor.as_str(), gap)),
+            visible.then_some((answer.sensor.as_str(), gaps)),
             now,
         );
-        if gap.is_none() {
+        if !visible {
             answer.thermometer_history = None;
         }
         Ok(())

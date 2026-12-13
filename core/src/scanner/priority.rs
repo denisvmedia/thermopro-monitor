@@ -50,14 +50,14 @@ impl LiveFirst {
             })
     }
 
-    pub(super) fn protected_read_budget(&self, now: Instant) -> Option<Duration> {
+    pub(super) fn protected_read_deadline(&self, now: Instant) -> Option<Instant> {
         let oldest = self
             .last_seen
             .values()
-            .map(|seen| now.duration_since(*seen))
-            .filter(|age| *age < RECENTLY_ACTIVE)
-            .max()?;
-        (oldest <= READY_TO_RESET).then(|| MAX_AGE_AT_DISCONNECT - oldest)
+            .copied()
+            .filter(|seen| now.duration_since(*seen) < RECENTLY_ACTIVE)
+            .min()?;
+        (now.duration_since(oldest) <= READY_TO_RESET).then(|| oldest + MAX_AGE_AT_DISCONNECT)
     }
 
     pub(super) fn stalled(&self, now: Instant) -> bool {
@@ -123,21 +123,16 @@ mod tests {
         let mut health = LiveFirst::new(start);
         health.heard("AB01", start);
         health.heard("AB02", at(19));
-        assert_eq!(health.protected_read_budget(at(20)), None);
+        assert_eq!(health.protected_read_deadline(at(20)), None);
 
         health.heard("AB01", at(21));
-        assert_eq!(
-            health.protected_read_budget(at(31)),
-            Some(Duration::from_secs(20))
-        );
-        assert_eq!(health.protected_read_budget(at(32)), None);
+        assert_eq!(health.protected_read_deadline(at(30)), Some(at(51)));
+        assert_eq!(health.protected_read_deadline(at(31)), Some(at(51)));
+        assert_eq!(health.protected_read_deadline(at(32)), None);
 
         health.heard("AB01", at(51));
-        assert_eq!(health.protected_read_budget(at(51)), None);
+        assert_eq!(health.protected_read_deadline(at(51)), None);
         health.heard("AB01", at(79));
-        assert_eq!(
-            health.protected_read_budget(at(79)),
-            Some(Duration::from_secs(32))
-        );
+        assert_eq!(health.protected_read_deadline(at(79)), Some(at(111)));
     }
 }

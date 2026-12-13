@@ -179,10 +179,8 @@ async fn scan(
         let sensor = frame::short_id(&text);
         let seen = Instant::now();
         health.heard(&sensor, seen);
-        let pause_budget = recovery
-            .as_ref()
-            .and_then(|_| health.protected_read_budget(seen));
-        let ready = health.can_read(seen) && (recovery.is_none() || pause_budget.is_some());
+        let ready = health.can_read(seen);
+        let mut read_deadline = None;
         let rssi = device.rssi().await.ok().flatten();
         let work = if let Some((collector, history)) = collector {
             let model = Model::from_advertised_name(&name);
@@ -202,11 +200,16 @@ async fn scan(
                     available,
                 )
                 .await;
-            if ready && available {
+            read_deadline = recovery
+                .as_ref()
+                .and_then(|_| health.protected_read_deadline(Instant::now()));
+            let still_ready = ready && (recovery.is_none() || read_deadline.is_some());
+            if still_ready && available {
+                let radio_now = live::now() as i64;
                 match recovery.as_deref_mut() {
                     Some(state) if state.ready.is_some() => {
                         if state.ready.as_ref().is_some_and(|job| {
-                            job.sensor == sensor && job.model == model && job.can_start(now as i64)
+                            job.sensor == sensor && job.model == model && job.can_start(radio_now)
                         }) {
                             state.ready.take().map(|job| Work::Remote {
                                 job,
@@ -217,7 +220,7 @@ async fn scan(
                         }
                     }
                     _ => collector
-                        .take_assignment(&sensor, model, now as i64)
+                        .take_assignment(&sensor, model, radio_now)
                         .map(|job| Work::Remote {
                             job,
                             prepared: false,
@@ -272,7 +275,7 @@ async fn scan(
                     return Ok(());
                 }
                 let set_clock = *live.thermometer_clock_updates.borrow();
-                let report = match read(&adapter, &device, job.minutes, set_clock, pause_budget)
+                let report = match read(&adapter, &device, job.minutes, set_clock, read_deadline)
                     .await
                 {
                     Ok((slots, asked_at)) if slots.len() <= job.minutes as usize => {
@@ -340,9 +343,8 @@ async fn read(
     device: &Device,
     count: i64,
     set_clock: bool,
-    pause_budget: Option<Duration>,
+    read_deadline: Option<Instant>,
 ) -> anyhow::Result<History> {
-    let paused_at = Instant::now();
     // Releasing the stream asks BlueZ to stop discovery asynchronously. A
     // separate discovery client may keep it active; in that case don't read.
     timeout(Duration::from_secs(2), async {
@@ -367,10 +369,10 @@ async fn read(
     };
     let disconnect_budget = Duration::from_secs(3);
     let mut budget = Duration::from_secs(20);
-    if let Some(pause_budget) = pause_budget {
+    if let Some(read_deadline) = read_deadline {
         budget = budget.min(
-            pause_budget
-                .saturating_sub(paused_at.elapsed())
+            read_deadline
+                .saturating_duration_since(Instant::now())
                 .saturating_sub(disconnect_budget),
         );
     }

@@ -233,6 +233,11 @@
   .chart .cexpand .i { width: 14px; height: 14px; }
   .chart .ctools { display: inline-flex; gap: 6px; }
   .chart .ctools button[hidden] { display: none; }
+  .history-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 2px; color: var(--muted); font: 500 12px/1.35 system-ui; }
+  .history-sync[hidden], .history-sync button[hidden] { display: none; }
+  .history-sync [role="status"] { flex: 1 1 150px; margin: 0; }
+  .history-sync button { background: var(--bg); color: var(--ink); border: 0; border-radius: 7px; padding: 5px 9px; font: 600 12px system-ui; cursor: pointer; }
+  .history-sync button:disabled { color: var(--dim); cursor: default; }
   .chart .crange { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); }
   .chart .crange input { height: 24px; border: 0; border-radius: 7px; background: var(--bg); color: var(--ink); font: 600 11px var(--num); padding: 0 6px; color-scheme: dark; }
   .chart .csel { position: absolute; top: 0; bottom: 0; background: rgba(92,200,255,.18); border-left: 1px solid rgba(92,200,255,.6); border-right: 1px solid rgba(92,200,255,.6); pointer-events: none; }
@@ -1096,7 +1101,7 @@ function chartHTML(big) {
     <span class="clegend">${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
     ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button></span>`}</div>
     <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div><div class="cempty" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
-    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div><p class="chint" role="status" data-history-status hidden></p>`;
+    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div><div class="history-sync" hidden><p role="status" data-history-status></p><button type="button" class="csync" title="Recover missing history in this view" hidden>Sync history</button></div>`;
 }
 const fmtWhen = (d, long) => long ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 // Draws history `data` into a chart root made by chartHTML. `span` is the
@@ -1176,6 +1181,7 @@ function timeAxis(root, vf, vt) {
 }
 // Shows the span a..b of the loaded data at once, without new scales.
 function setView(root, a, b) {
+  root.querySelector(".csync").disabled = true;
   const data = root._data, ds = data.to - data.from || 1;
   root.querySelector(".csvg").setAttribute("viewBox", `${((a - data.from) / ds) * 300} -6 ${((b - a) / ds) * 300} 102`);
   timeAxis(root, a, b);
@@ -1360,6 +1366,69 @@ function closeHistoryView() {
     { cache: "no-store", keepalive: true }).catch(() => {});
 }
 addEventListener("pagehide", closeHistoryView);
+function showHistoryRecovery(root, data, revision) {
+  const bar = root.querySelector(".history-sync"), status = root.querySelector("[data-history-status]"), button = root.querySelector(".csync");
+  const info = data?.history_recovery;
+  let message = "";
+  if (info) {
+    const count = `${info.gaps} ${info.gaps === 1 ? "gap" : "gaps"} in view`;
+    const retry = info.retry_at == null ? "" : fmtWhen(new Date(info.retry_at * 1000), false);
+    const phases = {
+      no_gaps: "No gaps to sync in this view.",
+      disabled: `${count}. History sync is off on the collector.`,
+      unsupported: `${count}. This thermometer doesn’t provide stored history.`,
+      offline: `${count}. Waiting for a signal from the thermometer.`,
+      waiting: `${count}. Waiting for a safe time to read.`,
+      reading: `${count}. Syncing history from the thermometer…`,
+      saving: `${count}. Saving the recovered history…`,
+      backoff: `${count}. Next retry after ${retry}.`,
+    };
+    const results = {
+      failed: "The last read failed.",
+      expired: "The last attempt timed out.",
+      short: "The thermometer returned a shorter history than requested.",
+      empty: "The thermometer had no records for the last requested gap.",
+      partial: "The last read filled some gaps.",
+      unsupported: "The last read reported that history was unavailable.",
+    };
+    message = phases[info.phase] || "";
+    if (["waiting", "offline", "backoff"].includes(info.phase) && results[info.last_result]) {
+      message += ` ${results[info.last_result]}`;
+    }
+  } else if (data?.thermometer_history === "reading") {
+    message = "Reading history from the thermometer…";
+  } else if (data?.thermometer_history === "waiting") {
+    message = "Waiting for a safe time to read history.";
+  }
+  bar.hidden = !message;
+  if (status.textContent !== message) status.textContent = message;
+  button.hidden = !(info?.manual && revision != null);
+  button.disabled = !info?.can_sync;
+  button.onclick = button.hidden ? null : async () => {
+    const sensor = data.sensor;
+    if (revision !== historyViewRevision || sensor !== chartSensor || document.hidden) return;
+    button.disabled = true;
+    status.textContent = "Requesting history sync…";
+    try {
+      const response = await fetch("api/history/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ view: historyView, revision, sensor }),
+      });
+      if (!root.isConnected || revision !== historyViewRevision || sensor !== chartSensor) return;
+      if (response.ok) status.textContent = "Sync requested. Waiting for a safe time to read.";
+      else if (response.status === 409) {
+        status.textContent = "Sync is already queued or the chart has changed.";
+        await loadCharts({ only: root });
+      } else throw new Error("History sync request failed");
+    } catch {
+      if (root.isConnected && revision === historyViewRevision && sensor === chartSensor) {
+        status.textContent = "Couldn’t request history sync. Try again.";
+        button.disabled = false;
+      }
+    }
+  };
+}
 // Fetches and draws every chart on the page: the panel's and, when open,
 // the full-screen one. A newer load wins over one still on its way.
 async function loadCharts(opts = {}) {
@@ -1372,20 +1441,19 @@ async function loadCharts(opts = {}) {
     const { span, load, points } = chartSpan(big), req = (root._req = (root._req || 0) + 1);
     const front = !document.hidden && !state.editing && root.getClientRects().length > 0
       && root === (document.querySelector(".chartfull .chart") || document.querySelector("#chart"));
-    let view = "";
+    let view = "", revision = null;
     if (front) {
       historyViewOpen = true;
-      view = `&view=${historyView}&revision=${++historyViewRevision}&visible_from=${Math.floor(span[0])}&visible_to=${Math.ceil(span[1])}`;
+      revision = ++historyViewRevision;
+      view = `&view=${historyView}&revision=${revision}&visible_from=${Math.floor(span[0])}&visible_to=${Math.ceil(span[1])}`;
     }
     root._loading = true;
+    root.querySelector(".csync").disabled = true;
     let data = null;
     try { data = await getJSON(`api/history?sensor=${encodeURIComponent(sensor)}&from=${load[0]}&to=${load[1]}&points=${points}${view}`); } catch {}
     if (!root.isConnected || sensor !== chartSensor || req !== root._req) continue;
     root._loading = false;
-    const status = root.querySelector("[data-history-status]");
-    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "History recovery queued" : "";
-    status.hidden = !message;
-    if (status.textContent !== message) status.textContent = message;
+    showHistoryRecovery(root, data, revision);
     // While the wheel glides, keep its span: the new data only fills in.
     if (root._view) { renderChart(root, data, root._span); root._view.raf || (root._view.raf = requestAnimationFrame(() => { root._view && (root._view.raf = 0); glide(root); })); }
     else renderChart(root, data, root._panning ? root._span : span);

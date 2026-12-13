@@ -123,6 +123,8 @@ pub struct HistoryAnswer {
     pub points: Vec<Bucket>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thermometer_history: Option<crate::live::HistoryStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history_recovery: Option<crate::ingestion::HistoryRecovery>,
     /// `[temperature, humidity]` per point, smoothed for drawing the line.
     /// The points keep the averages for the numbers.
     pub smooth: Vec<[f64; 2]>,
@@ -401,12 +403,13 @@ impl Service {
             smooth: smooth(&points, step),
             points,
             thermometer_history: self.live.history_status(sensor),
+            history_recovery: None,
         })
     }
 
     /// Record the span shown by a chart, which can be smaller than its loaded
     /// data. A normal history request never asks the radio to do any work.
-    pub fn view_history(
+    pub async fn view_history(
         &self,
         view: &str,
         revision: u64,
@@ -425,17 +428,36 @@ impl Service {
             &answer.points,
             now,
         );
-        let visible = !gaps.is_empty();
+        let count = gaps.len();
         self.ingestion.update_view(
             view,
             revision,
-            visible.then_some((answer.sensor.as_str(), gaps)),
+            (count > 0).then_some((answer.sensor.as_str(), gaps)),
             now,
         );
-        if !visible {
+        if count == 0 {
             answer.thermometer_history = None;
         }
+        answer.history_recovery = Some(
+            self.ingestion
+                .history_recovery(&answer.sensor, count, now)
+                .await?,
+        );
         Ok(())
+    }
+
+    pub async fn retry_history(
+        &self,
+        view: &str,
+        revision: u64,
+        sensor: &str,
+    ) -> Result<bool, Error> {
+        let view = uuid::Uuid::parse_str(view)
+            .map_err(|_| Error::BadRequest("invalid history view".into()))?;
+        Ok(self
+            .ingestion
+            .retry_history(view, revision, sensor, now() as i64)
+            .await?)
     }
 
     pub fn close_history_view(&self, view: &str, revision: u64) -> Result<(), Error> {

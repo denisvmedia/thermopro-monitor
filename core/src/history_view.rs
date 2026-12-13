@@ -91,6 +91,17 @@ struct View {
 pub(crate) struct Demand(HashMap<String, Vec<Vec<Gap>>>);
 
 impl Views {
+    pub(crate) fn shows_gaps(&self, id: Uuid, revision: u64, sensor: &str, now: i64) -> bool {
+        self.0.lock().unwrap().get(&id).is_some_and(|view| {
+            view.expires > now
+                && view.revision == revision
+                && view
+                    .demand
+                    .as_ref()
+                    .is_some_and(|(shown, gaps)| shown == sensor && !gaps.is_empty())
+        })
+    }
+
     pub(crate) fn update(
         &self,
         id: Uuid,

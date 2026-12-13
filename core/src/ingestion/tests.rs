@@ -274,6 +274,93 @@ async fn a_failed_bundle_retries_only_the_newest_gap() {
 }
 
 #[tokio::test]
+async fn manual_retry_applies_only_to_the_open_chart_and_preserves_a_running_read() {
+    let ingest = setup().await;
+    let first = job(&ingest, NOW).await;
+    let view = Uuid::from_u128(1);
+    let revision = NOW as u64;
+    assert!(
+        !ingest
+            .retry_history(view, revision, SENSOR, NOW)
+            .await
+            .unwrap()
+    );
+    ingest
+        .ingest(OWNER, &history_batch(&first, Report::Failed), NOW)
+        .await
+        .unwrap();
+    let next = NOW + 1;
+
+    assert!(
+        !ingest
+            .retry_history(view, revision - 1, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ingest
+            .retry_history(view, revision, "AB03", next)
+            .await
+            .unwrap()
+    );
+    assert!(matches!(
+        ingest
+            .history_recovery(SENSOR, 1, next)
+            .await
+            .unwrap()
+            .phase,
+        RecoveryPhase::Offline
+    ));
+    ingest
+        .ingest(
+            OWNER,
+            &live_batch(vec![reading(SENSOR, next as f64, 21.0)]),
+            next,
+        )
+        .await
+        .unwrap();
+    let delayed = ingest.history_recovery(SENSOR, 1, next).await.unwrap();
+    assert!(matches!(delayed.phase, RecoveryPhase::Backoff));
+    assert_eq!(delayed.last_result, Some("failed"));
+    assert_eq!(delayed.retry_at, Some(NOW + 30));
+
+    assert!(
+        ingest
+            .retry_history(view, revision, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ingest
+            .retry_history(view, revision, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    let mut both = poll(SENSOR, next);
+    both.devices.extend(poll("AB03", next).devices);
+    ingest.update_view(
+        Uuid::from_u128(2),
+        revision,
+        Some((
+            "AB03",
+            vec![Gap {
+                from: NOW - 180,
+                to: NOW - 120,
+            }],
+        )),
+        next,
+    );
+    let retry = ingest
+        .poll(OWNER, both, next)
+        .await
+        .unwrap()
+        .assignment
+        .unwrap();
+    assert_eq!(retry.job_id, first.job_id);
+    assert_eq!(retry.sensor, SENSOR);
+}
+
+#[tokio::test]
 async fn lease_is_stable_across_concurrent_requests_and_restart_and_fences_old_result() {
     let ingest = setup().await;
     let (a, b) = tokio::join!(job(&ingest, NOW), job(&ingest, NOW));

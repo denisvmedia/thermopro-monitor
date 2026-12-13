@@ -201,6 +201,14 @@ impl Live {
         self.history_supported.read().unwrap().get(sensor).copied()
     }
 
+    pub(crate) fn last_seen(&self, sensor: &str) -> Option<f64> {
+        self.latest
+            .read()
+            .unwrap()
+            .get(sensor)
+            .map(|reading| reading.seen)
+    }
+
     pub(crate) fn all_history_support(&self) -> HashMap<String, bool> {
         self.history_supported.read().unwrap().clone()
     }

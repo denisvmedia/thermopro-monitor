@@ -112,6 +112,10 @@ connection so the scanner can return to live discovery sooner.
   into one read and saves only missing timestamps in those gaps. After a
   failed read, the next attempt starts with the newest gap. The chart
   refreshes as data arrives.
+- The chart shows its visible gaps, the recovery phase, and the last result.
+  **Sync history** prioritizes the selected thermometer and brings its retry
+  forward. It uses the current chart range and the usual safeguards for
+  live readings.
 - The radio starts a history connection only after a period of stable
   live reception. It pauses discovery during the bounded connection to
   avoid radio stalls on controllers that cannot reliably scan and read at

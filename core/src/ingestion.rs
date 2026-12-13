@@ -1,7 +1,7 @@
 //! Server-owned persistence and recovery planning. The radio only executes a
 //! bounded read and reports the slots it actually got.
 
-use std::{collections::HashMap, sync::Arc, sync::atomic::Ordering};
+use std::{collections::HashMap, sync::Arc, sync::RwLock, sync::atomic::Ordering};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -25,6 +25,7 @@ const FUTURE_SKEW: i64 = 120;
 const RECEIPT_AGE: i64 = RETRY_AGE + 3600;
 const LEASE_SECONDS: i64 = 90;
 const BLE_SECONDS: i64 = 30;
+const MANUAL_RETRY_SECONDS: i64 = 45;
 const MAX_SENSORS: usize = 256;
 pub const AVAILABILITY: f64 = 120.0;
 pub const POLL_SECONDS: u64 = 15;
@@ -189,6 +190,45 @@ enum Outcome {
     Expired,
 }
 
+impl Outcome {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Partial => "partial",
+            Self::Short => "short",
+            Self::Empty => "empty",
+            Self::Unsupported => "unsupported",
+            Self::Failed => "failed",
+            Self::Expired => "expired",
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecoveryPhase {
+    NoGaps,
+    Disabled,
+    Unsupported,
+    Reading,
+    Saving,
+    Offline,
+    Waiting,
+    Backoff,
+}
+
+#[derive(Serialize)]
+pub struct HistoryRecovery {
+    phase: RecoveryPhase,
+    gaps: usize,
+    manual: bool,
+    can_sync: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_result: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_at: Option<i64>,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 struct Recovery {
     next: i64,
@@ -198,7 +238,20 @@ struct Recovery {
     expired_attempt: Option<Lease>,
     #[serde(default)]
     retry_job: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_manual_retry: Option<i64>,
     outcome: Option<Outcome>,
+}
+
+impl Recovery {
+    fn manual_retry_available(&self, now: i64) -> bool {
+        self.lease.is_none() && !self.recent_manual_retry(now)
+    }
+
+    fn recent_manual_retry(&self, now: i64) -> bool {
+        self.last_manual_retry
+            .is_some_and(|at| now - at < MANUAL_RETRY_SECONDS)
+    }
 }
 
 pub struct Ingestion {
@@ -206,6 +259,7 @@ pub struct Ingestion {
     live: Arc<Live>,
     interval: i64,
     views: Views,
+    collector_history: RwLock<HashMap<String, bool>>,
     // Both the native app and the server open one owner per main store.
     // Order planning, delivery and forget across concurrent calls.
     order: Mutex<()>,
@@ -218,8 +272,93 @@ impl Ingestion {
             live,
             interval,
             views: Views::default(),
+            collector_history: RwLock::default(),
             order: Mutex::new(()),
         })
+    }
+
+    async fn recovery_state(&self, sensor: &str) -> anyhow::Result<Recovery> {
+        self.store
+            .recovery_state(sensor)
+            .await?
+            .map(|state| serde_json::from_str(&state))
+            .transpose()
+            .map(|state| state.unwrap_or_default())
+            .map_err(Into::into)
+    }
+
+    fn collector_history(&self, sensor: &str) -> Option<bool> {
+        self.collector_history.read().unwrap().get(sensor).copied()
+    }
+
+    pub(crate) async fn history_recovery(
+        &self,
+        sensor: &str,
+        gaps: usize,
+        now: i64,
+    ) -> anyhow::Result<HistoryRecovery> {
+        let state = self.recovery_state(sensor).await?;
+        let supported = self.live.history_supported(sensor);
+        let enabled = self.collector_history(sensor);
+        let active = state
+            .lease
+            .as_ref()
+            .filter(|lease| lease.assignment.expires_at > now);
+        let manual = gaps > 0 && enabled == Some(true) && supported == Some(true);
+        let retry_at = (state.failures > 0 && state.next > now).then_some(state.next);
+        let phase = if gaps == 0 {
+            RecoveryPhase::NoGaps
+        } else if supported == Some(false) {
+            RecoveryPhase::Unsupported
+        } else if enabled == Some(false) || !self.live.records(sensor) {
+            RecoveryPhase::Disabled
+        } else if active.is_some_and(|lease| lease.phase == Some(Phase::QueuedForDelivery)) {
+            RecoveryPhase::Saving
+        } else if active.is_some_and(|lease| lease.phase == Some(Phase::Reading))
+            || self.live.history_status(sensor) == Some(HistoryStatus::Reading)
+        {
+            RecoveryPhase::Reading
+        } else if self
+            .live
+            .last_seen(sensor)
+            .is_none_or(|seen| now as f64 - seen >= AVAILABILITY)
+        {
+            RecoveryPhase::Offline
+        } else if retry_at.is_some() {
+            RecoveryPhase::Backoff
+        } else {
+            RecoveryPhase::Waiting
+        };
+        Ok(HistoryRecovery {
+            phase,
+            gaps,
+            manual,
+            can_sync: manual && state.manual_retry_available(now),
+            last_result: state.outcome.as_ref().map(Outcome::label),
+            retry_at,
+        })
+    }
+
+    pub(crate) async fn retry_history(
+        &self,
+        view: Uuid,
+        revision: u64,
+        sensor: &str,
+        now: i64,
+    ) -> anyhow::Result<bool> {
+        let _guard = self.order.lock().await;
+        if self.collector_history(sensor) != Some(true) || !self.live.records(sensor) {
+            return Ok(false);
+        }
+        let mut state = self.recovery_state(sensor).await?;
+        if !state.manual_retry_available(now) || !self.views.shows_gaps(view, revision, sensor, now)
+        {
+            return Ok(false);
+        }
+        state.last_manual_retry = Some(now);
+        state.next = state.next.min(now);
+        self.save_state(sensor, &state, now).await?;
+        Ok(true)
     }
 
     pub(crate) fn update_view(
@@ -372,6 +511,12 @@ impl Ingestion {
             self.live
                 .note_history_supported(&device.sensor, device.model.has_history());
         }
+        if poll.scanning {
+            let mut enabled = self.collector_history.write().unwrap();
+            for device in &poll.devices {
+                enabled.insert(device.sensor.clone(), device.history);
+            }
+        }
         let mut states = self.states().await?;
         let demand = self.views.demand(now);
         let available: HashMap<_, _> = poll
@@ -434,8 +579,16 @@ impl Ingestion {
                 .values()
                 .filter_map(|device| demand.newest(&device.sensor).map(|gap| (*device, gap)))
                 .collect::<Vec<_>>();
+            let manual = |sensor: &str| {
+                states
+                    .get(sensor)
+                    .is_some_and(|state| state.recent_manual_retry(now))
+            };
             candidates.sort_by(|(a, ga), (b, gb)| {
-                gb.from.cmp(&ga.from).then_with(|| a.sensor.cmp(&b.sensor))
+                manual(&b.sensor)
+                    .cmp(&manual(&a.sensor))
+                    .then_with(|| gb.from.cmp(&ga.from))
+                    .then_with(|| a.sensor.cmp(&b.sensor))
             });
             for (device, gap) in candidates {
                 let state = states.entry(device.sensor.clone()).or_default();

@@ -8,7 +8,9 @@ const BETWEEN_READS: Duration = Duration::from_secs(45);
 const AFTER_DROPOUT: Duration = Duration::from_secs(300);
 const RECENTLY_ACTIVE: Duration = Duration::from_secs(60);
 const READY_TO_RESET: Duration = Duration::from_secs(12);
-const MAX_AGE_AT_DISCONNECT: Duration = Duration::from_secs(32);
+// Reserve the rest of the live minute for controller recovery, discovery,
+// and the first advertisement from each recently active thermometer.
+const MAX_AGE_AT_DISCONNECT: Duration = Duration::from_secs(27);
 
 pub(super) struct LiveFirst {
     scanning_since: Instant,
@@ -126,13 +128,13 @@ mod tests {
         assert_eq!(health.protected_read_deadline(at(20)), None);
 
         health.heard("AB01", at(21));
-        assert_eq!(health.protected_read_deadline(at(30)), Some(at(51)));
-        assert_eq!(health.protected_read_deadline(at(31)), Some(at(51)));
+        assert_eq!(health.protected_read_deadline(at(30)), Some(at(46)));
+        assert_eq!(health.protected_read_deadline(at(31)), Some(at(46)));
         assert_eq!(health.protected_read_deadline(at(32)), None);
 
         health.heard("AB01", at(51));
         assert_eq!(health.protected_read_deadline(at(51)), None);
         health.heard("AB01", at(79));
-        assert_eq!(health.protected_read_deadline(at(79)), Some(at(111)));
+        assert_eq!(health.protected_read_deadline(at(79)), Some(at(106)));
     }
 }

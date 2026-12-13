@@ -16,8 +16,11 @@ pub(crate) struct Gap {
 }
 
 impl Gap {
-    fn overlaps(self, other: Self) -> bool {
-        self.from < other.to && other.from < self.to
+    fn covers_slots(self, other: Self, interval: i64) -> bool {
+        // Compare bucket starts. A rolling chart often shifts by a few
+        // seconds while still showing the same missing samples.
+        let boundary = |ts: i64| (ts - 1).div_euclid(interval);
+        boundary(self.from) <= boundary(other.from) && boundary(other.to) <= boundary(self.to)
     }
 
     pub(crate) fn minutes(self, now: i64) -> i64 {
@@ -118,10 +121,10 @@ impl Demand {
             .max_by_key(|g| (g.from, g.to))
     }
 
-    pub(crate) fn still_visible(&self, sensor: &str, gap: Gap) -> bool {
+    pub(crate) fn still_visible(&self, sensor: &str, gap: Gap, interval: i64) -> bool {
         self.0
             .get(sensor)
-            .is_some_and(|gaps| gaps.iter().any(|g| g.overlaps(gap)))
+            .is_some_and(|gaps| gaps.iter().any(|g| g.covers_slots(gap, interval)))
     }
 }
 
@@ -167,5 +170,12 @@ mod tests {
         assert_eq!(demand.newest("AB01"), None);
         assert_eq!(demand.newest("AB02"), Some(gap));
         assert_eq!(views.demand(145).newest("AB02"), None);
+    }
+
+    #[test]
+    fn shifts_that_leave_the_same_missing_minutes_keep_the_assignment_visible() {
+        let leased = Gap { from: 58, to: 119 };
+        assert!(Gap { from: 60, to: 120 }.covers_slots(leased, 60));
+        assert!(!Gap { from: 61, to: 121 }.covers_slots(leased, 60));
     }
 }

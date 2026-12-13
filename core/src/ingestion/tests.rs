@@ -208,7 +208,16 @@ async fn lease_is_stable_across_concurrent_requests_and_restart_and_fences_old_r
     assert_eq!(a.job_id, b.job_id);
     assert_eq!(a.attempt_id, b.attempt_id);
     let reopened = Ingestion::new(ingest.store.clone(), ingest.live.clone(), 60);
-    assert_eq!(job(&reopened, NOW + 1).await.attempt_id, a.attempt_id);
+    show(
+        &reopened,
+        SENSOR,
+        Gap {
+            from: NOW - 1800,
+            to: NOW - 120,
+        },
+        NOW + 1,
+    );
+    assert_eq!(assigned(&reopened, NOW + 1).await.attempt_id, a.attempt_id);
     let mut checking = poll(SENSOR, NOW + 2);
     checking.progress = Some(Progress {
         attempt_id: a.attempt_id,
@@ -439,6 +448,25 @@ async fn a_disappearing_view_releases_an_unstarted_assignment_for_another_sensor
     assert_eq!(second.sensor, other);
     assert_ne!(second.attempt_id, first.attempt_id);
     assert_eq!(ingest.live.history_status(SENSOR), None);
+}
+
+#[tokio::test]
+async fn zooming_replaces_an_unstarted_assignment_with_the_smaller_visible_gap() {
+    let ingest = setup().await;
+    let first = job(&ingest, NOW).await;
+    show(
+        &ingest,
+        SENSOR,
+        Gap {
+            from: NOW - 900,
+            to: NOW - 120,
+        },
+        NOW + 1,
+    );
+
+    let second = assigned(&ingest, NOW + 1).await;
+    assert_ne!(second.attempt_id, first.attempt_id);
+    assert!(second.minutes < first.minutes);
 }
 
 #[tokio::test]

@@ -1,0 +1,13 @@
+[Unit]
+Description=Reset the BCM4377 Bluetooth PCI function for HeatPlan
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/python3 -Es /usr/local/libexec/thermopro-bcm4377-reset.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=9
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict

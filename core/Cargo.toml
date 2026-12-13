@@ -29,6 +29,7 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 bluer = { version = "0.17.4", features = ["bluetoothd"] }
 futures = "0.3.34"
+tokio = { version = "1.54.1", features = ["io-util", "net"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 btleplug = "0.13.5"

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -5,6 +6,8 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use bluer::{Adapter, AdapterEvent, Device, DiscoveryFilter, DiscoveryTransport, Session, Uuid};
 use futures::StreamExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
 use tokio::time::{Duration, interval, sleep, timeout};
 
 use super::{History, HistoryResult, finish_read, priority::LiveFirst};
@@ -15,7 +18,7 @@ use crate::model::Reading;
 use crate::{frame, live, memory};
 
 pub async fn run(live: Arc<live::Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
-    run_radio(live, adapter, memory, None).await;
+    run_radio(live, adapter, memory, None, None).await;
 }
 
 pub async fn run_collector(
@@ -23,10 +26,18 @@ pub async fn run_collector(
     adapter: Option<String>,
     history: bool,
     set_clock: bool,
+    recovery_socket: Option<PathBuf>,
 ) {
     let live = Arc::new(live::Live::default());
     live.thermometer_clock_updates.send_replace(set_clock);
-    run_radio(live, adapter, None, Some((collector, history))).await;
+    run_radio(
+        live,
+        adapter,
+        None,
+        Some((collector, history)),
+        recovery_socket,
+    )
+    .await;
 }
 
 async fn run_radio(
@@ -34,9 +45,14 @@ async fn run_radio(
     adapter: Option<String>,
     memory: Option<Arc<Ingestion>>,
     collector: Option<(Arc<Collector>, bool)>,
+    recovery_socket: Option<PathBuf>,
 ) {
     let mut health = LiveFirst::new(Instant::now());
     let mut plan = memory::Plan::default();
+    let mut recovery = recovery_socket.map(|socket| ControllerRecovery {
+        socket,
+        ready: None,
+    });
     loop {
         let restart = scan(
             &live,
@@ -45,6 +61,7 @@ async fn run_radio(
             collector.as_ref(),
             &mut health,
             &mut plan,
+            recovery.as_mut(),
         )
         .await;
         live.scanning.store(false, Ordering::Relaxed);
@@ -61,7 +78,27 @@ async fn run_radio(
 
 enum Work {
     Local(Gap),
-    Remote(Assignment),
+    Remote { job: Assignment, prepared: bool },
+}
+
+struct ControllerRecovery {
+    socket: PathBuf,
+    ready: Option<Assignment>,
+}
+
+impl ControllerRecovery {
+    async fn reset(&self) -> anyhow::Result<()> {
+        timeout(Duration::from_secs(8), async {
+            let mut socket = UnixStream::connect(&self.socket).await?;
+            socket.write_all(b"reset\n").await?;
+            let mut reply = [0; 3];
+            socket.read_exact(&mut reply).await?;
+            anyhow::ensure!(&reply == b"ok\n", "controller recovery returned an error");
+            Ok(())
+        })
+        .await
+        .context("controller recovery timed out")?
+    }
 }
 
 async fn scan(
@@ -71,6 +108,7 @@ async fn scan(
     collector: Option<&(Arc<Collector>, bool)>,
     health: &mut LiveFirst,
     plan: &mut memory::Plan,
+    mut recovery: Option<&mut ControllerRecovery>,
 ) -> anyhow::Result<()> {
     let session = Session::new().await?;
     let adapter = match adapter {
@@ -101,6 +139,13 @@ async fn scan(
             event = events.next() => event.context("discovery stopped")?,
             _ = watch_live.tick() => {
                 let now = Instant::now();
+                if let Some((collector, _)) = collector
+                    && let Some(recovery) = recovery.as_deref_mut()
+                    && recovery.ready.as_ref().is_some_and(|job| !job.can_start(live::now() as i64))
+                    && let Some(job) = recovery.ready.take()
+                {
+                    collector.finish(job, Report::Failed).await;
+                }
                 if health.stalled(now) {
                     tracing::warn!("no recent thermometer advertisements; restarting discovery");
                     health.yielded(now);
@@ -155,9 +200,26 @@ async fn scan(
                 )
                 .await;
             if ready && available {
-                collector
-                    .take_assignment(&sensor, model, now as i64)
-                    .map(Work::Remote)
+                match recovery.as_deref_mut() {
+                    Some(state) if state.ready.is_some() => {
+                        if state.ready.as_ref().is_some_and(|job| {
+                            job.sensor == sensor && job.model == model && job.can_start(now as i64)
+                        }) {
+                            state.ready.take().map(|job| Work::Remote {
+                                job,
+                                prepared: true,
+                            })
+                        } else {
+                            None
+                        }
+                    }
+                    _ => collector
+                        .take_assignment(&sensor, model, now as i64)
+                        .map(|job| Work::Remote {
+                            job,
+                            prepared: false,
+                        }),
+                }
             } else {
                 None
             }
@@ -193,8 +255,19 @@ async fn scan(
                 let result = read_visible(live, m, &sensor, &adapter, &device, gap).await;
                 finish_read(live, plan, &sensor, result);
             }
-            Work::Remote(job) => {
+            Work::Remote { job, prepared } => {
                 let (collector, _) = collector.expect("remote history requires a collector");
+                if !prepared && let Some(recovery) = recovery.as_deref_mut() {
+                    match recovery.reset().await {
+                        Ok(()) => recovery.ready = Some(job),
+                        Err(error) => {
+                            tracing::warn!("controller preparation failed: {error:#}");
+                            health.yielded(Instant::now());
+                            collector.finish(job, Report::Failed).await;
+                        }
+                    }
+                    return Ok(());
+                }
                 let set_clock = *live.thermometer_clock_updates.borrow();
                 let report = match read(&adapter, &device, job.minutes, set_clock).await {
                     Ok((slots, asked_at)) if slots.len() <= job.minutes as usize => {
@@ -207,6 +280,14 @@ async fn scan(
                     }
                 };
                 collector.finish(job, report).await;
+                if let Some(recovery) = recovery {
+                    if let Err(error) = recovery.reset().await {
+                        tracing::warn!("controller recovery failed: {error:#}");
+                        health.yielded(Instant::now());
+                    }
+                    health.finished(Instant::now());
+                    return Ok(());
+                }
             }
         }
         health.finished(Instant::now());

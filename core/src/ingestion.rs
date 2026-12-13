@@ -406,11 +406,12 @@ impl Ingestion {
                                     from: lease.requested_gap,
                                     to,
                                 },
+                                self.interval,
                             )
                         }))
                 {
-                    // A job that has not started cannot hold the radio for a
-                    // closed chart or a device that has gone silent.
+                    // Release an unstarted job if its missing samples are
+                    // no longer fully visible or its device has gone silent.
                     state.expired_attempt = state.lease.take();
                     self.save_state(sensor, state, now).await?;
                 } else {

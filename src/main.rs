@@ -42,6 +42,14 @@ struct Args {
     #[arg(long, env = "THERMOPRO_COLLECTOR_SPOOL")]
     collector_spool: Option<PathBuf>,
 
+    /// Optional host socket that resets the Linux collector's Bluetooth controller.
+    #[arg(
+        long,
+        env = "THERMOPRO_CONTROLLER_RECOVERY_SOCKET",
+        requires = "collector_server"
+    )]
+    controller_recovery_socket: Option<PathBuf>,
+
     /// A JSON file with the sensors' names and optionally a floor plan
     /// (see examples/config.json).
     #[arg(long, env = "THERMOPRO_CONFIG")]
@@ -268,6 +276,7 @@ async fn run_collector(args: Args) -> Result<()> {
         args.adapter,
         !args.no_thermometer_history,
         args.sync_thermometer_clocks,
+        args.controller_recovery_socket,
     ));
     if let Some(listener) = listener {
         axum::serve(listener, collector_api::metrics(collector))

@@ -52,14 +52,17 @@ impl LiveFirst {
             })
     }
 
-    pub(super) fn protected_read_deadline(&self, now: Instant) -> Option<Instant> {
+    pub(super) fn protected_read_deadline(&self, now: Instant, prepared: bool) -> Option<Instant> {
         let oldest = self
             .last_seen
             .values()
             .copied()
             .filter(|seen| now.duration_since(*seen) < RECENTLY_ACTIVE)
             .min()?;
-        (now.duration_since(oldest) <= READY_TO_RESET).then(|| oldest + MAX_AGE_AT_DISCONNECT)
+        (now >= self.history_after
+            && (!prepared || oldest >= self.scanning_since)
+            && now.duration_since(oldest) <= READY_TO_RESET)
+            .then(|| oldest + MAX_AGE_AT_DISCONNECT)
     }
 
     pub(super) fn stalled(&self, now: Instant) -> bool {
@@ -125,16 +128,33 @@ mod tests {
         let mut health = LiveFirst::new(start);
         health.heard("AB01", start);
         health.heard("AB02", at(19));
-        assert_eq!(health.protected_read_deadline(at(20)), None);
+        assert_eq!(health.protected_read_deadline(at(20), false), None);
 
         health.heard("AB01", at(21));
-        assert_eq!(health.protected_read_deadline(at(30)), Some(at(46)));
-        assert_eq!(health.protected_read_deadline(at(31)), Some(at(46)));
-        assert_eq!(health.protected_read_deadline(at(32)), None);
+        assert_eq!(health.protected_read_deadline(at(30), false), Some(at(46)));
+        assert_eq!(health.protected_read_deadline(at(31), false), Some(at(46)));
+        assert_eq!(health.protected_read_deadline(at(32), false), None);
 
         health.heard("AB01", at(51));
-        assert_eq!(health.protected_read_deadline(at(51)), None);
+        assert_eq!(health.protected_read_deadline(at(51), false), None);
         health.heard("AB01", at(79));
-        assert_eq!(health.protected_read_deadline(at(79)), Some(at(106)));
+        assert_eq!(health.protected_read_deadline(at(79), false), Some(at(106)));
+    }
+
+    #[test]
+    fn prepared_read_waits_for_new_advertisements_instead_of_another_full_warmup() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut health = LiveFirst::new(start);
+        health.heard("AB01", at(5));
+        health.heard("AB02", at(7));
+
+        health.started(at(10));
+        health.heard("AB01", at(12));
+        assert_eq!(health.protected_read_deadline(at(12), true), None);
+
+        health.heard("AB02", at(16));
+        assert!(!health.can_read(at(16)));
+        assert_eq!(health.protected_read_deadline(at(16), true), Some(at(39)));
     }
 }

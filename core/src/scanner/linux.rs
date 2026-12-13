@@ -200,10 +200,16 @@ async fn scan(
                     available,
                 )
                 .await;
-            read_deadline = recovery
-                .as_ref()
-                .and_then(|_| health.protected_read_deadline(Instant::now()));
-            let still_ready = ready && (recovery.is_none() || read_deadline.is_some());
+            let still_ready = match recovery.as_ref() {
+                Some(recovery) => {
+                    // The preparation already followed a full stable scan.
+                    // Wait for every recently active peer to report again.
+                    let prepared = recovery.ready.is_some();
+                    read_deadline = health.protected_read_deadline(Instant::now(), prepared);
+                    (prepared || ready) && read_deadline.is_some()
+                }
+                None => ready,
+            };
             if still_ready && available {
                 let radio_now = live::now() as i64;
                 match recovery.as_deref_mut() {

@@ -147,7 +147,10 @@ async fn scan(
                     && recovery.ready.as_ref().is_some_and(|job| !job.can_start(live::now() as i64))
                     && let Some(job) = recovery.ready.take()
                 {
-                    collector.finish(job, Report::Failed).await;
+                    let report = if job.accepts_deferred { Report::Deferred } else { Report::Failed };
+                    tracing::info!(sensor = %job.sensor, "waiting for fresh advertisements took the remaining history time");
+                    collector.finish(job, report).await;
+                    health.finished(now);
                 }
                 if prepared_target.as_ref().is_some_and(|(_, heard)| {
                     now.duration_since(*heard) >= PREPARED_TARGET_HOLD
@@ -411,7 +414,8 @@ async fn read(
     let attempt = async {
         timeout(Duration::from_secs(14), device.connect())
             .await
-            .context("no connection")??;
+            .context("thermometer connection timed out")?
+            .context("connecting to the thermometer")?;
         transfer(device, count, set_clock).await
     };
     let disconnect_budget = Duration::from_secs(3);

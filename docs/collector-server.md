@@ -116,6 +116,9 @@ connection so the scanner can return to live discovery sooner.
   **Sync history** prioritizes the selected thermometer and brings its retry
   forward. It uses the current chart range and the usual safeguards for
   live readings.
+- If the collector waits for fresh advertisements until it can no longer
+  start the read, the server records a deferral. It keeps the wider set of
+  visible gaps eligible and reports the event in `thermopro_history_deferred_total`.
 - The radio starts a history connection only after a period of stable
   live reception. It pauses discovery during the bounded connection to
   avoid radio stalls on controllers that cannot reliably scan and read at

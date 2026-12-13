@@ -1386,6 +1386,7 @@ function showHistoryRecovery(root, data, revision) {
     const results = {
       failed: "The last read failed.",
       expired: "The last attempt timed out.",
+      deferred: "The last read was deferred to keep live readings running.",
       short: "The thermometer returned a shorter history than requested.",
       empty: "The thermometer had no records for the last requested gap.",
       partial: "The last read filled some gaps.",

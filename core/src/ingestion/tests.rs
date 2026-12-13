@@ -274,6 +274,55 @@ async fn a_failed_bundle_retries_only_the_newest_gap() {
 }
 
 #[tokio::test]
+async fn deferring_for_live_readings_keeps_the_bundle_and_does_not_count_an_error() {
+    let ingest = setup().await;
+    let newest = Gap {
+        from: NOW - 180,
+        to: NOW - 120,
+    };
+    let older = Gap {
+        from: NOW - 360,
+        to: NOW - 300,
+    };
+    ingest.update_view(
+        Uuid::from_u128(1),
+        1,
+        Some((SENSOR, vec![newest, older])),
+        NOW,
+    );
+    let job = assigned(&ingest, NOW).await;
+    assert!(job.accepts_deferred);
+    let notice = history_batch(&job, Report::Deferred);
+    for _ in 0..2 {
+        assert_eq!(
+            ingest
+                .ingest(OWNER, &notice, NOW)
+                .await
+                .unwrap()
+                .added_history_rows,
+            0
+        );
+    }
+    let state = ingest.recovery_state(SENSOR).await.unwrap();
+    assert_eq!(state.failures, 0);
+    assert_eq!(ingest.live.history_errors.load(Ordering::Relaxed), 0);
+    assert_eq!(ingest.live.history_deferred.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        ingest
+            .history_recovery(SENSOR, 2, NOW)
+            .await
+            .unwrap()
+            .last_result,
+        Some("deferred")
+    );
+    let retry_at = NOW + memory::PARTIAL_COOLDOWN;
+    let retry = assigned(&ingest, retry_at).await;
+    assert_eq!(retry.job_id, job.job_id);
+    assert_eq!(retry.minutes, older.minutes(retry_at));
+    assert_ne!(retry.attempt_id, job.attempt_id);
+}
+
+#[tokio::test]
 async fn manual_retry_applies_only_to_the_open_chart_and_preserves_a_running_read() {
     let ingest = setup().await;
     let first = job(&ingest, NOW).await;

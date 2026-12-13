@@ -56,6 +56,7 @@ pub struct Live {
     pub(crate) history_reads: AtomicU64,
     pub(crate) history_rows: AtomicU64,
     pub(crate) history_errors: AtomicU64,
+    pub(crate) history_deferred: AtomicU64,
     #[cfg(target_vendor = "apple")]
     clock_requests: Mutex<HashMap<String, ClockReply>>,
     pub write_errors: AtomicU64,
@@ -439,6 +440,11 @@ impl Live {
                 "thermopro_history_read_errors_total",
                 "Failed reads of thermometer memory.",
                 &self.history_errors,
+            ),
+            (
+                "thermopro_history_deferred_total",
+                "History attempts deferred to keep live scanning active.",
+                &self.history_deferred,
             ),
         ] {
             family(

@@ -90,6 +90,8 @@ pub struct Assignment {
     pub model: Model,
     pub minutes: i64,
     pub expires_at: i64,
+    #[serde(default)]
+    pub accepts_deferred: bool,
 }
 
 impl Assignment {
@@ -134,6 +136,7 @@ pub enum Report {
     },
     Failed,
     Unsupported,
+    Deferred,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -240,6 +243,8 @@ struct Recovery {
     retry_job: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_manual_retry: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    deferred: bool,
     outcome: Option<Outcome>,
 }
 
@@ -334,7 +339,11 @@ impl Ingestion {
             gaps,
             manual,
             can_sync: manual && state.manual_retry_available(now),
-            last_result: state.outcome.as_ref().map(Outcome::label),
+            last_result: if state.deferred {
+                Some("deferred")
+            } else {
+                state.outcome.as_ref().map(Outcome::label)
+            },
             retry_at,
         })
     }
@@ -616,6 +625,7 @@ impl Ingestion {
                     model: device.model,
                     minutes: oldest.minutes(now),
                     expires_at: now + LEASE_SECONDS,
+                    accepts_deferred: true,
                 };
                 state.expired_attempt = None;
                 state.lease = Some(Lease {
@@ -821,6 +831,12 @@ impl Ingestion {
                     }
                     Report::Failed => failed(state, Outcome::Failed, now),
                     Report::Unsupported => failed(state, Outcome::Unsupported, now),
+                    Report::Deferred => {
+                        state.deferred = true;
+                        state.next = now + memory::PARTIAL_COOLDOWN;
+                        state.retry_job = Some(lease.assignment.job_id);
+                        state.lease = None;
+                    }
                 }
                 state.expired_attempt = None;
                 let failed = matches!(state.outcome, Some(Outcome::Failed | Outcome::Unsupported));
@@ -838,7 +854,9 @@ impl Ingestion {
                         checkpoint: None,
                     })
                     .await?;
-                if failed {
+                if state.deferred {
+                    self.live.history_deferred.fetch_add(1, Ordering::Relaxed);
+                } else if failed {
                     self.live.history_errors.fetch_add(1, Ordering::Relaxed);
                 } else {
                     self.live.history_reads.fetch_add(1, Ordering::Relaxed);
@@ -854,6 +872,7 @@ impl Ingestion {
 }
 
 fn failed(state: &mut Recovery, outcome: Outcome, now: i64) {
+    state.deferred = false;
     state.failures = state.failures.saturating_add(1);
     state.next = now + memory::retry_delay(state.failures);
     state.outcome = Some(outcome);
@@ -865,6 +884,7 @@ fn failed(state: &mut Recovery, outcome: Outcome, now: i64) {
 }
 
 fn succeeded(state: &mut Recovery, outcome: Outcome, next: i64) {
+    state.deferred = false;
     state.failures = 0;
     state.next = next;
     state.outcome = Some(outcome);

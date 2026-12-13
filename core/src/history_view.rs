@@ -17,7 +17,7 @@ pub(crate) struct Gap {
 }
 
 impl Gap {
-    fn covers_slots(self, other: Self, interval: i64) -> bool {
+    pub(crate) fn covers_slots(self, other: Self, interval: i64) -> bool {
         // Compare bucket starts. A rolling chart often shifts by a few
         // seconds while still showing the same missing samples.
         let boundary = |ts: i64| (ts - 1).div_euclid(interval);
@@ -91,6 +91,21 @@ struct View {
 pub(crate) struct Demand(HashMap<String, Vec<Vec<Gap>>>);
 
 impl Views {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn gaps(
+        &self,
+        id: Uuid,
+        revision: Option<u64>,
+        sensor: &str,
+        now: i64,
+    ) -> Option<Vec<Gap>> {
+        let views = self.0.lock().unwrap();
+        let view = views.get(&id)?;
+        let (shown, gaps) = view.demand.as_ref()?;
+        (view.expires > now && revision.is_none_or(|r| r == view.revision) && shown == sensor)
+            .then(|| gaps.clone())
+    }
+
     pub(crate) fn shows_gaps(&self, id: Uuid, revision: u64, sensor: &str, now: i64) -> bool {
         self.0.lock().unwrap().get(&id).is_some_and(|view| {
             view.expires > now

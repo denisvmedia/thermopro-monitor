@@ -60,6 +60,14 @@ pub struct Monitor {
     session: Mutex<Option<String>>,
 }
 
+#[derive(uniffi::Record)]
+pub struct HistoryView {
+    pub id: String,
+    pub revision: u64,
+    pub from: i64,
+    pub to: i64,
+}
+
 fn runtime() -> Result<tokio::runtime::Runtime, MonitorError> {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -312,9 +320,74 @@ impl Monitor {
         to: i64,
         points: i64,
     ) -> Result<String, MonitorError> {
-        let history = self.rt.block_on(self.history(&sensor, from, to, points))?;
+        let history = self
+            .rt
+            .block_on(self.history(&sensor, from, to, points, None))?;
         let data: view::HistoryAnswer = self::from(history)?;
         serde_json::to_string(&view::chart_data(&data)).map_err(failed)
+    }
+
+    /// Loads the chart and registers the part visible on screen for history sync.
+    pub fn chart_in_view(
+        &self,
+        sensor: String,
+        from: i64,
+        to: i64,
+        points: i64,
+        view: HistoryView,
+    ) -> Result<String, MonitorError> {
+        let mut history = self
+            .rt
+            .block_on(self.history(&sensor, from, to, points, Some(&view)))?;
+        let recovery = history["history_recovery"].take();
+        let data: view::HistoryAnswer = self::from(history)?;
+        Ok(
+            serde_json::json!({ "chart": view::chart_data(&data), "recovery": recovery })
+                .to_string(),
+        )
+    }
+
+    /// Requests an earlier retry for the sensor and revision shown by the chart.
+    pub fn sync_history(
+        &self,
+        sensor: String,
+        view: String,
+        revision: u64,
+    ) -> Result<bool, MonitorError> {
+        self.rt.block_on(async {
+            match &self.source {
+                Source::Local(svc) => svc.retry_history(&view, revision, &sensor).await.map_err(failed),
+                Source::Server { base, client } => {
+                    let res = self.with_session(client.post(format!("{base}/api/history/retry")))
+                        .header("origin", origin_of(base))
+                        .json(&serde_json::json!({ "view": view, "revision": revision, "sensor": sensor }))
+                        .send().await.map_err(failed)?;
+                    match res.status().as_u16() {
+                        204 => Ok(true),
+                        409 => Ok(false),
+                        status => Err(failed(format!("The server could not request history sync ({status})."))),
+                    }
+                }
+            }
+        })
+    }
+
+    /// Withdraws an open chart when it is hidden or the source changes.
+    pub fn close_history_view(&self, view: String, revision: u64) {
+        match &self.source {
+            Source::Local(svc) => {
+                let _ = svc.close_history_view(&view, revision);
+            }
+            Source::Server { base, client } => {
+                let _ = self.rt.block_on(
+                    self.with_session(client.get(format!(
+                        "{base}/api/history/view?view={}&revision={revision}",
+                        encode_segment(&view)
+                    )))
+                    .send(),
+                );
+            }
+        }
     }
 
     /// The JSON answer to a GET of one of the service's API paths, such as
@@ -713,19 +786,42 @@ impl Monitor {
         from: i64,
         to: i64,
         points: i64,
+        shown: Option<&HistoryView>,
     ) -> Result<Value, MonitorError> {
         match &self.source {
-            Source::Local(svc) => serde_json::to_value(
-                svc.history(sensor, Some(from), Some(to), Some(points))
+            Source::Local(svc) => {
+                let mut answer = svc
+                    .history(sensor, Some(from), Some(to), Some(points))
                     .await
-                    .map_err(failed)?,
-            )
-            .map_err(failed),
+                    .map_err(failed)?;
+                if let Some(shown) = shown {
+                    svc.view_history(
+                        &shown.id,
+                        shown.revision,
+                        (shown.from, shown.to),
+                        (from, to),
+                        &mut answer,
+                    )
+                    .await
+                    .map_err(failed)?;
+                }
+                serde_json::to_value(answer).map_err(failed)
+            }
             Source::Server { .. } => {
-                self.get(&format!(
-                    "/api/history?sensor={sensor}&from={from}&to={to}&points={points}"
-                ))
-                .await
+                let mut path = format!(
+                    "/api/history?sensor={}&from={from}&to={to}&points={points}",
+                    encode_segment(sensor)
+                );
+                if let Some(shown) = shown {
+                    path.push_str(&format!(
+                        "&view={}&revision={}&visible_from={}&visible_to={}",
+                        encode_segment(&shown.id),
+                        shown.revision,
+                        shown.from,
+                        shown.to
+                    ));
+                }
+                self.get(&path).await
             }
         }
     }
@@ -772,7 +868,7 @@ impl Monitor {
                 None => to - 86_400,
             };
             input.history = self
-                .history(&sensor, start, to, 300)
+                .history(&sensor, start, to, 300, None)
                 .await
                 .ok()
                 .map(from)

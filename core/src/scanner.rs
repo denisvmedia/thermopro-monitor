@@ -207,7 +207,17 @@ async fn fill(
         let manual = live
             .take_clock_request(&sensor)
             .filter(|reply| !reply.is_closed());
-        if manual.is_none() && !plan.due(&sensor, crate::live::now()) {
+        #[cfg(target_os = "macos")]
+        let gaps = if manual.is_none() {
+            memory.take_local_retry(&sensor, crate::live::now() as i64)
+        } else {
+            Vec::new()
+        };
+        #[cfg(target_os = "macos")]
+        let syncing = !gaps.is_empty();
+        #[cfg(not(target_os = "macos"))]
+        let syncing = false;
+        if manual.is_none() && !syncing && !plan.due(&sensor, crate::live::now()) {
             continue;
         }
         let _connection = connection.lock().await;
@@ -231,6 +241,20 @@ async fn fill(
             let _ = reply.send(result);
             continue;
         }
+        let day_first = plan.day_first(&sensor);
+        let recovery = async {
+            #[cfg(target_os = "macos")]
+            if syncing {
+                return fill_visible(&live, &memory, &sensor, &gaps, async |count| {
+                    ask(&p, count, set_clock).await
+                })
+                .await;
+            }
+            fill_one(&live, &memory, &sensor, day_first, async |count| {
+                ask(&p, count, set_clock).await
+            })
+            .await
+        };
         let read = tokio::select! {
             biased;
             _ = clock_updates.changed() => {
@@ -242,19 +266,69 @@ async fn fill(
                 plan.awake();
                 None
             },
-            read = fill_one(&live, &memory, &sensor, plan.day_first(&sensor), async |count| {
-                ask(&p, count, set_clock).await
-            }) => Some(read),
+            read = recovery => Some(read),
         };
         let idle = matches!(read, Some(Ok(None)));
+        #[cfg(target_os = "macos")]
+        if syncing {
+            let now = crate::live::now();
+            let added = match read.as_ref() {
+                Some(Ok(Some((added, _)))) => {
+                    live.history_reads.fetch_add(1, Ordering::Relaxed);
+                    plan.after_manual_read(&sensor, now);
+                    Some(*added)
+                }
+                Some(Err(error)) => {
+                    tracing::info!("{sensor}: manual history sync failed: {error:#}");
+                    live.history_errors.fetch_add(1, Ordering::Relaxed);
+                    plan.failed(&sensor, now);
+                    None
+                }
+                _ => None,
+            };
+            if let Err(error) = memory
+                .finish_local_retry(&sensor, added, &gaps, now as i64)
+                .await
+            {
+                tracing::warn!("{sensor}: could not save the sync result: {error:#}");
+            }
+        }
         if let Some(read) = read {
-            finish_read(&live, &mut plan, &sensor, read);
+            if !syncing {
+                finish_read(&live, &mut plan, &sensor, read);
+            }
         }
         if !idle {
             // Also takes back a connection that was never made.
             let _ = tokio::time::timeout(Duration::from_secs(5), p.disconnect()).await;
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+async fn fill_visible(
+    live: &Live,
+    memory: &Ingestion,
+    sensor: &str,
+    gaps: &[crate::history_view::Gap],
+    ask: impl AsyncFnOnce(i64) -> anyhow::Result<History>,
+) -> HistoryResult {
+    let started = crate::live::now();
+    let Some(oldest) = gaps.last() else {
+        return Ok(None);
+    };
+    let count = oldest.minutes(started as i64);
+    let mut progress = live.reading_history(sensor);
+    let (records, asked) = ask(count).await?;
+    anyhow::ensure!(
+        !records.is_empty() && records.len() <= count as usize,
+        "invalid history length"
+    );
+    let added = memory
+        .local_visible_history(sensor, started, asked, &records, gaps)
+        .await?;
+    progress.finished(true);
+    Ok(Some((added, true)))
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]

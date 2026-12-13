@@ -129,6 +129,42 @@ import Foundation
     await rest()
     check(asked.last!.points == 2000, "finer steps in the window")
 
+    let chartBeforeSync = m.data
+    func recovery(_ phase: String, _ enabled: Bool) -> HistoryRecovery {
+        HistoryRecovery(phase: phase, gaps: enabled ? 1 : 0, manual: enabled, canSync: enabled,
+                        lastResult: nil, retryAt: nil)
+    }
+    var tracking: ChartViewRequest?
+    var requestCount = 0
+    m.fetchViewed = { sensor, loaded, _, view in
+        check(sensor == "C3D4" && loaded.from <= view.visible.from && loaded.to >= view.visible.to,
+              "only the selected sensor and visible range are registered")
+        tracking = view
+        return ViewedHistory(chart: chartBeforeSync,
+                             recovery: requestCount == 0 ? recovery("waiting", true) : recovery("no_gaps", false))
+    }
+    m.retry = { sensor, view, revision in
+        check(sensor == "C3D4" && view == tracking?.id && revision == tracking?.revision,
+              "sync uses the current chart revision")
+        requestCount += 1
+        return true
+    }
+    var closed: UInt64?
+    m.closeView = { _, revision in closed = revision }
+    m.reportHistoryView(true, big: true)
+    await m.load()
+    check(m.canSync, "sync is available for a visible gap")
+    m.syncHistory()
+    m.syncHistory()
+    for _ in 0..<20 where m.recovery?.phase != "no_gaps" {
+        await Task.yield()
+    }
+    check(requestCount == 1 && m.recovery?.phase == "no_gaps" && !m.canSync,
+          "one retry refreshes the chart and removes the action when filled")
+    m.reportHistoryView(false, big: true)
+    check(closed.map { $0 > (tracking?.revision ?? 0) } == true && m.recovery == nil,
+          "hiding the chart withdraws its recovery request")
+
     check(ChartModel.ticks(19.6...22.4, count: 3) == [20, 21, 22], "round values: \(ChartModel.ticks(19.6...22.4, count: 3))")
     check(ChartModel.ticks(5...5, count: 3).isEmpty, "none on an empty scale")
     let berlin = TimeZone(identifier: "Europe/Berlin")!

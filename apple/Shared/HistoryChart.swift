@@ -21,6 +21,13 @@ struct HistoryChart: View {
     @State private var clockUpdating = false
     @State private var clockNotice: (sensor: String, message: String)?
 
+    #if os(macOS)
+    @Environment(\.scenePhase) private var scenePhase
+    private var reportsHistoryView: Bool {
+        mouse && !store.demo && scenePhase == .active && big == store.chartOpen
+    }
+    #endif
+
     private struct ThermometerStatus: Decodable {
         let history: String?
         let historySupported: Bool?
@@ -54,6 +61,19 @@ struct HistoryChart: View {
         .graphite()
         .onAppear { model.appeared(big: big) }
         .onDisappear { model.disappeared(big: big) }
+        #if os(macOS)
+        .onChange(of: reportsHistoryView, initial: true) { _, active in
+            model.reportHistoryView(active, big: big)
+        }
+        .onDisappear { model.reportHistoryView(false, big: big) }
+        .task(id: reportsHistoryView) {
+            guard reportsHistoryView else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { model.refreshRecovery() }
+            }
+        }
+        #endif
         .task(id: model.sensor) {
             thermometerStatus = nil
             guard mouse, let sensor = model.sensor else { return }
@@ -70,6 +90,33 @@ struct HistoryChart: View {
     }
 
     @ViewBuilder private var thermometerControls: some View {
+        #if os(macOS)
+        if reportsHistoryView, let recovery = model.recovery {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if ["reading", "saving"].contains(recovery.phase) || model.syncing {
+                    ProgressView().controlSize(.small)
+                }
+                Text(model.syncMessage ?? recovery.message)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.updatesFrequently)
+                if recovery.manual {
+                    Spacer(minLength: 0)
+                    Button("Sync history") { model.syncHistory() }
+                        .controlSize(.small)
+                        .disabled(!model.canSync)
+                        .help("Read missed measurements for this thermometer and time range")
+                }
+            }
+        } else {
+            thermometerProgress
+        }
+        #else
+        thermometerProgress
+        #endif
+        clockControls
+    }
+
+    @ViewBuilder private var thermometerProgress: some View {
         if thermometerStatus?.history == "reading" {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
@@ -83,6 +130,9 @@ struct HistoryChart: View {
             Text("HeatPlan can’t recover missed readings from this thermometer.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder private var clockControls: some View {
         if let sensor = model.sensor, let monitor = store.monitor,
            store.source == .local, !store.demo, !store.syncThermometerClocks,
            thermometerStatus?.canSetClock == true {

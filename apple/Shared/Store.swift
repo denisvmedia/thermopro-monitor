@@ -264,6 +264,30 @@ final class Store {
         }
         #endif
         chart.fetch = { [weak self] in try await self?.history($0, $1, $2) }
+        #if os(macOS)
+        chart.fetchViewed = { [weak self] sensor, span, points, view in
+            guard let monitor = self?.monitor else { throw CancellationError() }
+            return try await Task.detached {
+                let tracking = HistoryView(id: view.id, revision: view.revision,
+                                           from: Int64(floor(view.visible.from)), to: Int64(ceil(view.visible.to)))
+                let json = try monitor.chartInView(sensor: sensor, from: Int64(span.from), to: Int64(span.to),
+                                                   points: Int64(points), view: tracking)
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+                decoder.dateDecodingStrategy = .secondsSince1970
+                let response = try decoder.decode(ViewedHistory.self, from: Data(json.utf8))
+                return ViewedHistory(chart: response.chart?.onScale(), recovery: response.recovery)
+            }.value
+        }
+        chart.retry = { [weak self] sensor, view, revision in
+            guard let monitor = self?.monitor else { throw CancellationError() }
+            return try await Task.detached { try monitor.syncHistory(sensor: sensor, view: view, revision: revision) }.value
+        }
+        chart.closeView = { [weak self] view, revision in
+            guard let monitor = self?.monitor else { return }
+            Task.detached { monitor.closeHistoryView(view: view, revision: revision) }
+        }
+        #endif
         restart()
         if UserDefaults.standard.string(forKey: "snapshot") != nil {
             windowOpen = true
@@ -485,6 +509,7 @@ final class Store {
     }
 
     func restart() {
+        chart.clear()
         monitor = nil
         chartOpen = false
         dropAcSelection()
@@ -506,7 +531,6 @@ final class Store {
         bluetooth = nil
         bluetoothDenied = false
         bluetoothAsk = false
-        chart.clear()
         generation += 1
         // A plan still being made is of the old generation and is dropped
         // when it is done, so nothing waits for it.

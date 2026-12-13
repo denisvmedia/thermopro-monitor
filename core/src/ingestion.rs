@@ -207,7 +207,7 @@ impl Outcome {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum RecoveryPhase {
     NoGaps,
@@ -265,9 +265,20 @@ pub struct Ingestion {
     interval: i64,
     views: Views,
     collector_history: RwLock<HashMap<String, bool>>,
+    #[cfg(target_os = "macos")]
+    local_sync: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "macos")]
+    local_retries: std::sync::Mutex<HashMap<String, LocalRetry>>,
     // Both the native app and the server open one owner per main store.
     // Order planning, delivery and forget across concurrent calls.
     order: Mutex<()>,
+}
+
+#[cfg(target_os = "macos")]
+struct LocalRetry {
+    view: Uuid,
+    expires: i64,
+    gaps: Vec<Gap>,
 }
 
 impl Ingestion {
@@ -278,6 +289,10 @@ impl Ingestion {
             interval,
             views: Views::default(),
             collector_history: RwLock::default(),
+            #[cfg(target_os = "macos")]
+            local_sync: false.into(),
+            #[cfg(target_os = "macos")]
+            local_retries: std::sync::Mutex::default(),
             order: Mutex::new(()),
         })
     }
@@ -293,6 +308,10 @@ impl Ingestion {
     }
 
     fn collector_history(&self, sensor: &str) -> Option<bool> {
+        #[cfg(target_os = "macos")]
+        if self.local_sync.load(Ordering::Relaxed) {
+            return Some(true);
+        }
         self.collector_history.read().unwrap().get(sensor).copied()
     }
 
@@ -309,7 +328,10 @@ impl Ingestion {
             .lease
             .as_ref()
             .filter(|lease| lease.assignment.expires_at > now);
-        let manual = gaps > 0 && enabled == Some(true) && supported == Some(true);
+        let manual = gaps > 0
+            && enabled == Some(true)
+            && supported == Some(true)
+            && self.live.records(sensor);
         let retry_at = (state.failures > 0 && state.next > now).then_some(state.next);
         let phase = if gaps == 0 {
             RecoveryPhase::NoGaps
@@ -338,7 +360,9 @@ impl Ingestion {
             phase,
             gaps,
             manual,
-            can_sync: manual && state.manual_retry_available(now),
+            can_sync: manual
+                && state.manual_retry_available(now)
+                && !matches!(phase, RecoveryPhase::Reading | RecoveryPhase::Saving),
             last_result: if state.deferred {
                 Some("deferred")
             } else {
@@ -360,14 +384,84 @@ impl Ingestion {
             return Ok(false);
         }
         let mut state = self.recovery_state(sensor).await?;
-        if !state.manual_retry_available(now) || !self.views.shows_gaps(view, revision, sensor, now)
+        if !state.manual_retry_available(now)
+            || self.live.history_status(sensor) == Some(HistoryStatus::Reading)
+            || !self.views.shows_gaps(view, revision, sensor, now)
         {
             return Ok(false);
         }
+        #[cfg(target_os = "macos")]
+        let local = if self.local_sync.load(Ordering::Relaxed) {
+            if self.live.history_supported(sensor) != Some(true) {
+                return Ok(false);
+            }
+            let Some(gaps) = self.views.gaps(view, Some(revision), sensor, now) else {
+                return Ok(false);
+            };
+            Some(LocalRetry {
+                view,
+                expires: now + MANUAL_RETRY_SECONDS,
+                gaps,
+            })
+        } else {
+            None
+        };
         state.last_manual_retry = Some(now);
         state.next = state.next.min(now);
         self.save_state(sensor, &state, now).await?;
+        #[cfg(target_os = "macos")]
+        if let Some(job) = local {
+            let mut queue = self.local_retries.lock().unwrap();
+            queue.retain(|_, job| job.expires > now);
+            queue.insert(sensor.to_owned(), job);
+        }
         Ok(true)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn enable_local_sync(&self) {
+        self.local_sync.store(true, Ordering::Relaxed);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn take_local_retry(&self, sensor: &str, now: i64) -> Vec<Gap> {
+        let Some(job) = self.local_retries.lock().unwrap().remove(sensor) else {
+            return Vec::new();
+        };
+        if job.expires <= now {
+            return Vec::new();
+        }
+        let Some(visible) = self.views.gaps(job.view, None, sensor, now) else {
+            return Vec::new();
+        };
+        job.gaps
+            .into_iter()
+            .filter(|gap| {
+                visible
+                    .iter()
+                    .any(|shown| shown.covers_slots(*gap, self.interval))
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) async fn finish_local_retry(
+        &self,
+        sensor: &str,
+        added: Option<u64>,
+        gaps: &[Gap],
+        now: i64,
+    ) -> anyhow::Result<()> {
+        let _guard = self.order.lock().await;
+        let mut state = self.recovery_state(sensor).await?;
+        let missing: i64 = gaps.iter().map(|gap| gap.slots(self.interval)).sum();
+        state.outcome = Some(match added {
+            None => Outcome::Failed,
+            Some(0) => Outcome::Empty,
+            Some(added) if added >= missing as u64 => Outcome::Complete,
+            Some(_) => Outcome::Partial,
+        });
+        self.save_state(sensor, &state, now).await
     }
 
     pub(crate) fn update_view(
@@ -475,14 +569,14 @@ impl Ingestion {
         Ok((added, covered))
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) async fn local_visible_history(
         &self,
         sensor: &str,
         started: f64,
         asked: i64,
         slots: &[Option<(f64, f64)>],
-        gap: Gap,
+        gaps: &[Gap],
     ) -> anyhow::Result<u64> {
         let _guard = self.order.lock().await;
         let cutoff = self.store.forgotten_at(sensor).await?;
@@ -490,7 +584,7 @@ impl Ingestion {
             return Ok(0);
         }
         let mut observations = history_rows(sensor, slots, asked, self.interval, cutoff);
-        observations.retain(|row| gap.contains(row.sample.ts));
+        observations.retain(|row| gaps.iter().any(|gap| gap.contains(row.sample.ts)));
         let added = self
             .store
             .commit_ingestion(Write {

@@ -381,7 +381,7 @@ async fn read_visible(
         "invalid history length"
     );
     let added = memory
-        .local_visible_history(sensor, started, asked, &slots, gap)
+        .local_visible_history(sensor, started, asked, &slots, &[gap])
         .await?;
     status.finished(true);
     // Leave time for the chart to refresh before considering more of its span.

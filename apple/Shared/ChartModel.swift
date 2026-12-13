@@ -59,6 +59,54 @@ struct TimeSpan: Equatable, Sendable {
     var length: Double { to - from }
 }
 
+struct HistoryRecovery: Decodable, Sendable {
+    let phase: String
+    let gaps: Int
+    let manual: Bool
+    let canSync: Bool
+    let lastResult: String?
+    let retryAt: Date?
+
+    var message: String {
+        let count = "\(gaps) \(gaps == 1 ? "gap" : "gaps") in view."
+        let status: String
+        switch phase {
+        case "no_gaps": return "No gaps to sync in this view."
+        case "disabled": return "\(count) History sync is off for this source."
+        case "unsupported": return "\(count) This thermometer doesn’t provide stored history."
+        case "reading": return "\(count) Syncing history from the thermometer…"
+        case "saving": return "\(count) Saving the recovered history…"
+        case "offline": status = "\(count) Waiting for a signal from the thermometer."
+        case "backoff":
+            status = retryAt.map { "\(count) Next retry after \($0.formatted(date: .omitted, time: .shortened))." }
+                ?? "\(count) Waiting to retry."
+        default: status = "\(count) Waiting for a safe time to read."
+        }
+        let result: String
+        switch lastResult {
+        case "failed": result = " The last read failed."
+        case "expired": result = " The last attempt timed out."
+        case "deferred": result = " The last read was deferred to keep live readings running."
+        case "short": result = " The thermometer returned a shorter history than requested."
+        case "empty": result = " The thermometer had no records for the last requested gap."
+        case "partial": result = " The last read filled some gaps."
+        default: result = ""
+        }
+        return status + result
+    }
+}
+
+struct ViewedHistory: Decodable, Sendable {
+    let chart: HistoryData?
+    let recovery: HistoryRecovery?
+}
+
+struct ChartViewRequest: Sendable {
+    let id: String
+    let revision: UInt64
+    let visible: TimeSpan
+}
+
 enum ChartSeries: CaseIterable { case temperature, humidity, water }
 
 /// What a room's chart shows and what the mouse does to it, as the page's
@@ -71,6 +119,8 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
     static let shortest = 600.0
 
     typealias Fetch = @MainActor (_ sensor: String, _ span: TimeSpan, _ points: Int) async throws -> HistoryData?
+    typealias ViewedFetch = @MainActor (String, TimeSpan, Int, ChartViewRequest) async throws -> ViewedHistory
+    typealias Retry = @MainActor (String, String, UInt64) async throws -> Bool
 
     private struct Zoom: Equatable {
         var span: TimeSpan
@@ -88,6 +138,10 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
     /// Whether an answer came for this sensor, if only an empty one.
     private(set) var loaded = false
     var hidden: Set<ChartSeries> = []
+    private(set) var recovery: HistoryRecovery?
+    private(set) var syncMessage: String?
+    private(set) var syncing = false
+    var canSync: Bool { recovery?.canSync == true && recoverySpan == view && !syncing && !loading }
     /// The pointer over the plot, as a part of its width.
     private(set) var pointer: Double?
     /// The span being dragged over, in parts of the width.
@@ -103,6 +157,14 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
     private(set) var range: String
 
     @ObservationIgnored var fetch: Fetch?
+    @ObservationIgnored var fetchViewed: ViewedFetch?
+    @ObservationIgnored var retry: Retry?
+    @ObservationIgnored var closeView: ((String, UInt64) -> Void)?
+    @ObservationIgnored private let recoveryViewID = UUID().uuidString
+    @ObservationIgnored private var recoveryOwner: Bool?
+    @ObservationIgnored private var revision: UInt64 = 0
+    private var recoverySpan: TimeSpan?
+    @ObservationIgnored private var syncAttempt = 0
     @ObservationIgnored private let clock: () -> Double
     @ObservationIgnored private var target: TimeSpan?
     @ObservationIgnored private var gliding: Task<Void, Never>?
@@ -111,7 +173,7 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
     /// The sensor's first reading, once an answer started later than asked.
     @ObservationIgnored private var first: Double?
     @ObservationIgnored private var request = 0
-    @ObservationIgnored private var loading = false
+    private var loading = false
     @ObservationIgnored private var dragFrom: Double?
     @ObservationIgnored private var panFrom: (x: Double, view: TimeSpan)?
     /// How many charts are on screen: without one, nothing is loaded.
@@ -144,6 +206,29 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
         if isBig { big -= 1 } else { small -= 1 }
     }
 
+    func reportHistoryView(_ active: Bool, big isBig: Bool) {
+        if active {
+            guard recoveryOwner != isBig else { return }
+            recoveryOwner = isBig
+            refresh()
+        } else if recoveryOwner == isBig {
+            recoveryOwner = nil
+            withdrawHistoryView()
+        }
+    }
+
+    private func withdrawHistoryView() {
+        if revision != 0 {
+            revision += 1
+            closeView?(recoveryViewID, revision)
+        }
+        syncAttempt += 1
+        recovery = nil
+        recoverySpan = nil
+        syncMessage = nil
+        syncing = false
+    }
+
     /// The sensor of the chosen room. Another one starts empty, with the
     /// same span.
     func show(_ id: String?) {
@@ -157,6 +242,7 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
 
     /// Another source: nothing of the old one stays.
     func clear() {
+        withdrawHistoryView()
         request += 1
         loading = false
         sensor = nil
@@ -173,17 +259,60 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
         if small + big > 0 { Task { await load() } }
     }
 
+    func refreshRecovery() {
+        if recoveryOwner != nil, recovery?.manual == true, !loading, !syncing { refresh() }
+    }
+
+    func syncHistory() {
+        guard canSync, recoveryOwner != nil, let sensor, let retry else { return }
+        let acceptedRevision = revision
+        let acceptedSpan = view
+        syncAttempt += 1
+        let attempt = syncAttempt
+        syncing = true
+        syncMessage = "Requesting history sync…"
+        Task {
+            guard attempt == syncAttempt else { return }
+            let message: String
+            do {
+                let accepted = try await retry(sensor, recoveryViewID, acceptedRevision)
+                message = accepted ? "Sync requested. Waiting for a safe time to read."
+                    : "Sync is already queued or the chart has changed."
+            } catch {
+                message = "Couldn’t request history sync. Try again."
+            }
+            guard attempt == syncAttempt else { return }
+            syncing = false
+            syncMessage = view == acceptedSpan ? message : nil
+            await load(keepingSyncMessage: true)
+        }
+    }
+
     /// Loads the span with one more on each side of it, so the view can
     /// widen and move at once. A newer load wins over one on its way.
-    func load() async {
-        guard let sensor, let fetch else { return }
+    func load(keepingSyncMessage: Bool = false) async {
+        guard !syncing, let sensor, let fetch else { return }
         let s = target ?? (panning ? view : resting)
         let want = TimeSpan(from: max(0, s.from - s.length), to: min(now, s.to + s.length))
         request += 1
         let mine = request
         loading = true
         let answer: HistoryData??
-        do { answer = .some(try await fetch(sensor, want, big > 0 ? 2000 : 900)) } catch { answer = nil }
+        let points = big > 0 ? 2000 : 900
+        var viewed: ViewedHistory?
+        var trackedRevision: UInt64?
+        do {
+            if recoveryOwner != nil, let fetchViewed {
+                revision += 1
+                trackedRevision = revision
+                let tracking = ChartViewRequest(id: recoveryViewID, revision: revision, visible: s)
+                let response = try await fetchViewed(sensor, want, points, tracking)
+                viewed = response
+                answer = .some(response.chart)
+            } else {
+                answer = .some(try await fetch(sensor, want, points))
+            }
+        } catch { answer = nil }
         guard mine == request else { return }
         loading = false
         // A failed load keeps what was there.
@@ -195,6 +324,15 @@ enum ChartSeries: CaseIterable { case temperature, humidity, water }
         }
         if target == nil, !panning { view = resting }
         fitted = target ?? view
+        if trackedRevision == revision, let viewed {
+            recovery = viewed.recovery
+            recoverySpan = view == s || (!panning && target == nil && !zoomed) ? view : nil
+            if !syncing && (!keepingSyncMessage || !["waiting", "offline", "backoff"].contains(recovery?.phase ?? "")) {
+                syncMessage = nil
+            }
+        } else if trackedRevision == revision {
+            recoverySpan = nil
+        }
     }
 
     /// Loads when the view ran past the data, else after a pause.

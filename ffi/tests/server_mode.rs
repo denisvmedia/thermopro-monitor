@@ -156,6 +156,13 @@ fn answer(status: &str, kind: &str, body: &str, paths: &[(&str, &str)]) -> Strin
 }
 
 #[test]
+fn closing_a_server_chart_runs_the_request_inside_tokio() {
+    let url = answer("204 No Content", "application/json", "", &[]);
+    let monitor = Monitor::server(url).unwrap();
+    monitor.close_history_view("00000000-0000-0000-0000-000000000001".into(), 2);
+}
+
+#[test]
 fn a_server_is_checked_before_it_is_kept() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../parity/fixtures");
     let (mut with, mut without) = (0, 0);

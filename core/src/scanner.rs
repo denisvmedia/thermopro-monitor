@@ -293,10 +293,10 @@ async fn fill(
                 tracing::warn!("{sensor}: could not save the sync result: {error:#}");
             }
         }
-        if let Some(read) = read {
-            if !syncing {
-                finish_read(&live, &mut plan, &sensor, read);
-            }
+        if let Some(read) = read
+            && !syncing
+        {
+            finish_read(&live, &mut plan, &sensor, read);
         }
         if !idle {
             // Also takes back a connection that was never made.

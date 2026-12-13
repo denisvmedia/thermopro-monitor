@@ -379,13 +379,14 @@ impl Monitor {
                 let _ = svc.close_history_view(&view, revision);
             }
             Source::Server { base, client } => {
-                let _ = self.rt.block_on(
+                let _ = self.rt.block_on(async {
                     self.with_session(client.get(format!(
                         "{base}/api/history/view?view={}&revision={revision}",
                         encode_segment(&view)
                     )))
-                    .send(),
-                );
+                    .send()
+                    .await
+                });
             }
         }
     }

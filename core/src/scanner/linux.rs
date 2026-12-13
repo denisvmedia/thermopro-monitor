@@ -179,7 +179,10 @@ async fn scan(
         let sensor = frame::short_id(&text);
         let seen = Instant::now();
         health.heard(&sensor, seen);
-        let ready = health.can_read(seen);
+        let pause_budget = recovery
+            .as_ref()
+            .and_then(|_| health.protected_read_budget(seen));
+        let ready = health.can_read(seen) && (recovery.is_none() || pause_budget.is_some());
         let rssi = device.rssi().await.ok().flatten();
         let work = if let Some((collector, history)) = collector {
             let model = Model::from_advertised_name(&name);
@@ -269,7 +272,9 @@ async fn scan(
                     return Ok(());
                 }
                 let set_clock = *live.thermometer_clock_updates.borrow();
-                let report = match read(&adapter, &device, job.minutes, set_clock).await {
+                let report = match read(&adapter, &device, job.minutes, set_clock, pause_budget)
+                    .await
+                {
                     Ok((slots, asked_at)) if slots.len() <= job.minutes as usize => {
                         Report::Decoded { asked_at, slots }
                     }
@@ -317,7 +322,7 @@ async fn read_visible(
     let minutes = gap.minutes(started as i64);
     let mut status = live.reading_history(sensor);
     let set_clock = *live.thermometer_clock_updates.borrow();
-    let (slots, asked) = read(adapter, device, minutes, set_clock).await?;
+    let (slots, asked) = read(adapter, device, minutes, set_clock, None).await?;
     anyhow::ensure!(
         !slots.is_empty() && slots.len() <= minutes as usize,
         "invalid history length"
@@ -335,7 +340,9 @@ async fn read(
     device: &Device,
     count: i64,
     set_clock: bool,
+    pause_budget: Option<Duration>,
 ) -> anyhow::Result<History> {
+    let paused_at = Instant::now();
     // Releasing the stream asks BlueZ to stop discovery asynchronously. A
     // separate discovery client may keep it active; in that case don't read.
     timeout(Duration::from_secs(2), async {
@@ -358,12 +365,24 @@ async fn read(
             .context("no connection")??;
         transfer(device, count, set_clock).await
     };
-    let result = timeout(Duration::from_secs(20), attempt)
+    let disconnect_budget = Duration::from_secs(3);
+    let mut budget = Duration::from_secs(20);
+    if let Some(pause_budget) = pause_budget {
+        budget = budget.min(
+            pause_budget
+                .saturating_sub(paused_at.elapsed())
+                .saturating_sub(disconnect_budget),
+        );
+    }
+    if budget.is_zero() {
+        bail!("no radio time left after protecting fresh readings")
+    }
+    let result = timeout(budget, attempt)
         .await
         .context("history exceeded its radio time budget")
         .and_then(|result| result);
     // Disconnect also cancels a Connect request still outstanding in BlueZ.
-    let _ = timeout(Duration::from_secs(3), device.disconnect()).await;
+    let _ = timeout(disconnect_budget, device.disconnect()).await;
     result
 }
 

@@ -97,7 +97,10 @@ to the collector. The example grants access to the image's group, 65532.
 The example requires one BCM4377 controller named `hci0` with a dedicated PCI
 function that supports FLR. Set `THERMOPRO_ADAPTER=hci0` on the collector. It
 resets before a leased connection, waits for fresh advertisements, and resets
-again before resuming live discovery after the connection.
+again before resuming live discovery after the connection. Recently active
+thermometers must be fresh before either the preparation or the history
+connection starts. The oldest of those readings limits the duration of the
+connection so the scanner can return to live discovery sooner.
 
 - The foreground chart asks for recovery only for gaps in its visible range.
   Extra data requested for scrolling and other history API reads do not

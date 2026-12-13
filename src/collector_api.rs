@@ -222,6 +222,22 @@ mod tests {
             Aircon::new(None),
             60,
         );
+        let public = server::router(server::App {
+            svc: svc.clone(),
+            control: server::Control::Off,
+        });
+        let now = live::now() as i64;
+        let visible = (now - 360, now - 120);
+        let displayed = public.clone().oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/history?sensor={SENSOR}&from={}&to={now}&view=00000000000000000000000000000001&revision=1&visible_from={}&visible_to={}",
+                    now - 600, visible.0, visible.1
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        ).await.unwrap();
+        assert_eq!(displayed.status(), StatusCode::OK);
         let private = router(svc.ingestion.clone(), ID.into(), TOKEN.into()).unwrap();
         let received = Arc::new(AtomicUsize::new(0));
         let lost_ack = {
@@ -301,12 +317,13 @@ mod tests {
         .await
         .unwrap();
         let asked_at = live::now() as i64;
+        let minutes = job.minutes;
         collector
             .finish(
                 job,
                 Report::Decoded {
                     asked_at,
-                    slots: vec![Some((17.0, 60.0)); 1440],
+                    slots: vec![Some((17.0, 60.0)); minutes as usize],
                 },
             )
             .await;
@@ -326,10 +343,6 @@ mod tests {
         })
         .await
         .unwrap();
-        let public = server::router(server::App {
-            svc,
-            control: server::Control::Off,
-        });
         let result = public
             .oneshot(
                 Request::builder()
@@ -354,6 +367,10 @@ mod tests {
                 .any(|p| p["ts"] == ts && p["temperature"] == 22.0)
         );
         assert!(points.iter().any(|p| p["temperature"] == 17.0));
+        assert!(points.iter().filter(|p| p["temperature"] == 17.0).all(|p| {
+            let ts = p["ts"].as_i64().unwrap();
+            visible.0 <= ts && ts < visible.1
+        }));
         server_task.abort();
     }
 }

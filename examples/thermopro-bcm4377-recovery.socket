@@ -1,0 +1,13 @@
+[Unit]
+Description=HeatPlan BCM4377 controller recovery socket
+
+[Socket]
+ListenStream=/run/thermopro-controller/recovery.sock
+SocketGroup=65532
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

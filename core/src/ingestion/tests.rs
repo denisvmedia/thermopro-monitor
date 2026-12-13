@@ -60,6 +60,28 @@ async fn setup() -> Arc<Ingestion> {
 }
 
 async fn job(ingest: &Ingestion, now: i64) -> Assignment {
+    show(
+        ingest,
+        SENSOR,
+        Gap {
+            from: now - 1800,
+            to: now - 120,
+        },
+        now,
+    );
+    assigned(ingest, now).await
+}
+
+fn show(ingest: &Ingestion, sensor: &str, gap: Gap, now: i64) {
+    ingest.update_view(
+        Uuid::from_u128(1),
+        now as u64,
+        Some((sensor, vec![gap])),
+        now,
+    );
+}
+
+async fn assigned(ingest: &Ingestion, now: i64) -> Assignment {
     ingest
         .poll(OWNER, poll(SENSOR, now), now)
         .await
@@ -69,17 +91,76 @@ async fn job(ingest: &Ingestion, now: i64) -> Assignment {
 }
 
 #[tokio::test]
-async fn first_day_and_maximum_read_keep_live_and_original_time_across_retry() {
+async fn one_read_fills_separate_visible_gaps_without_writing_between_them() {
+    let ingest = setup().await;
+    let newest = Gap {
+        from: NOW - 180,
+        to: NOW - 120,
+    };
+    let older = Gap {
+        from: NOW - 360,
+        to: NOW - 300,
+    };
+    ingest.update_view(
+        Uuid::from_u128(1),
+        1,
+        Some((SENSOR, vec![newest, older])),
+        NOW,
+    );
+    let assignment = assigned(&ingest, NOW).await;
+    assert_eq!(assignment.minutes, older.minutes(NOW));
+    let report = Report::Decoded {
+        asked_at: NOW,
+        slots: vec![Some((23.0, 60.0)); assignment.minutes as usize],
+    };
+    assert_eq!(
+        ingest
+            .ingest(OWNER, &history_batch(&assignment, report), NOW)
+            .await
+            .unwrap()
+            .added_history_rows,
+        2
+    );
+    let rows = ingest.store.samples(SENSOR, NOW - 600, 20).await.unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.ts).collect::<Vec<_>>(),
+        [older.from, newest.from]
+    );
+}
+
+#[tokio::test]
+async fn visible_recovery_commits_only_missing_slots_in_range_even_after_a_retry() {
     let ingest = setup().await;
     let live_slot = reading(SENSOR, (NOW - 60) as f64, 19.0);
     ingest
-        .ingest(OWNER, &live_batch(vec![live_slot]), NOW)
+        .ingest(
+            OWNER,
+            &live_batch(vec![live_slot, reading(SENSOR, (NOW - 240) as f64, 20.0)]),
+            NOW,
+        )
         .await
         .unwrap();
-    let first = job(&ingest, NOW).await;
-    assert_eq!(first.minutes, 1440);
+    assert!(
+        ingest
+            .poll(OWNER, poll(SENSOR, NOW), NOW)
+            .await
+            .unwrap()
+            .assignment
+            .is_none()
+    );
+    show(
+        &ingest,
+        SENSOR,
+        Gap {
+            from: NOW - 360,
+            to: NOW - 120,
+        },
+        NOW,
+    );
+    let first = assigned(&ingest, NOW).await;
+    assert_eq!(first.minutes, 8);
     let mut slots = vec![Some((23.0, 60.0)); first.minutes as usize];
-    slots[2] = None;
+    slots[5] = None;
     slots[3] = Some((16.0, 60.0));
     let payload = history_batch(
         &first,
@@ -89,22 +170,27 @@ async fn first_day_and_maximum_read_keep_live_and_original_time_across_retry() {
         },
     );
     let receipt = ingest.ingest(OWNER, &payload, NOW + 3600).await.unwrap();
-    assert_eq!(receipt.added_history_rows, 1437);
+    assert_eq!(receipt.added_history_rows, 2);
     assert_eq!(
         ingest
             .ingest(OWNER, &payload, NOW + 3601)
             .await
             .unwrap()
             .added_history_rows,
-        1437
+        2
     );
     assert_eq!(ingest.store.memory_read(SENSOR).await.unwrap(), None);
-    let rows = ingest.store.samples(SENSOR, NOW - 180, 5).await.unwrap();
+    let rows = ingest.store.samples(SENSOR, NOW - 600, 20).await.unwrap();
     assert_eq!(
         rows.iter()
             .map(|s| (s.ts, s.temperature))
             .collect::<Vec<_>>(),
-        [(NOW - 180, 16.0), (NOW - 60, 19.0)]
+        [
+            (NOW - 360, 23.0),
+            (NOW - 240, 20.0),
+            (NOW - 180, 16.0),
+            (NOW - 60, 19.0)
+        ]
     );
     assert_eq!(rows[0].battery, None);
     assert_eq!(ingest.live.readings()[0].seen, (NOW - 60) as f64);
@@ -122,9 +208,14 @@ async fn first_day_and_maximum_read_keep_live_and_original_time_across_retry() {
             .assignment
             .is_none()
     );
-    let last = job(&ingest, NOW + 3620).await;
+    let at = NOW + 3660;
+    let old = Gap {
+        from: at - (memory::MOST - 1) * 60,
+        to: at - (memory::MOST - 60) * 60,
+    };
+    show(&ingest, SENSOR, old, at);
+    let last = assigned(&ingest, at).await;
     assert_eq!(last.minutes, memory::MOST);
-    let at = NOW + 3620;
     let raw = history_batch(
         &last,
         Report::Decoded {
@@ -138,7 +229,7 @@ async fn first_day_and_maximum_read_keep_live_and_original_time_across_retry() {
         .await
         .unwrap()
         .added_history_rows;
-    assert!(saved > 27_000);
+    assert_eq!(saved, 59);
     assert_eq!(
         ingest
             .ingest(OWNER, &raw, at + 3601)
@@ -147,10 +238,175 @@ async fn first_day_and_maximum_read_keep_live_and_original_time_across_retry() {
             .added_history_rows,
         saved
     );
-    assert_eq!(ingest.store.memory_read(SENSOR).await.unwrap(), Some(at));
+    assert_eq!(ingest.store.memory_read(SENSOR).await.unwrap(), None);
     assert_eq!(ingest.live.readings()[0].seen, (NOW - 60) as f64);
     let latest = ingest.store.latest().await.unwrap();
     assert_eq!(latest[0].seen, (NOW - 60) as f64);
+}
+
+#[tokio::test]
+async fn a_failed_bundle_retries_only_the_newest_gap() {
+    let ingest = setup().await;
+    let newest = Gap {
+        from: NOW - 180,
+        to: NOW - 120,
+    };
+    let older = Gap {
+        from: NOW - 360,
+        to: NOW - 300,
+    };
+    ingest.update_view(
+        Uuid::from_u128(1),
+        1,
+        Some((SENSOR, vec![newest, older])),
+        NOW,
+    );
+    let first = assigned(&ingest, NOW).await;
+    ingest
+        .ingest(OWNER, &history_batch(&first, Report::Failed), NOW)
+        .await
+        .unwrap();
+    let retry_at = NOW + 30;
+    let retry = assigned(&ingest, retry_at).await;
+    assert_eq!(retry.job_id, first.job_id);
+    assert_eq!(retry.minutes, newest.minutes(retry_at));
+    assert!(retry.minutes < first.minutes);
+}
+
+#[tokio::test]
+async fn deferring_for_live_readings_keeps_the_bundle_and_does_not_count_an_error() {
+    let ingest = setup().await;
+    let newest = Gap {
+        from: NOW - 180,
+        to: NOW - 120,
+    };
+    let older = Gap {
+        from: NOW - 360,
+        to: NOW - 300,
+    };
+    ingest.update_view(
+        Uuid::from_u128(1),
+        1,
+        Some((SENSOR, vec![newest, older])),
+        NOW,
+    );
+    let job = assigned(&ingest, NOW).await;
+    assert!(job.accepts_deferred);
+    let notice = history_batch(&job, Report::Deferred);
+    for _ in 0..2 {
+        assert_eq!(
+            ingest
+                .ingest(OWNER, &notice, NOW)
+                .await
+                .unwrap()
+                .added_history_rows,
+            0
+        );
+    }
+    let state = ingest.recovery_state(SENSOR).await.unwrap();
+    assert_eq!(state.failures, 0);
+    assert_eq!(ingest.live.history_errors.load(Ordering::Relaxed), 0);
+    assert_eq!(ingest.live.history_deferred.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        ingest
+            .history_recovery(SENSOR, 2, NOW)
+            .await
+            .unwrap()
+            .last_result,
+        Some("deferred")
+    );
+    let retry_at = NOW + memory::PARTIAL_COOLDOWN;
+    let retry = assigned(&ingest, retry_at).await;
+    assert_eq!(retry.job_id, job.job_id);
+    assert_eq!(retry.minutes, older.minutes(retry_at));
+    assert_ne!(retry.attempt_id, job.attempt_id);
+}
+
+#[tokio::test]
+async fn manual_retry_applies_only_to_the_open_chart_and_preserves_a_running_read() {
+    let ingest = setup().await;
+    let first = job(&ingest, NOW).await;
+    let view = Uuid::from_u128(1);
+    let revision = NOW as u64;
+    assert!(
+        !ingest
+            .retry_history(view, revision, SENSOR, NOW)
+            .await
+            .unwrap()
+    );
+    ingest
+        .ingest(OWNER, &history_batch(&first, Report::Failed), NOW)
+        .await
+        .unwrap();
+    let next = NOW + 1;
+
+    assert!(
+        !ingest
+            .retry_history(view, revision - 1, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ingest
+            .retry_history(view, revision, "AB03", next)
+            .await
+            .unwrap()
+    );
+    assert!(matches!(
+        ingest
+            .history_recovery(SENSOR, 1, next)
+            .await
+            .unwrap()
+            .phase,
+        RecoveryPhase::Offline
+    ));
+    ingest
+        .ingest(
+            OWNER,
+            &live_batch(vec![reading(SENSOR, next as f64, 21.0)]),
+            next,
+        )
+        .await
+        .unwrap();
+    let delayed = ingest.history_recovery(SENSOR, 1, next).await.unwrap();
+    assert!(matches!(delayed.phase, RecoveryPhase::Backoff));
+    assert_eq!(delayed.last_result, Some("failed"));
+    assert_eq!(delayed.retry_at, Some(NOW + 30));
+
+    assert!(
+        ingest
+            .retry_history(view, revision, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ingest
+            .retry_history(view, revision, SENSOR, next)
+            .await
+            .unwrap()
+    );
+    let mut both = poll(SENSOR, next);
+    both.devices.extend(poll("AB03", next).devices);
+    ingest.update_view(
+        Uuid::from_u128(2),
+        revision,
+        Some((
+            "AB03",
+            vec![Gap {
+                from: NOW - 180,
+                to: NOW - 120,
+            }],
+        )),
+        next,
+    );
+    let retry = ingest
+        .poll(OWNER, both, next)
+        .await
+        .unwrap()
+        .assignment
+        .unwrap();
+    assert_eq!(retry.job_id, first.job_id);
+    assert_eq!(retry.sensor, SENSOR);
 }
 
 #[tokio::test]
@@ -160,7 +416,16 @@ async fn lease_is_stable_across_concurrent_requests_and_restart_and_fences_old_r
     assert_eq!(a.job_id, b.job_id);
     assert_eq!(a.attempt_id, b.attempt_id);
     let reopened = Ingestion::new(ingest.store.clone(), ingest.live.clone(), 60);
-    assert_eq!(job(&reopened, NOW + 1).await.attempt_id, a.attempt_id);
+    show(
+        &reopened,
+        SENSOR,
+        Gap {
+            from: NOW - 1800,
+            to: NOW - 120,
+        },
+        NOW + 1,
+    );
+    assert_eq!(assigned(&reopened, NOW + 1).await.attempt_id, a.attempt_id);
     let mut checking = poll(SENSOR, NOW + 2);
     checking.progress = Some(Progress {
         attempt_id: a.attempt_id,
@@ -340,6 +605,15 @@ async fn recent_live_does_not_hide_internal_gap_and_in_range_return_checks_again
         )
         .await
         .unwrap();
+    show(
+        &ingest,
+        SENSOR,
+        Gap {
+            from: NOW - 1800,
+            to: NOW - 120,
+        },
+        NOW,
+    );
     let mut offline = poll(SENSOR, NOW - 600);
     assert!(
         ingest
@@ -357,6 +631,50 @@ async fn recent_live_does_not_hide_internal_gap_and_in_range_return_checks_again
         .assignment
         .unwrap();
     assert_eq!(assignment.minutes, 32);
+}
+
+#[tokio::test]
+async fn a_disappearing_view_releases_an_unstarted_assignment_for_another_sensor() {
+    let ingest = setup().await;
+    let first = job(&ingest, NOW).await;
+    let other = "AB03";
+    show(
+        &ingest,
+        other,
+        Gap {
+            from: NOW - 600,
+            to: NOW - 120,
+        },
+        NOW + 1,
+    );
+    let second = ingest
+        .poll(OWNER, poll(other, NOW + 1), NOW + 1)
+        .await
+        .unwrap()
+        .assignment
+        .unwrap();
+    assert_eq!(second.sensor, other);
+    assert_ne!(second.attempt_id, first.attempt_id);
+    assert_eq!(ingest.live.history_status(SENSOR), None);
+}
+
+#[tokio::test]
+async fn zooming_replaces_an_unstarted_assignment_with_the_smaller_visible_gap() {
+    let ingest = setup().await;
+    let first = job(&ingest, NOW).await;
+    show(
+        &ingest,
+        SENSOR,
+        Gap {
+            from: NOW - 900,
+            to: NOW - 120,
+        },
+        NOW + 1,
+    );
+
+    let second = assigned(&ingest, NOW + 1).await;
+    assert_ne!(second.attempt_id, first.attempt_id);
+    assert!(second.minutes < first.minutes);
 }
 
 #[tokio::test]

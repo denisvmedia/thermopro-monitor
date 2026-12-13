@@ -342,6 +342,19 @@ impl Duck {
         .await
     }
 
+    pub async fn recovery_state(&self, sensor: &str) -> Result<Option<String>> {
+        let sensor = sensor.to_owned();
+        self.with(move |c| {
+            Ok(c.query_row(
+                "SELECT state FROM recovery_state WHERE sensor = ?",
+                [sensor],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+        .await
+    }
+
     pub async fn forgotten_at(&self, sensor: &str) -> Result<Option<f64>> {
         let sensor = sensor.to_owned();
         self.with(move |c| {

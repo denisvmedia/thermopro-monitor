@@ -108,6 +108,10 @@ impl super::Store {
         dispatch_store!(self, recovery_states())
     }
 
+    pub(crate) async fn recovery_state(&self, sensor: &str) -> anyhow::Result<Option<String>> {
+        dispatch_store!(self, recovery_state(sensor))
+    }
+
     pub(crate) async fn forgotten_at(&self, sensor: &str) -> anyhow::Result<Option<f64>> {
         dispatch_store!(self, forgotten_at(sensor))
     }

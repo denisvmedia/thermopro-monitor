@@ -15,6 +15,7 @@ pub mod config;
 pub mod demo;
 pub mod export;
 pub mod frame;
+mod history_view;
 pub mod ingestion;
 pub mod live;
 pub mod memory;

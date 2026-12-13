@@ -327,6 +327,15 @@ impl Postgres {
             .await?)
     }
 
+    pub async fn recovery_state(&self, sensor: &str) -> Result<Option<String>> {
+        Ok(
+            sqlx::query_scalar("SELECT state FROM recovery_state WHERE sensor = $1")
+                .bind(sensor)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     pub async fn forgotten_at(&self, sensor: &str) -> Result<Option<f64>> {
         Ok(
             sqlx::query_scalar("SELECT cutoff FROM forgotten_sensors WHERE sensor = $1")

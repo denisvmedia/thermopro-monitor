@@ -46,6 +46,8 @@ pub fn router(app: App) -> Router {
         .route("/api/sensors", get(sensors))
         .route("/api/discover", get(discover))
         .route("/api/history", get(history))
+        .route("/api/history/view", get(close_history_view))
+        .route("/api/history/retry", post(retry_history))
         .route("/api/timeline", get(timeline))
         .route("/api/ac", get(ac_list))
         .route("/api/ac/{name}", post(ac_change))
@@ -131,15 +133,71 @@ struct HistoryQuery {
     to: Option<i64>,
     /// Wanted number of points; the step is rounded to whole intervals.
     points: Option<i64>,
+    view: Option<String>,
+    revision: Option<u64>,
+    visible_from: Option<i64>,
+    visible_to: Option<i64>,
 }
 
 async fn history(
     State(app): State<App>,
     Query(q): Query<HistoryQuery>,
 ) -> Result<Json<HistoryAnswer>, AppError> {
-    Ok(Json(
-        app.svc.history(&q.sensor, q.from, q.to, q.points).await?,
-    ))
+    let mut answer = app.svc.history(&q.sensor, q.from, q.to, q.points).await?;
+    if let Some(view) = &q.view {
+        let (Some(revision), Some(from), Some(to)) = (q.revision, q.visible_from, q.visible_to)
+        else {
+            return Err(service::Error::BadRequest(
+                "history view requires a revision and range".into(),
+            )
+            .into());
+        };
+        let loaded = (q.from.unwrap_or(answer.from), q.to.unwrap_or(answer.to));
+        app.svc
+            .view_history(view, revision, (from, to), loaded, &mut answer)
+            .await?;
+    }
+    Ok(Json(answer))
+}
+
+#[derive(Deserialize)]
+struct HistoryViewQuery {
+    view: String,
+    revision: u64,
+}
+
+#[derive(Deserialize)]
+struct HistoryRetry {
+    view: String,
+    revision: u64,
+    sensor: String,
+}
+
+async fn retry_history(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(q): Json<HistoryRetry>,
+) -> Result<StatusCode, AppError> {
+    if !same_origin(&headers) {
+        return Ok(StatusCode::FORBIDDEN);
+    }
+    if app
+        .svc
+        .retry_history(&q.view, q.revision, &q.sensor)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Ok(StatusCode::CONFLICT)
+    }
+}
+
+async fn close_history_view(
+    State(app): State<App>,
+    Query(q): Query<HistoryViewQuery>,
+) -> Result<StatusCode, AppError> {
+    app.svc.close_history_view(&q.view, q.revision)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

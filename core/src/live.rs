@@ -56,6 +56,7 @@ pub struct Live {
     pub(crate) history_reads: AtomicU64,
     pub(crate) history_rows: AtomicU64,
     pub(crate) history_errors: AtomicU64,
+    pub(crate) history_deferred: AtomicU64,
     #[cfg(target_vendor = "apple")]
     clock_requests: Mutex<HashMap<String, ClockReply>>,
     pub write_errors: AtomicU64,
@@ -170,6 +171,10 @@ impl Live {
         *self.history_status.write().unwrap() = statuses;
     }
 
+    pub(crate) fn clear_history_status(&self, sensor: &str) {
+        self.history_status.write().unwrap().remove(sensor);
+    }
+
     pub(crate) fn reading_history<'a>(&'a self, sensor: &'a str) -> HistoryRead<'a> {
         let after = self
             .history_status
@@ -195,6 +200,14 @@ impl Live {
 
     pub fn history_supported(&self, sensor: &str) -> Option<bool> {
         self.history_supported.read().unwrap().get(sensor).copied()
+    }
+
+    pub(crate) fn last_seen(&self, sensor: &str) -> Option<f64> {
+        self.latest
+            .read()
+            .unwrap()
+            .get(sensor)
+            .map(|reading| reading.seen)
     }
 
     pub(crate) fn all_history_support(&self) -> HashMap<String, bool> {
@@ -427,6 +440,11 @@ impl Live {
                 "thermopro_history_read_errors_total",
                 "Failed reads of thermometer memory.",
                 &self.history_errors,
+            ),
+            (
+                "thermopro_history_deferred_total",
+                "History attempts deferred to keep live scanning active.",
+                &self.history_deferred,
             ),
         ] {
             family(

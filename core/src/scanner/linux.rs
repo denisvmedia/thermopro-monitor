@@ -17,6 +17,8 @@ use crate::ingestion::{Assignment, Ingestion, Model, Report};
 use crate::model::Reading;
 use crate::{frame, live, memory};
 
+const PREPARED_TARGET_HOLD: Duration = Duration::from_secs(6);
+
 pub async fn run(live: Arc<live::Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
     run_radio(live, adapter, memory, None, None).await;
 }
@@ -134,6 +136,7 @@ async fn scan(
     tracing::info!("scanning on {}", adapter.name());
 
     let mut watch_live = interval(Duration::from_secs(2));
+    let mut prepared_target: Option<(Device, Instant)> = None;
     loop {
         let event = tokio::select! {
             event = events.next() => event.context("discovery stopped")?,
@@ -145,6 +148,12 @@ async fn scan(
                     && let Some(job) = recovery.ready.take()
                 {
                     collector.finish(job, Report::Failed).await;
+                }
+                if prepared_target.as_ref().is_some_and(|(_, heard)| {
+                    now.duration_since(*heard) >= PREPARED_TARGET_HOLD
+                        || recovery.as_ref().is_none_or(|state| state.ready.is_none())
+                }) && let Some((device, _)) = prepared_target.take() {
+                    evict(&adapter, &device).await;
                 }
                 if health.stalled(now) {
                     tracing::warn!("no recent thermometer advertisements; restarting discovery");
@@ -200,23 +209,39 @@ async fn scan(
                     available,
                 )
                 .await;
+            let radio_now = live::now() as i64;
+            if available
+                && recovery.as_ref().is_some_and(|state| {
+                    state.ready.as_ref().is_some_and(|job| {
+                        job.sensor == sensor && job.model == model && job.can_start(radio_now)
+                    })
+                })
+            {
+                // Keep the recently heard target available to BlueZ while
+                // the other thermometers report after the reset.
+                prepared_target = Some((device.clone(), seen));
+            }
+            let radio_now_monotonic = Instant::now();
             let still_ready = match recovery.as_ref() {
                 Some(recovery) => {
                     // The preparation already followed a full stable scan.
                     // Wait for every recently active peer to report again.
                     let prepared = recovery.ready.is_some();
-                    read_deadline = health.protected_read_deadline(Instant::now(), prepared);
+                    read_deadline = health.protected_read_deadline(radio_now_monotonic, prepared);
                     (prepared || ready) && read_deadline.is_some()
                 }
                 None => ready,
             };
-            if still_ready && available {
-                let radio_now = live::now() as i64;
+            if still_ready {
                 match recovery.as_deref_mut() {
                     Some(state) if state.ready.is_some() => {
-                        if state.ready.as_ref().is_some_and(|job| {
-                            job.sensor == sensor && job.model == model && job.can_start(radio_now)
-                        }) {
+                        if prepared_target.as_ref().is_some_and(|(_, heard)| {
+                            radio_now_monotonic.duration_since(*heard) < PREPARED_TARGET_HOLD
+                        }) && state
+                            .ready
+                            .as_ref()
+                            .is_some_and(|job| job.can_start(radio_now))
+                        {
                             state.ready.take().map(|job| Work::Remote {
                                 job,
                                 prepared: true,
@@ -225,12 +250,15 @@ async fn scan(
                             None
                         }
                     }
-                    _ => collector
-                        .take_assignment(&sensor, model, radio_now)
-                        .map(|job| Work::Remote {
-                            job,
-                            prepared: false,
-                        }),
+                    _ if available => {
+                        collector
+                            .take_assignment(&sensor, model, radio_now)
+                            .map(|job| Work::Remote {
+                                job,
+                                prepared: false,
+                            })
+                    }
+                    _ => None,
                 }
             } else {
                 None
@@ -248,7 +276,12 @@ async fn scan(
             }
         };
         let Some(work) = work else {
-            evict(&adapter, &device).await;
+            if prepared_target
+                .as_ref()
+                .is_none_or(|(target, _)| target.address() != address)
+            {
+                evict(&adapter, &device).await;
+            }
             continue;
         };
 
@@ -281,7 +314,15 @@ async fn scan(
                     return Ok(());
                 }
                 let set_clock = *live.thermometer_clock_updates.borrow();
-                let report = match read(&adapter, &device, job.minutes, set_clock, read_deadline)
+                let target = if prepared {
+                    &prepared_target
+                        .as_ref()
+                        .expect("prepared work has a target")
+                        .0
+                } else {
+                    &device
+                };
+                let report = match read(&adapter, target, job.minutes, set_clock, read_deadline)
                     .await
                 {
                     Ok((slots, asked_at)) if slots.len() <= job.minutes as usize => {

@@ -17,11 +17,25 @@ def command(*args, timeout=1.5):
     ).stdout
 
 
+def wait_for_disconnect():
+    deadline = time.monotonic() + 2
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            connected = command("bluetoothctl", "devices", "Connected", timeout=min(remaining, 0.8))
+            if not any(line.startswith("Device ") for line in connected.splitlines()):
+                return
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError("A Bluetooth peripheral is still connected")
+
+
 def controller():
     if sum(line.startswith("Controller ") for line in command("bluetoothctl", "list").splitlines()) != 1:
         raise RuntimeError("Expected one Bluetooth controller")
-    if any(line.startswith("Device ") for line in command("bluetoothctl", "devices", "Connected").splitlines()):
-        raise RuntimeError("A Bluetooth peripheral is still connected")
+    # BlueZ may still be removing a GATT connection after the read ends.
+    # Never reset the radio while a peripheral remains connected.
+    wait_for_disconnect()
     device = CONTROLLER.resolve(strict=True)
     if (device / "driver").resolve() != DRIVER or (device / "reset_method").read_text().split() != ["flr"]:
         raise RuntimeError("The controller does not support the configured reset")

@@ -1012,6 +1012,7 @@ function selectAc(name) {
 async function drawDetail() {
   const box = $("#detail");
   const chosen = state.acs.find((a) => a.name === state.acSel);
+  if (chosen || !state.plan.rooms.some((r) => r.id === state.sel)) closeHistoryView();
   if (chosen) {
     const room = state.plan.rooms.find((r) => r.id === acPlace(chosen.name)?.room);
     box.innerHTML = `<div class="dh"><h2>Air conditioner</h2>${room ? `<span class="seen">${esc(room.name)}</span>` : ""}</div>` + acPanel(chosen);
@@ -1025,6 +1026,7 @@ async function drawDetail() {
   const s = sensors[0], pv = s ? panelView(s) : null;
   let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
   if (!s) {
+    closeHistoryView();
     box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
     return;
   }
@@ -1348,22 +1350,40 @@ function chartSpan(big) {
   return { span, load: [Math.max(0, span[0] - s), Math.min(now, span[1] + s)], points: big ? 2000 : 900 };
 }
 let chartSensor = null, wheelTimer = null;
+const historyView = Array.from(crypto.getRandomValues(new Uint32Array(4)),
+  (part) => part.toString(16).padStart(8, "0")).join("");
+let historyViewRevision = 0, historyViewOpen = false;
+function closeHistoryView() {
+  if (!historyViewOpen) return;
+  historyViewOpen = false;
+  fetch(`api/history/view?view=${historyView}&revision=${++historyViewRevision}`,
+    { cache: "no-store", keepalive: true }).catch(() => {});
+}
+addEventListener("pagehide", closeHistoryView);
 // Fetches and draws every chart on the page: the panel's and, when open,
 // the full-screen one. A newer load wins over one still on its way.
 async function loadCharts(opts = {}) {
   if (!chartSensor) return;
+  const sensor = chartSensor;
   for (const root of document.querySelectorAll(".chart")) {
-    if (opts.only && root !== opts.only) continue;
+    if (!root.isConnected || (opts.only && root !== opts.only)) continue;
     const big = root.classList.contains("big");
     for (const b of root.querySelectorAll(".ranges button")) b.setAttribute("aria-pressed", !chartUI.zoom.length && state.range === b.dataset.r);
     const { span, load, points } = chartSpan(big), req = (root._req = (root._req || 0) + 1);
+    const front = !document.hidden && !state.editing && root.getClientRects().length > 0
+      && root === (document.querySelector(".chartfull .chart") || document.querySelector("#chart"));
+    let view = "";
+    if (front) {
+      historyViewOpen = true;
+      view = `&view=${historyView}&revision=${++historyViewRevision}&visible_from=${Math.floor(span[0])}&visible_to=${Math.ceil(span[1])}`;
+    }
     root._loading = true;
     let data = null;
-    try { data = await getJSON(`api/history?sensor=${encodeURIComponent(chartSensor)}&from=${load[0]}&to=${load[1]}&points=${points}`); } catch {}
-    if (req !== root._req) continue;
+    try { data = await getJSON(`api/history?sensor=${encodeURIComponent(sensor)}&from=${load[0]}&to=${load[1]}&points=${points}${view}`); } catch {}
+    if (!root.isConnected || sensor !== chartSensor || req !== root._req) continue;
     root._loading = false;
     const status = root.querySelector("[data-history-status]");
-    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "Waiting to recover thermometer history…" : "";
+    const message = data?.thermometer_history === "reading" ? "Reading history from the thermometer…" : data?.thermometer_history === "waiting" ? "History recovery queued" : "";
     status.hidden = !message;
     if (status.textContent !== message) status.textContent = message;
     // While the wheel glides, keep its span: the new data only fills in.
@@ -1641,6 +1661,7 @@ function setupEditing() {
   const setEditing = (on) => {
     cancelEdit();
     state.editing = on;
+    if (on) closeHistoryView();
     $(".map").classList.toggle("editing", on);
     $("#edit").setAttribute("aria-pressed", String(on));
     if (!on) $("#layoutOut").style.display = "none";
@@ -2470,7 +2491,10 @@ async function start() {
   }, 15000);
   setInterval(async () => { if (!document.hidden) { try { await loadTimeline(); drawSpark(); } catch {} } }, 300000);
   window.thermopro.ready = true;
-  document.addEventListener("visibilitychange", async () => { if (!document.hidden) { await loadUser(); drawDetail(); } });
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) closeHistoryView();
+    else { await loadUser(); drawDetail(); }
+  });
 }
 start().catch((e) => { $("#status").textContent = "Cannot load: " + e.message; $("#status").classList.add("bad"); });
 </script>

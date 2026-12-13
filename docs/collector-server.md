@@ -87,21 +87,31 @@ the same release when switching modes.
 
 ## How delivery and recovery work
 
-- The collector polls at startup, after adapter recovery, when a sensor first
-  appears or returns after at least two minutes, and on a timer. It reports
-  availability and the model from the Bluetooth name. The server applies its
-  recording policy and checks for gaps. The first job reads up to a day.
-  Later jobs can read up to 28,800 minute slots. The radio performs one GATT
-  read at a time and keeps scanning for other thermometers.
+- The foreground chart asks for recovery only for gaps in its visible range.
+  Extra data requested for scrolling and other history API reads do not
+  schedule Bluetooth connections. Closing, changing or hiding the chart
+  releases its request. The server chooses a recent visible gap for a
+  supported thermometer that the collector can hear.
+- Thermometers send a sequence of recent minutes, starting with the
+  newest. The collector requests enough slots to reach the gap, and the
+  server saves only missing timestamps inside that gap. The chart refreshes
+  as data comes in and can then request the next gap.
+- The radio starts a history connection only after a period of stable
+  live reception. It pauses discovery during the bounded connection to
+  avoid radio stalls on controllers that cannot reliably scan and read at
+  the same time. It resumes discovery immediately after the connection and
+  waits for fresh live samples before another job. The collector also
+  restarts discovery if previously heard thermometers all go silent.
 - The server persists each assignment and its attempt ID before answering. A
-  ten-minute lease bounds the time before retry. The collector only starts a
-  GATT read when the lease has enough time left for its 210-second execution
-  budget. A newer attempt fences off older results. A result delayed in the
-  outbox can still finish its attempt if the server has yet to supersede it.
+  lease bounds the time before retry. The collector only starts a read when
+  it can finish within the lease. A job that has yet to start is released
+  when its gap is no longer visible or its thermometer is unavailable. A
+  result delayed in the outbox can still finish its attempt if the server
+  has yet to supersede it.
 - Recovered slots preserve the time of the request and their indexes, including
-  empty slots. The server stores a checkpoint when the processed window covers
-  the gap. A damaged or interrupted transfer leaves the gap open. The server
-  also distinguishes empty and valid short replies from transfer failures.
+  empty slots. A damaged or interrupted transfer leaves the gap open. The
+  server also distinguishes empty and valid short replies from transfer
+  failures.
 - Live samples use their original observation time and keep it through
   retries. Within a bucket, newer live observations win and live samples
   replace recovered samples. History never marks a sensor newly heard.
@@ -131,8 +141,9 @@ message for retry. The server rejects observations more than two minutes in
 the future or older than the 48-hour retry horizon. Server receipts are kept
 for at least 49 hours.
 
-The spool is limited to 64 MiB of payloads and 48 hours of retention. It
-reserves 1 MiB for a history result. When full, it keeps queued messages and
+The spool is limited to 64 MiB of payloads and 48 hours of retention. History
+leaves 1 MiB of capacity for live samples. Live samples are sent first. When
+full, the spool keeps queued messages and
 counts new observations it cannot queue. Filesystem failures and expiry are
 reported as lost messages. Passive scanning keeps running. The collector
 metrics listener reports `thermopro_collector_spool_messages`,

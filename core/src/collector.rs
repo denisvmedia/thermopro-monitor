@@ -171,6 +171,16 @@ impl Collector {
         Some(assignment)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn yield_history(&self) {
+        let mut radio = self.radio.lock().unwrap();
+        radio.assignment = None;
+        for device in radio.devices.values_mut() {
+            device.history = false;
+        }
+        self.check.notify_one();
+    }
+
     pub async fn finish(&self, assignment: Assignment, report: Report) {
         let id = assignment.attempt_id;
         {
@@ -409,11 +419,9 @@ impl Spool {
         sqlx::query("CREATE INDEX IF NOT EXISTS outbox_created ON outbox (created)")
             .execute(&pool)
             .await?;
-        sqlx::query(
-            "CREATE INDEX IF NOT EXISTS outbox_delivery ON outbox (history DESC, sequence)",
-        )
-        .execute(&pool)
-        .await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS outbox_live_first ON outbox (history, sequence)")
+            .execute(&pool)
+            .await?;
         sqlx::query("CREATE TABLE IF NOT EXISTS outbox_size (slot INTEGER PRIMARY KEY, bytes BIGINT NOT NULL)").execute(&pool).await?;
         sqlx::query("INSERT INTO outbox_size VALUES (1, (SELECT coalesce(sum(length(payload)), 0) FROM outbox))
             ON CONFLICT (slot) DO NOTHING").execute(&pool).await?;
@@ -438,11 +446,11 @@ impl Spool {
             payload.len() <= ingestion::BODY_LIMIT,
             "collector payload exceeds the upload limit"
         );
-        // Keep one full history read's worth of capacity for the single active GATT job.
+        // A queued history result cannot use the space reserved for live samples.
         let limit = if history {
-            MAX_SPOOL_BYTES
-        } else {
             MAX_SPOOL_BYTES - ingestion::BODY_LIMIT as i64
+        } else {
+            MAX_SPOOL_BYTES
         };
         let result = sqlx::query(
             "INSERT INTO outbox (id, created, history, payload)
@@ -469,11 +477,10 @@ impl Spool {
     }
 
     async fn next(&self) -> Result<Option<(Uuid, Vec<u8>)>> {
-        let row: Option<(String, Vec<u8>)> = sqlx::query_as(
-            "SELECT id, payload FROM outbox ORDER BY history DESC, sequence LIMIT 1",
-        )
-        .fetch_optional(&self.pool)
-        .await?;
+        let row: Option<(String, Vec<u8>)> =
+            sqlx::query_as("SELECT id, payload FROM outbox ORDER BY history, sequence LIMIT 1")
+                .fetch_optional(&self.pool)
+                .await?;
         Ok(row
             .map(|(id, body)| Ok::<_, uuid::Error>((Uuid::parse_str(&id)?, body)))
             .transpose()?)
@@ -568,5 +575,34 @@ mod tests {
             [id]
         );
         assert_eq!(spool.size().await.unwrap(), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_live_observation_goes_ahead_of_an_older_history_result() {
+        let temp = tempfile::tempdir().unwrap();
+        let spool = Spool::open(&temp.path().join("spool.db"), "radio")
+            .await
+            .unwrap();
+        let history = Batch {
+            id: Uuid::new_v4(),
+            payload: Payload::History {
+                job_id: Uuid::new_v4(),
+                sensor: "AB01".into(),
+                report: Report::Failed,
+            },
+        };
+        let history_id = history.id;
+        spool.push(history, true, 1000).await.unwrap();
+        let live = Batch {
+            id: Uuid::new_v4(),
+            payload: Payload::Live {
+                readings: Vec::new(),
+            },
+        };
+        let live_id = live.id;
+        spool.push(live, false, 1001).await.unwrap();
+        assert_eq!(spool.next().await.unwrap().unwrap().0, live_id);
+        spool.remove(live_id).await.unwrap();
+        assert_eq!(spool.next().await.unwrap().unwrap().0, history_id);
     }
 }

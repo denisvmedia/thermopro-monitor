@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
+    history_view::{Demand, Gap, Views},
     live::{HistoryStatus, Live},
     memory,
     model::{Reading, Sample},
@@ -22,8 +23,8 @@ pub const BODY_LIMIT: usize = 1024 * 1024;
 pub const RETRY_AGE: i64 = 48 * 3600;
 const FUTURE_SKEW: i64 = 120;
 const RECEIPT_AGE: i64 = RETRY_AGE + 3600;
-const LEASE_SECONDS: i64 = 600;
-const BLE_SECONDS: i64 = 210;
+const LEASE_SECONDS: i64 = 90;
+const BLE_SECONDS: i64 = 30;
 const MAX_SENSORS: usize = 256;
 pub const AVAILABILITY: f64 = 120.0;
 pub const POLL_SECONDS: u64 = 15;
@@ -158,6 +159,8 @@ struct Lease {
     owner: String,
     issued_at: i64,
     requested_gap: i64,
+    #[serde(default)]
+    visible_until: Option<i64>,
     phase: Option<Phase>,
 }
 
@@ -176,7 +179,6 @@ enum Outcome {
 struct Recovery {
     next: i64,
     failures: u32,
-    day_read: bool,
     lease: Option<Lease>,
     #[serde(default)]
     expired_attempt: Option<Lease>,
@@ -189,6 +191,7 @@ pub struct Ingestion {
     store: Arc<Store>,
     live: Arc<Live>,
     interval: i64,
+    views: Views,
     // Both the native app and the server open one owner per main store.
     // Order planning, delivery and forget across concurrent calls.
     order: Mutex<()>,
@@ -200,8 +203,29 @@ impl Ingestion {
             store,
             live,
             interval,
+            views: Views::default(),
             order: Mutex::new(()),
         })
+    }
+
+    pub(crate) fn update_view(
+        &self,
+        view: Uuid,
+        revision: u64,
+        demand: Option<(&str, Gap)>,
+        now: i64,
+    ) {
+        self.views.update(
+            view,
+            revision,
+            demand.filter(|(sensor, _)| normalized(sensor) && self.live.records(sensor)),
+            now,
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn visible_gap(&self, sensor: &str, now: i64) -> Option<Gap> {
+        self.views.demand(now).newest(sensor)
     }
 
     async fn states(&self) -> anyhow::Result<HashMap<String, Recovery>> {
@@ -213,6 +237,7 @@ impl Ingestion {
             .collect()
     }
 
+    #[cfg(target_vendor = "apple")]
     pub(crate) async fn gap(&self, sensor: &str, now: i64) -> anyhow::Result<Option<i64>> {
         let oldest = now - memory::MOST * 60;
         let from = self
@@ -256,6 +281,7 @@ impl Ingestion {
         Ok(())
     }
 
+    #[cfg(target_vendor = "apple")]
     pub(crate) async fn local_history(
         &self,
         sensor: &str,
@@ -285,6 +311,37 @@ impl Ingestion {
         Ok((added, covered))
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn local_visible_history(
+        &self,
+        sensor: &str,
+        started: f64,
+        asked: i64,
+        slots: &[Option<(f64, f64)>],
+        gap: Gap,
+    ) -> anyhow::Result<u64> {
+        let _guard = self.order.lock().await;
+        let cutoff = self.store.forgotten_at(sensor).await?;
+        if cutoff.is_some_and(|at| started <= at) {
+            return Ok(0);
+        }
+        let mut observations = history_rows(sensor, slots, asked, self.interval, cutoff);
+        observations.retain(|row| gap.contains(row.sample.ts));
+        let added = self
+            .store
+            .commit_ingestion(Write {
+                observations,
+                history: true,
+                received_at: crate::live::now() as i64,
+                receipt: None,
+                state: None,
+                checkpoint: None,
+            })
+            .await?;
+        self.live.history_rows.fetch_add(added, Ordering::Relaxed);
+        Ok(added)
+    }
+
     pub async fn poll(&self, owner: &str, poll: Poll, now: i64) -> Result<Jobs, Reject> {
         if poll.devices.len() > MAX_SENSORS
             || poll
@@ -300,6 +357,19 @@ impl Ingestion {
                 .note_history_supported(&device.sensor, device.model.has_history());
         }
         let mut states = self.states().await?;
+        let demand = self.views.demand(now);
+        let available: HashMap<_, _> = poll
+            .devices
+            .iter()
+            .filter(|device| {
+                poll.scanning
+                    && device.history
+                    && device.model.has_history()
+                    && now as f64 - device.seen < AVAILABILITY
+                    && self.live.records(&device.sensor)
+            })
+            .map(|device| (device.sensor.as_str(), device))
+            .collect();
         let mut assignment = None;
         let mut busy = false;
         for (sensor, state) in &mut states {
@@ -313,6 +383,11 @@ impl Ingestion {
                     state.expired_attempt = state.lease.take();
                     failed(state, Outcome::Expired, now);
                     self.save_state(sensor, state, now).await?;
+                } else if lease.visible_until.is_none() {
+                    // Pending assignments from before visible recovery did
+                    // not have a bounded write range.
+                    state.lease = None;
+                    self.save_state(sensor, state, now).await?;
                 } else if let Some(progress) = &poll.progress
                     && progress.attempt_id == lease.assignment.attempt_id
                 {
@@ -321,6 +396,23 @@ impl Ingestion {
                         self.save_state(sensor, state, now).await?;
                     }
                     busy = true;
+                } else if lease.phase.is_none()
+                    && (!available.contains_key(sensor.as_str())
+                        || !lease.assignment.can_start(now)
+                        || !lease.visible_until.is_some_and(|to| {
+                            demand.still_visible(
+                                sensor,
+                                Gap {
+                                    from: lease.requested_gap,
+                                    to,
+                                },
+                            )
+                        }))
+                {
+                    // A job that has not started cannot hold the radio for a
+                    // closed chart or a device that has gone silent.
+                    state.expired_attempt = state.lease.take();
+                    self.save_state(sensor, state, now).await?;
                 } else {
                     busy = true;
                     if poll.scanning && lease.phase.is_none() && lease.assignment.can_start(now) {
@@ -330,23 +422,14 @@ impl Ingestion {
             }
         }
         if poll.scanning && !busy {
-            let mut candidates = poll
-                .devices
-                .into_iter()
-                .filter(|d| {
-                    d.history
-                        && d.model.has_history()
-                        && now as f64 - d.seen < AVAILABILITY
-                        && self.live.records(&d.sensor)
-                })
+            let mut candidates = available
+                .values()
+                .filter_map(|device| demand.newest(&device.sensor).map(|gap| (*device, gap)))
                 .collect::<Vec<_>>();
-            candidates.sort_by_key(|d| {
-                (
-                    states.get(&d.sensor).is_some_and(|s| s.day_read),
-                    d.sensor.clone(),
-                )
+            candidates.sort_by(|(a, ga), (b, gb)| {
+                gb.from.cmp(&ga.from).then_with(|| a.sensor.cmp(&b.sensor))
             });
-            for device in candidates {
+            for (device, gap) in candidates {
                 let state = states.entry(device.sensor.clone()).or_default();
                 if state.next > now
                     || state.lease.is_some()
@@ -358,18 +441,12 @@ impl Ingestion {
                 {
                     continue;
                 }
-                let Some(gap) = self.gap(&device.sensor, now).await? else {
-                    state.next = now + memory::CHECK_AGAIN;
-                    self.save_state(&device.sensor, state, now).await?;
-                    continue;
-                };
-                let (minutes, _) = memory::count(gap, now, !state.day_read);
                 let job = Assignment {
                     job_id: state.retry_job.take().unwrap_or_else(Uuid::new_v4),
                     attempt_id: Uuid::new_v4(),
                     sensor: device.sensor.clone(),
                     model: device.model,
-                    minutes,
+                    minutes: gap.minutes(now),
                     expires_at: now + LEASE_SECONDS,
                 };
                 state.expired_attempt = None;
@@ -377,7 +454,8 @@ impl Ingestion {
                     assignment: job.clone(),
                     owner: owner.to_owned(),
                     issued_at: now,
-                    requested_gap: gap,
+                    requested_gap: gap.from,
+                    visible_until: Some(gap.to),
                     phase: None,
                 });
                 self.save_state(&device.sensor, state, now).await?;
@@ -386,7 +464,7 @@ impl Ingestion {
             }
         }
         self.live.note_collector(poll.scanning, now);
-        self.publish(&states);
+        self.publish(&states, &demand, |sensor| available.contains_key(sensor));
         Ok(Jobs {
             assignment,
             check_after_seconds: POLL_SECONDS,
@@ -407,7 +485,12 @@ impl Ingestion {
         Ok(())
     }
 
-    fn publish(&self, states: &HashMap<String, Recovery>) {
+    fn publish(
+        &self,
+        states: &HashMap<String, Recovery>,
+        demand: &Demand,
+        available: impl Fn(&str) -> bool,
+    ) {
         self.live.set_remote_history_statuses(
             states
                 .iter()
@@ -416,15 +499,8 @@ impl Ingestion {
                         Some(lease) if lease.phase == Some(Phase::Reading) => {
                             HistoryStatus::Reading
                         }
-                        Some(_) => HistoryStatus::Waiting,
-                        None if state
-                            .outcome
-                            .as_ref()
-                            .is_some_and(|result| !matches!(result, Outcome::Complete)) =>
-                        {
-                            HistoryStatus::Waiting
-                        }
-                        None => return None,
+                        _ if available(id) && demand.newest(id).is_some() => HistoryStatus::Waiting,
+                        _ => return None,
                     };
                     Some((id.clone(), status))
                 })
@@ -535,8 +611,13 @@ impl Ingestion {
                     ));
                 }
                 let cutoff = self.store.forgotten_at(&sensor).await?;
+                let gap = Gap {
+                    from: lease.requested_gap,
+                    to: lease
+                        .visible_until
+                        .ok_or(Reject::Conflict("recovery job had no visible range"))?,
+                };
                 let mut observations = Vec::new();
-                let mut checkpoint = None;
                 match report {
                     Report::Decoded { asked_at, slots } => {
                         if !valid_time(asked_at as f64, now, RETRY_AGE)
@@ -552,14 +633,19 @@ impl Ingestion {
                         }
                         observations =
                             history_rows(&sensor, &slots, asked_at, self.interval, cutoff);
-                        if covers(slots.len(), asked_at, lease.requested_gap) {
-                            checkpoint = Some((sensor.clone(), asked_at));
-                            succeeded(state, Outcome::Complete, now + memory::COMPLETE_COOLDOWN);
-                        } else if slots.is_empty() {
+                        observations.retain(|row| gap.contains(row.sample.ts));
+                        if slots.is_empty() {
                             failed(state, Outcome::Empty, now);
+                        } else if observations.len() as i64
+                            == (gap.to - 1).div_euclid(self.interval)
+                                - (gap.from - 1).div_euclid(self.interval)
+                            && !observations.is_empty()
+                        {
+                            succeeded(state, Outcome::Complete, now + memory::PARTIAL_COOLDOWN);
                         } else if slots.len() < lease.assignment.minutes as usize {
-                            state.day_read = true;
                             failed(state, Outcome::Short, now);
+                        } else if observations.is_empty() {
+                            failed(state, Outcome::Empty, now);
                         } else {
                             succeeded(state, Outcome::Partial, now + memory::PARTIAL_COOLDOWN);
                         }
@@ -577,10 +663,10 @@ impl Ingestion {
                         received_at: now,
                         receipt,
                         state: Some((
-                            sensor,
+                            sensor.clone(),
                             serde_json::to_string(state).map_err(anyhow::Error::from)?,
                         )),
-                        checkpoint,
+                        checkpoint: None,
                     })
                     .await?;
                 if failed {
@@ -589,7 +675,7 @@ impl Ingestion {
                     self.live.history_reads.fetch_add(1, Ordering::Relaxed);
                 }
                 self.live.history_rows.fetch_add(added, Ordering::Relaxed);
-                self.publish(&states);
+                self.live.clear_history_status(&sensor);
                 Ok(Ack {
                     added_history_rows: added,
                 })
@@ -611,7 +697,6 @@ fn failed(state: &mut Recovery, outcome: Outcome, now: i64) {
 
 fn succeeded(state: &mut Recovery, outcome: Outcome, next: i64) {
     state.failures = 0;
-    state.day_read = true;
     state.next = next;
     state.outcome = Some(outcome);
     state.lease = None;
@@ -665,6 +750,7 @@ fn history_rows(
         .collect()
 }
 
+#[cfg(target_vendor = "apple")]
 fn covers(slots: usize, asked: i64, gap: i64) -> bool {
     slots != 0 && asked - asked.rem_euclid(60) - (slots as i64 - 1) * 60 <= gap + 60
 }

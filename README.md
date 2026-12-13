@@ -343,7 +343,8 @@ a best-effort basis. These models store up to 20 days of minute readings.
   to disable it, or enable clock writes with `--sync-thermometer-clocks`
   (or `THERMOPRO_SYNC_THERMOMETER_CLOCKS=true`) if a sensor needs them.
 - For a separate Linux Bluetooth host, use the [collector/server setup](docs/collector-server.md).
-  The collector sends live readings and recovered history through the server's
+  The collector prioritizes live readings and recovers gaps in the range shown
+  by the web chart. It sends readings and recovered history through the server's
   private API. The server plans recovery and owns the main database.
 
 [docs/ios-release.md](docs/ios-release.md) tells how to run it on your own

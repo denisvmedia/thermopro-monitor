@@ -170,6 +170,10 @@ impl Live {
         *self.history_status.write().unwrap() = statuses;
     }
 
+    pub(crate) fn clear_history_status(&self, sensor: &str) {
+        self.history_status.write().unwrap().remove(sensor);
+    }
+
     pub(crate) fn reading_history<'a>(&'a self, sensor: &'a str) -> HistoryRead<'a> {
         let after = self
             .history_status

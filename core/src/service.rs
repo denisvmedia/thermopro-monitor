@@ -404,6 +404,47 @@ impl Service {
         })
     }
 
+    /// Record the span shown by a chart, which can be smaller than its loaded
+    /// data. A normal history request never asks the radio to do any work.
+    pub fn view_history(
+        &self,
+        view: &str,
+        revision: u64,
+        visible: (i64, i64),
+        loaded: (i64, i64),
+        answer: &mut HistoryAnswer,
+    ) -> Result<(), Error> {
+        let view = uuid::Uuid::parse_str(view)
+            .map_err(|_| Error::BadRequest("invalid history view".into()))?;
+        let now = now() as i64;
+        let gap = crate::history_view::visible_gap(
+            visible.0.max(loaded.0),
+            visible.1.min(loaded.1),
+            answer.step,
+            self.interval,
+            &answer.points,
+            now,
+        );
+        self.ingestion.update_view(
+            view,
+            revision,
+            gap.map(|gap| (answer.sensor.as_str(), gap)),
+            now,
+        );
+        if gap.is_none() {
+            answer.thermometer_history = None;
+        }
+        Ok(())
+    }
+
+    pub fn close_history_view(&self, view: &str, revision: u64) -> Result<(), Error> {
+        let view = uuid::Uuid::parse_str(view)
+            .map_err(|_| Error::BadRequest("invalid history view".into()))?;
+        self.ingestion
+            .update_view(view, revision, None, now() as i64);
+        Ok(())
+    }
+
     /// All sensors over the same buckets, for the time slider. `hours`
     /// defaults to 24 (at most 24 * 31), `points` to 96.
     /// All sensors over the same buckets, for the time slider: the last

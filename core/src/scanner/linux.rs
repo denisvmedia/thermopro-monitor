@@ -1,14 +1,15 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use anyhow::{Context, bail};
 use bluer::{Adapter, AdapterEvent, Device, DiscoveryFilter, DiscoveryTransport, Session, Uuid};
 use futures::StreamExt;
-use tokio::task::JoinSet;
-use tokio::time::{Duration, sleep, timeout};
+use tokio::time::{Duration, interval, sleep, timeout};
 
-use super::{History, HistoryResult, fill_one, finish_read};
+use super::{History, HistoryResult, finish_read, priority::LiveFirst};
 use crate::collector::Collector;
+use crate::history_view::Gap;
 use crate::ingestion::{Assignment, Ingestion, Model, Report};
 use crate::model::Reading;
 use crate::{frame, live, memory};
@@ -34,29 +35,33 @@ async fn run_radio(
     memory: Option<Arc<Ingestion>>,
     collector: Option<(Arc<Collector>, bool)>,
 ) {
+    let mut health = LiveFirst::new(Instant::now());
+    let mut plan = memory::Plan::default();
     loop {
-        if let Err(e) = scan(
+        let restart = scan(
             &live,
             adapter.as_deref(),
             memory.as_ref(),
             collector.as_ref(),
+            &mut health,
+            &mut plan,
         )
-        .await
-        {
-            tracing::error!("scanner: {e:#}");
-        }
+        .await;
         live.scanning.store(false, Ordering::Relaxed);
         if let Some((collector, _)) = &collector {
             collector.set_adapter(false);
         }
-        // bluetoothd restarts, the adapter resets or powers off: try again.
-        sleep(Duration::from_secs(15)).await;
+        if let Err(e) = restart {
+            tracing::error!("scanner: {e:#}");
+            // bluetoothd restarts, the adapter resets or powers off: try again.
+            sleep(Duration::from_secs(15)).await;
+        }
     }
 }
 
-enum Read {
-    Local(HistoryResult),
-    Remote(Assignment, Report),
+enum Work {
+    Local(Gap),
+    Remote(Assignment),
 }
 
 async fn scan(
@@ -64,6 +69,8 @@ async fn scan(
     adapter: Option<&str>,
     memory: Option<&Arc<Ingestion>>,
     collector: Option<&(Arc<Collector>, bool)>,
+    health: &mut LiveFirst,
+    plan: &mut memory::Plan,
 ) -> anyhow::Result<()> {
     let session = Session::new().await?;
     let adapter = match adapter {
@@ -81,25 +88,23 @@ async fn scan(
         })
         .await?;
     let mut events = adapter.discover_devices().await?;
+    health.started(Instant::now());
     live.scanning.store(true, Ordering::Relaxed);
     if let Some((collector, _)) = collector {
         collector.set_adapter(true);
     }
     tracing::info!("scanning on {}", adapter.name());
 
-    let mut plan = memory::Plan::default();
-    let mut reads = JoinSet::new();
-    let mut reserved: Option<(String, Device, Option<Assignment>)> = None;
+    let mut watch_live = interval(Duration::from_secs(2));
     loop {
         let event = tokio::select! {
-            event = events.next() => match event {
-                Some(event) => event,
-                None => break,
-            },
-            Some(result) = reads.join_next(), if !reads.is_empty() => {
-                if let Some((sensor, device, assignment)) = reserved.take() {
-                    finish(live, &mut plan, &sensor, collector, assignment, result).await;
-                    evict(&adapter, &device).await;
+            event = events.next() => event.context("discovery stopped")?,
+            _ = watch_live.tick() => {
+                let now = Instant::now();
+                if health.stalled(now) {
+                    tracing::warn!("no recent thermometer advertisements; restarting discovery");
+                    health.yielded(now);
+                    return Ok(());
                 }
                 continue;
             }
@@ -107,12 +112,6 @@ async fn scan(
         let AdapterEvent::DeviceAdded(address) = event else {
             continue;
         };
-        if reserved
-            .as_ref()
-            .is_some_and(|(_, device, _)| device.address() == address)
-        {
-            continue;
-        }
         let Ok(device) = adapter.device(address) else {
             continue;
         };
@@ -126,114 +125,93 @@ async fn scan(
             .ok()
             .flatten()
             .unwrap_or_default();
-        if let Some(reading) = frame::decode(&data) {
-            let text = address.to_string();
-            let now = live::now();
-            let sensor = frame::short_id(&text);
-            let rssi = device.rssi().await.ok().flatten();
-            if let Some((collector, history)) = collector {
-                let model = Model::from_advertised_name(&name);
+        let Some(reading) = frame::decode(&data) else {
+            evict(&adapter, &device).await;
+            continue;
+        };
+        let text = address.to_string();
+        let now = live::now();
+        let sensor = frame::short_id(&text);
+        let seen = Instant::now();
+        health.heard(&sensor, seen);
+        let ready = health.can_read(seen);
+        let rssi = device.rssi().await.ok().flatten();
+        let work = if let Some((collector, history)) = collector {
+            let model = Model::from_advertised_name(&name);
+            let available = *history && model.has_history();
+            collector
+                .observe(
+                    Reading {
+                        sensor: sensor.clone(),
+                        name: sensor.clone(),
+                        seen: now,
+                        rssi,
+                        temperature: reading.temperature,
+                        humidity: reading.humidity,
+                        battery: reading.battery,
+                    },
+                    model,
+                    available,
+                )
+                .await;
+            if ready && available {
                 collector
-                    .observe(
-                        Reading {
-                            sensor: sensor.clone(),
-                            name: sensor.clone(),
-                            seen: now,
-                            rssi,
-                            temperature: reading.temperature,
-                            humidity: reading.humidity,
-                            battery: reading.battery,
-                        },
-                        model,
-                        *history && model.has_history(),
-                    )
-                    .await;
-                if *history
-                    && reserved.is_none()
-                    && model.has_history()
-                    && let Some(job) = collector.take_assignment(&sensor, model, now as i64)
-                {
-                    reserved = Some((sensor, device.clone(), Some(job.clone())));
-                    let set_clock = *live.thermometer_clock_updates.borrow();
-                    reads.spawn(async move {
-                        let report = match read(&device, job.minutes, set_clock).await {
-                            Ok((slots, asked_at)) if slots.len() <= job.minutes as usize =>
-                                Report::Decoded { asked_at, slots },
-                            Ok(_) => Report::Failed,
-                            Err(error) => {
-                                tracing::info!(sensor = %job.sensor, "collector history read failed: {error:#}");
-                                Report::Failed
-                            }
-                        };
-                        Read::Remote(job, report)
-                    });
-                    continue;
-                }
-                evict(&adapter, &device).await;
-                continue;
+                    .take_assignment(&sensor, model, now as i64)
+                    .map(Work::Remote)
+            } else {
+                None
             }
+        } else {
             live.hear(&text, reading, rssi, now);
             let supported = memory::remembers(&name);
             live.note_history_supported(&sensor, supported);
-            if let Some(memory) = memory.filter(|_| {
-                reserved.is_none() && supported && live.records(&sensor) && plan.due(&sensor, now)
-            }) {
-                reserved = Some((sensor.clone(), device.clone(), None));
-                let day_first = plan.day_first(&sensor);
-                let live = live.clone();
-                let memory = memory.clone();
-                reads.spawn(async move {
-                    Read::Local(
-                        fill_one(&live, &memory, &sensor, day_first, async |count| {
-                            let set_clock = *live.thermometer_clock_updates.borrow();
-                            read(&device, count, set_clock).await
-                        })
-                        .await,
-                    )
-                });
-                continue;
+            if ready && supported && live.records(&sensor) && plan.due(&sensor, now) {
+                memory
+                    .and_then(|m| m.visible_gap(&sensor, now as i64))
+                    .map(Work::Local)
+            } else {
+                None
             }
+        };
+        let Some(work) = work else {
+            evict(&adapter, &device).await;
+            continue;
+        };
+
+        // This radio can lose reception after a GATT connection overlaps LE
+        // discovery. Time-share it, and give live samples a fresh cycle
+        // before another short archive connection is allowed.
+        drop(events);
+        live.scanning.store(false, Ordering::Relaxed);
+        if let Some((collector, _)) = collector {
+            collector.yield_history();
+            collector.set_adapter(false);
         }
-        evict(&adapter, &device).await;
-    }
-
-    // Let the bounded read disconnect before resetting discovery.
-    live.scanning.store(false, Ordering::Relaxed);
-    if let Some((collector, _)) = collector {
-        collector.set_adapter(false);
-    }
-    if let Some((sensor, device, assignment)) = reserved.take()
-        && let Some(result) = reads.join_next().await
-    {
-        finish(live, &mut plan, &sensor, collector, assignment, result).await;
-        evict(&adapter, &device).await;
-    }
-    bail!("discovery stopped")
-}
-
-async fn finish(
-    live: &live::Live,
-    plan: &mut memory::Plan,
-    sensor: &str,
-    collector: Option<&(Arc<Collector>, bool)>,
-    assignment: Option<Assignment>,
-    result: Result<Read, tokio::task::JoinError>,
-) {
-    match result {
-        Ok(Read::Local(result)) => finish_read(live, plan, sensor, result),
-        Ok(Read::Remote(job, report)) => {
-            if let Some((collector, _)) = collector {
+        match work {
+            Work::Local(gap) => {
+                let m = memory.expect("local history requires local ingestion");
+                let result = read_visible(live, m, &sensor, &adapter, &device, gap).await;
+                finish_read(live, plan, &sensor, result);
+            }
+            Work::Remote(job) => {
+                let (collector, _) = collector.expect("remote history requires a collector");
+                let set_clock = *live.thermometer_clock_updates.borrow();
+                let report = match read(&adapter, &device, job.minutes, set_clock).await {
+                    Ok((slots, asked_at)) if slots.len() <= job.minutes as usize => {
+                        Report::Decoded { asked_at, slots }
+                    }
+                    Ok(_) => Report::Failed,
+                    Err(error) => {
+                        tracing::info!(sensor = %job.sensor, "collector history read failed: {error:#}");
+                        Report::Failed
+                    }
+                };
                 collector.finish(job, report).await;
             }
         }
-        Err(error) => {
-            if let (Some((collector, _)), Some(job)) = (collector, assignment) {
-                tracing::warn!(%error, "collector history task failed");
-                collector.finish(job, Report::Failed).await;
-            } else {
-                finish_read(live, plan, sensor, Err(error.into()));
-            }
-        }
+        health.finished(Instant::now());
+        evict(&adapter, &device).await;
+        return Ok(());
     }
 }
 
@@ -246,24 +224,65 @@ async fn evict(adapter: &Adapter, device: &Device) {
     }
 }
 
-async fn read(device: &Device, count: i64, set_clock: bool) -> anyhow::Result<History> {
-    if timeout(Duration::from_secs(5), device.is_connected())
+async fn read_visible(
+    live: &live::Live,
+    memory: &Ingestion,
+    sensor: &str,
+    adapter: &Adapter,
+    device: &Device,
+    gap: Gap,
+) -> HistoryResult {
+    let started = live::now();
+    let minutes = gap.minutes(started as i64);
+    let mut status = live.reading_history(sensor);
+    let set_clock = *live.thermometer_clock_updates.borrow();
+    let (slots, asked) = read(adapter, device, minutes, set_clock).await?;
+    anyhow::ensure!(
+        !slots.is_empty() && slots.len() <= minutes as usize,
+        "invalid history length"
+    );
+    let added = memory
+        .local_visible_history(sensor, started, asked, &slots, gap)
+        .await?;
+    status.finished(true);
+    // Leave time for the chart to refresh before considering more of its span.
+    Ok(Some((added, false)))
+}
+
+async fn read(
+    adapter: &Adapter,
+    device: &Device,
+    count: i64,
+    set_clock: bool,
+) -> anyhow::Result<History> {
+    // Releasing the stream asks BlueZ to stop discovery asynchronously. A
+    // separate discovery client may keep it active; in that case don't read.
+    timeout(Duration::from_secs(2), async {
+        while adapter.is_discovering().await? {
+            sleep(Duration::from_millis(50)).await;
+        }
+        Ok::<_, bluer::Error>(())
+    })
+    .await
+    .context("Bluetooth discovery did not stop in time")??;
+    if timeout(Duration::from_secs(2), device.is_connected())
         .await
         .context("checking connection")??
     {
         bail!("already connected")
     }
-    let result = async {
-        timeout(Duration::from_secs(45), device.connect())
+    let attempt = async {
+        timeout(Duration::from_secs(14), device.connect())
             .await
             .context("no connection")??;
-        timeout(Duration::from_secs(150), transfer(device, count, set_clock))
-            .await
-            .context("history transfer timed out")?
-    }
-    .await;
+        transfer(device, count, set_clock).await
+    };
+    let result = timeout(Duration::from_secs(20), attempt)
+        .await
+        .context("history exceeded its radio time budget")
+        .and_then(|result| result);
     // Disconnect also cancels a Connect request still outstanding in BlueZ.
-    let _ = timeout(Duration::from_secs(5), device.disconnect()).await;
+    let _ = timeout(Duration::from_secs(3), device.disconnect()).await;
     result
 }
 

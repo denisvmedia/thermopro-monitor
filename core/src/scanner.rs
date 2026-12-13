@@ -10,8 +10,9 @@
 //! temperature in that ID, so a cached device collects entries and the newest
 //! cannot be told apart (see `frame`). After the removal, the next
 //! advertisement brings the device back with exactly one entry. The
-//! Thermometers are connected one at a time for history reads, see `memory`.
-//! Only the device being read stays in BlueZ's cache during its connection.
+//! When a chart requests recovery, the scanner yields discovery for one
+//! short history connection and resumes it before scheduling another read.
+//! The device being read stays in BlueZ's cache during the connection.
 
 #[cfg(target_vendor = "apple")]
 use std::collections::HashMap;
@@ -21,11 +22,14 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_os = "linux"))]
 use std::time::Duration;
 
+#[cfg(not(target_os = "linux"))]
 use crate::ingestion::Ingestion;
 use crate::live::Live;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod priority;
 #[cfg(target_os = "linux")]
 pub use linux::{run, run_collector};
 
@@ -279,7 +283,7 @@ fn finish_read(live: &Live, plan: &mut crate::memory::Plan, sensor: &str, read: 
 
 /// Reads what is missing of one thermometer. Returns how many rows were added and
 /// whether that was all, or `None` when nothing is missing.
-#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+#[cfg(target_vendor = "apple")]
 async fn fill_one(
     live: &Live,
     memory: &Ingestion,

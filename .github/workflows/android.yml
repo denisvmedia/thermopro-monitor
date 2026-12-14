@@ -88,6 +88,8 @@ jobs:
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-avd
     steps:
       - uses: actions/checkout@v5
         with:
@@ -109,8 +111,11 @@ jobs:
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+            -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6 \
+            -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx heatplan-smoke
       - name: Exercise install, native scenes and network on compact and tablet layouts
         run: bash android/scripts/emulator-smoke.sh
       - name: Upload smoke test logs
@@ -122,9 +127,10 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload screenshots of the example home
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: heatplan-android-screenshots
           path: /tmp/heatplan-smoke/screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30

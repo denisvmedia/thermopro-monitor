@@ -206,6 +206,10 @@ ARCHS="arm64 x86_64" bash "$here/scripts/rust.sh"
 cp "$here/ThermoProMonitor/Info.plist" "$work_dir/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$work_dir/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD_NUMBER" "$work_dir/Info.plist"
+if [[ "$target" == mac-app-store && -n "${MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE:-}" ]]; then
+  plutil -replace ITSAppUsesNonExemptEncryption -bool YES "$work_dir/Info.plist"
+  plutil -replace ITSEncryptionExportComplianceCode -string "$MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE" "$work_dir/Info.plist"
+fi
 signing_flags=""
 if [[ "$target" != unsigned ]]; then signing_flags="--timestamp --keychain $keychain"; fi
 xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor \
@@ -255,6 +259,13 @@ PY
 fi
 artifact_base="$output/ThermoPro-Monitor-$APP_VERSION-$APP_BUILD_NUMBER"
 if [[ "$target" == mac-app-store ]]; then
+  if [[ -n "${MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE:-}" ]]; then
+    app_info="$app/Contents/Info.plist"
+    [[ "$(plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool "$app_info")" == true ]] ||
+      fail "the built app is missing the export compliance declaration"
+    [[ "$(plutil -extract ITSEncryptionExportComplianceCode raw -expect string "$app_info")" == "$MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE" ]] ||
+      fail "the built app does not contain the configured export compliance code"
+  fi
   cmp "$app/Contents/embedded.provisionprofile" "$work_dir/profile.provisionprofile" || fail "Xcode did not embed the expected provisioning profile"
   package="$artifact_base-mac-app-store.pkg"
   (umask 022; productbuild --sign "$installer_identity" --keychain "$keychain" --component "$app" /Applications "$package")

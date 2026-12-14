@@ -32,6 +32,7 @@ The CI secrets follow the same layout as stokaro/arcforge.
 | | variable `MAS_BUNDLE_ID` | `uk.vojt.denis.thermopro-monitor` |
 | | variable `MAS_TEAM_ID` | your Team ID, 10 characters |
 | | variable `MAS_APP_ID` | the numeric Apple ID from App Store Connect; needed only for upload |
+| | variable `MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE` | optional code issued by Apple after it approves the export documentation |
 | Repository | `APPLE_CERTIFICATE_BASE64` | Developer ID Application certificate, `.p12`, Base64 |
 | | `APPLE_CERTIFICATE_PASSWORD` | the password of that `.p12` |
 | | `APPLE_SIGNING_IDENTITY` | the certificate's name: `Developer ID Application: <name> (<Team ID>)` |
@@ -248,6 +249,23 @@ Keep the **AppIcon** asset catalog and the copyright entry in
 app's privacy answers, age rating, pricing, and required macOS screenshots in
 App Store Connect. [Apple's Mac screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 
+### Export compliance
+
+HeatPlan uses `rustls` for HTTPS connections to thermopro-monitor servers.
+In App Store Connect, choose **Standard encryption algorithms** because
+the Mac binary includes this TLS implementation. Answer the France question
+according to the countries planned for the release. For distribution in
+France, Apple requires a French encryption declaration for this type of
+encryption. [Apple's encryption documentation requirements](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
+
+After Apple approves the documentation, find its code under
+**App Information → App Encryption Documentation**. Set the
+`MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE` variable in the `mac-app-store`
+GitHub environment. The workflow adds both `ITSAppUsesNonExemptEncryption`
+and `ITSEncryptionExportComplianceCode` before signing and checks the
+values in the built app. Leave the variable unset to complete the
+questionnaire in App Store Connect. [Apple's code instructions](https://developer.apple.com/documentation/bundleresources/information-property-list/itsencryptionexportcompliancecode)
+
 ## Mac App Store release checklist
 
 1. Review the Mac build and check that its source matches the commit you plan
@@ -264,7 +282,7 @@ App Store Connect. [Apple's Mac screenshot sizes](https://developer.apple.com/he
    for Apple to finish processing it. [Apple's upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 4. Open [HeatPlan in App Store Connect](https://appstoreconnect.apple.com/apps/6845429620/distribution)
    and select the draft under **macOS**. Choose the processed build in
-   **Build**, complete any required metadata and export compliance questions,
+   **Build**, complete any required metadata and [export compliance](#export-compliance) questions,
    add the Mac screenshots, and fill in **App Review Information**. Use the
    existing shared **Full version** purchase on this app record.
    [Choose a build](https://developer.apple.com/help/app-store-connect/manage-builds/choose-a-build-to-submit)
@@ -284,7 +302,9 @@ with their private keys in Keychain. Find the identity names with
 
 Run the following from the repository root in Bash. Set the five inputs
 to your local paths and exact identity names. This packages a copy and
-keeps the original build intact.
+keeps the original build intact. If Apple has issued an export compliance
+code, export `MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE` in your local shell
+before running it.
 
 ```bash
 set -euo pipefail
@@ -298,6 +318,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 app="$work/HeatPlan.app"
 ditto "$APP_INPUT" "$app"
+if [[ -n "${MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE:-}" ]]; then
+  plutil -replace ITSAppUsesNonExemptEncryption -bool YES "$app/Contents/Info.plist"
+  plutil -replace ITSEncryptionExportComplianceCode -string "$MAS_ENCRYPTION_EXPORT_COMPLIANCE_CODE" "$app/Contents/Info.plist"
+fi
 cp "$APP_PROFILE" "$app/Contents/embedded.provisionprofile"
 security cms -D -i "$APP_PROFILE" -o "$work/profile.plist"
 python3 - "$work/profile.plist" "$app/Contents/Info.plist" "$work/entitlements.plist" <<'PY'

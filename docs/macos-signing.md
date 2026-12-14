@@ -11,9 +11,9 @@ This guide is for the two ways of giving the app to other people:
   ZIP to a GitHub release. The purchase of the full version works only in an
   app from the App Store, so this one stays the free version.
 
-Both need a paid Apple Developer account. Everything below is done once,
-and then again only when a certificate or key expires (see
-[Renewing](#renewing)).
+Both need a paid Apple Developer account. Once signing is set up, follow the
+[Mac App Store release checklist](#mac-app-store-release-checklist) for each
+release. See [Renewing](#renewing) when a certificate or key expires.
 
 The CI secrets follow the same layout as stokaro/arcforge.
 
@@ -243,19 +243,108 @@ step for failed or interrupted runs.
 
 ### Before the first App Store upload
 
-The app still needs an app icon. Add a complete **AppIcon** set to an asset
-catalog under `macos/ThermoProMonitor`, and set
-`ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in the target settings in
-`macos/project.yml`. XcodeGen must remain the source of the project settings.
-Apple's [icon guide](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
-describes the required image slots. The workflow checks the built app's icon
-resources and copyright metadata before an upload, and then asks Apple's
-validator to check the package.
+Keep the **AppIcon** asset catalog and the copyright entry in
+`macos/project.yml`. The workflow checks for both before uploading. Check the
+app's privacy answers, age rating, pricing, and required macOS screenshots in
+App Store Connect. [Apple's Mac screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 
-The app icon requirement does not prevent a Developer ID build or a store
-package with `upload=false`. Store screenshots, product-page text, privacy
-answers, pricing, and the eventual review submission are completed in App
-Store Connect separately.
+## Mac App Store release checklist
+
+1. Review the Mac build and check that its source matches the commit you plan
+   to release from `main`. If you reuse a universal PR artifact for local
+   packaging, verify that its Git tree is identical to the merged tree.
+2. Run [macOS distribution](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/macos-distribution.yml)
+   on `main` with `target=mac-app-store`, the version on the macOS draft, and
+   `upload=false`. Download the signed `.pkg`. The workflow checks the app
+   signature, the installer signature, and the permissions recorded in the
+   package. See [Pack a checked CI build locally](#pack-a-checked-ci-build-locally)
+   if signing is available in your Mac's Keychain.
+3. Open the `.pkg` in [Transporter](https://apps.apple.com/app/transporter/id1450874784)
+   and choose **Deliver**. If the workflow already uploaded the build, wait
+   for Apple to finish processing it. [Apple's upload guide](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
+4. Open [HeatPlan in App Store Connect](https://appstoreconnect.apple.com/apps/6845429620/distribution)
+   and select the draft under **macOS**. Choose the processed build in
+   **Build**, complete any required metadata and export compliance questions,
+   add the Mac screenshots, and fill in **App Review Information**. Use the
+   existing shared **Full version** purchase on this app record.
+   [Choose a build](https://developer.apple.com/help/app-store-connect/manage-builds/choose-a-build-to-submit)
+5. Choose the release option, then click **Add for Review** and
+   **Submit to App Review**. With manual release, click **Release This Version**
+   after Apple approves the app.
+   [Apple's App Review instructions](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)
+
+### Pack a checked CI build locally
+
+Use the universal `Release` app from the matching CI artifact. Keep its
+original bundle ID and version. Have the matching Mac App Store Connect
+profile and the Apple Distribution and Mac Installer Distribution identities
+with their private keys in Keychain. Find the identity names with
+`security find-identity -v`. The installer identity may be listed as
+`3rd Party Mac Developer Installer`.
+
+Run the following from the repository root in Bash. Set the five inputs
+to your local paths and exact identity names. This packages a copy and
+keeps the original build intact.
+
+```bash
+set -euo pipefail
+APP_INPUT=/absolute/path/to/unpacked/HeatPlan.app
+APP_PROFILE=/absolute/path/to/HeatPlan.provisionprofile
+APP_IDENTITY='Apple Distribution: Organization (TEAMID)'
+INSTALLER_IDENTITY='3rd Party Mac Developer Installer: Organization (TEAMID)'
+PACKAGE=/absolute/path/to/HeatPlan-Mac-App-Store.pkg
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+app="$work/HeatPlan.app"
+ditto "$APP_INPUT" "$app"
+cp "$APP_PROFILE" "$app/Contents/embedded.provisionprofile"
+security cms -D -i "$APP_PROFILE" -o "$work/profile.plist"
+python3 - "$work/profile.plist" "$app/Contents/Info.plist" "$work/entitlements.plist" <<'PY'
+import datetime
+import plistlib
+from pathlib import Path
+import sys
+
+profile_path, info_path, output = map(Path, sys.argv[1:])
+profile = plistlib.loads(profile_path.read_bytes())
+info = plistlib.loads(info_path.read_bytes())
+grant = profile["Entitlements"]
+bundle = info["CFBundleIdentifier"]
+allowed_ids = {f"{prefix}.{bundle}" for prefix in profile["ApplicationIdentifierPrefix"]}
+if grant["com.apple.application-identifier"] not in allowed_ids:
+    raise SystemExit("The App Store profile does not match the app's bundle ID")
+expires = profile["ExpirationDate"].replace(tzinfo=datetime.timezone.utc)
+if expires <= datetime.datetime.now(datetime.timezone.utc):
+    raise SystemExit("The App Store profile has expired")
+if (
+    not {"OSX", "macOS"}.intersection(profile["Platform"])
+    or profile.get("ProvisionedDevices")
+    or profile.get("ProvisionsAllDevices")
+    or grant.get("get-task-allow")
+    or grant.get("com.apple.security.get-task-allow")
+):
+    raise SystemExit("Use a Mac App Store distribution profile")
+entitlements = plistlib.loads(Path("macos/ThermoProMonitor/ThermoProMonitor.entitlements").read_bytes())
+for key in ("com.apple.application-identifier", "com.apple.developer.team-identifier"):
+    entitlements[key] = grant[key]
+output.write_bytes(plistlib.dumps(entitlements))
+PY
+
+chmod -R a+rX,go-w "$app"
+codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
+  --entitlements "$work/entitlements.plist" "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+xcrun lipo -archs "$app/Contents/MacOS/HeatPlan"
+
+(umask 022; productbuild --sign "$INSTALLER_IDENTITY" --component "$app" /Applications "$PACKAGE")
+pkgutil --check-signature "$PACKAGE"
+python3 macos/scripts/check-package-permissions.py "$PACKAGE"
+```
+
+Confirm that `lipo` reports `arm64` and `x86_64`. If macOS asks for Keychain
+access, allow the signing tool to use the installer key. Continue at the
+Transporter step once the local checks pass.
 
 ### Tell App Review about the server mode
 
@@ -296,11 +385,17 @@ readings.
 - **Provisioning profile mismatch:** regenerate the Mac App Store Connect
   profile for this App ID and the same Apple Distribution certificate
   that is stored in `MAS_APP_CERT_P12`.
+- **90255:** the final installer records files or directories as private
+  to their owner. Normalize the copied app with `chmod -R a+rX,go-w "$app"`,
+  sign it, rebuild the installer, and run `check-package-permissions.py` on
+  the signed `.pkg` before delivering it again.
 - **Notarization rejected:** use the submission ID reported by the job to
   inspect the Apple notary log. No distributable artifact is produced
   until notarization and stapling both succeed.
 - **Upload validation failed:** correct the reported app metadata or
-  packaging problem, then run the workflow again with a new build number.
+  packaging problem, then deliver again. Apple allows the same build
+  number when the prior upload failed.
+  [Build upload statuses](https://developer.apple.com/help/app-store-connect/reference/app-uploads/build-upload-statuses/)
 
 ## Renewing
 

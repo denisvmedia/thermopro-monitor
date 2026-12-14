@@ -43,8 +43,8 @@ open "build/xcode/Build/Products/Debug/HeatPlan.app"
 ```
 
 A local build is signed ad hoc and needs no Apple account. The App Store
-and the signed download get the same `Release` build with another signature,
-see `docs/macos-signing.md`.
+and the signed download get the same `Release` build with another signature.
+See the [Mac App Store release checklist](../docs/macos-signing.md#mac-app-store-release-checklist).
 
 The purchase needs the App Store. In a run from Xcode, `ios/HeatPlan.storekit`
 stands in for it, and buying costs nothing. A build started in another way is

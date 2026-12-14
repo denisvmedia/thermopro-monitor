@@ -2,7 +2,7 @@
 set -euo pipefail
 
 logs=/tmp/heatplan-smoke
-mkdir -p "$logs"
+mkdir -p "$logs" "$logs/screenshots"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 "$ANDROID_HOME/emulator/emulator" -avd heatplan-smoke -no-window -no-snapshot   -no-audio -no-boot-anim -gpu swiftshader_indirect >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
@@ -23,6 +23,10 @@ run_tests() {
   adb shell am instrument -w uk.vojt.denis.thermopro.monitor.test/androidx.test.runner.AndroidJUnitRunner |
     tee "$logs/$screen.log"
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log"
+  for image in temperature-portrait.png humidity-landscape.png; do
+    adb exec-out run-as uk.vojt.denis.thermopro.monitor cat "files/$image" > "$logs/screenshots/$screen-$image"
+    test -s "$logs/screenshots/$screen-$image"
+  done
 }
 
 run_tests phone

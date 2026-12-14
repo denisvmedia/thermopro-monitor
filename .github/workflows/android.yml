@@ -30,7 +30,7 @@ concurrency:
 jobs:
   apk:
     name: Debug APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
@@ -50,10 +50,12 @@ jobs:
         with:
           workspaces: . -> android/app/build/cargo
       - name: Install pinned Android build tools
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
       - name: Build and verify the debug APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
       - name: Check APK signatures and 16 KB native library alignment
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -69,3 +71,49 @@ jobs:
           path: android/app/build/outputs/artifact/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload the instrumented tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: android/app/build/outputs/apk/androidTest/debug/*-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    name: Android phone and tablet smoke test
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: /tmp/heatplan-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: /tmp/heatplan-tests
+      - name: Set up Android 16 emulator
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+      - name: Exercise install, native scenes and network on compact and tablet layouts
+        run: bash android/scripts/emulator-smoke.sh
+      - name: Upload smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-smoke-logs
+          path: /tmp/heatplan-smoke/*.log
+          if-no-files-found: ignore

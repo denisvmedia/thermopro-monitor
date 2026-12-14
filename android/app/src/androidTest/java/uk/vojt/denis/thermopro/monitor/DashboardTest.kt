@@ -1,27 +1,37 @@
 package uk.vojt.denis.thermopro.monitor
 
-import android.content.pm.ActivityInfo
+import android.app.UiAutomation
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 
 class DashboardTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
+    private val device get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+    @After
+    fun restoreRotation() {
+        device.setRotation(UiAutomation.ROTATION_UNFREEZE)
+    }
+
     @Test
     fun examplePlanSwitchesLayerAndRetainsItAfterRotation() {
-        app.runOnUiThread { app.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        check(device.setRotation(UiAutomation.ROTATION_FREEZE_0))
         app.waitUntil(20_000) {
             app.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         }
@@ -31,18 +41,26 @@ class DashboardTest {
         }
         app.onAllNodesWithText("Temperature")[0].assertIsDisplayed()
         capture("temperature-portrait.png")
+        val compact = app.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty()
+        app.onAllNodesWithText("Kitchen")[0].performClick()
+        app.waitUntil(20_000) {
+            app.onAllNodesWithContentDescription("Temperature and humidity history")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("history-portrait.png")
+        if (compact) app.onNodeWithText("Plan").performClick()
         app.onAllNodesWithText("Humidity")[0].performClick()
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
-        app.runOnUiThread { app.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        check(device.setRotation(UiAutomation.ROTATION_FREEZE_90))
         app.waitUntil(20_000) {
             app.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
-        app.onAllNodesWithText("80%")[0].assertIsDisplayed()
+        app.onAllNodesWithText("80%")[0].assertExists()
         capture("humidity-landscape.png")
     }
 

@@ -23,7 +23,7 @@ run_tests() {
   adb shell am instrument -w uk.vojt.denis.thermopro.monitor.test/androidx.test.runner.AndroidJUnitRunner |
     tee "$logs/$screen.log"
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log"
-  for image in temperature-portrait.png humidity-landscape.png; do
+  for image in temperature-portrait.png history-portrait.png humidity-landscape.png; do
     adb exec-out run-as uk.vojt.denis.thermopro.monitor cat "files/$image" > "$logs/screenshots/$screen-$image"
     test -s "$logs/screenshots/$screen-$image"
   done

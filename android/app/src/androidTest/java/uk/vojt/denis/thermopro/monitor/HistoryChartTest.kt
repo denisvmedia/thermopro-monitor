@@ -1,9 +1,11 @@
 package uk.vojt.denis.thermopro.monitor
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -44,7 +47,16 @@ class HistoryChartTest {
         assertNotEquals(zoomedPeriod, period())
         chart.performTouchInput { click(center) }
         app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()
+        val beforePinch = period()
+        chart.performTouchInput {
+            pinch(
+                Offset(centerX - width * .12f, centerY), Offset(centerX - width * .34f, centerY),
+                Offset(centerX + width * .12f, centerY), Offset(centerX + width * .34f, centerY),
+            )
+        }
         val selectedPeriod = period()
+        assertNotEquals(beforePinch, selectedPeriod)
+        app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "history-expanded.png")
         app.onNodeWithText("Done").performClick()
         assertEquals(selectedPeriod, period())
         app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()

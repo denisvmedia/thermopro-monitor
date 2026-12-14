@@ -2,10 +2,7 @@ package uk.vojt.denis.thermopro.monitor
 
 import android.app.UiAutomation
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -14,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -40,14 +36,14 @@ class DashboardTest {
             app.onAllNodesWithText("Temperature").fetchSemanticsNodes().isNotEmpty()
         }
         app.onAllNodesWithText("Temperature")[0].assertIsDisplayed()
-        capture("temperature-portrait.png")
+        app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
         val compact = app.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty()
         app.onAllNodesWithText("Kitchen")[0].performClick()
         app.waitUntil(20_000) {
             app.onAllNodesWithContentDescription("Temperature and humidity history")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        capture("history-portrait.png")
+        app.onRoot().saveScreenshot(app.activity.filesDir, "history-portrait.png")
         if (compact) app.onNodeWithText("Plan").performClick()
         app.onAllNodesWithText("Humidity")[0].performClick()
         app.waitUntil(20_000) {
@@ -61,13 +57,6 @@ class DashboardTest {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
         app.onAllNodesWithText("80%")[0].assertExists()
-        capture("humidity-landscape.png")
-    }
-
-    private fun capture(name: String) {
-        val image = app.onRoot().captureToImage().asAndroidBitmap()
-        File(app.activity.filesDir, name).outputStream().use {
-            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
-        }
+        app.onRoot().saveScreenshot(app.activity.filesDir, "humidity-landscape.png")
     }
 }

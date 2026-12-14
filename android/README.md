@@ -1,0 +1,73 @@
+# HeatPlan for Android
+
+HeatPlan is a native Compose app for ThermoPro Bluetooth thermometers. It uses
+the same Rust scene, Bluetooth frame parser, SQLite history, and server
+protocol as the other HeatPlan apps. The first release is a sideloadable test
+APK. It does not need a Google Play account.
+
+## Install a test APK
+
+1. Open a successful [Android APK workflow run](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml).
+2. Download its `heatplan-android-<run number>` artifact and extract the APK.
+   The filename includes the version and build number.
+3. On a phone or tablet, open the APK and allow installation from the app that
+   opened the file when Android asks. With an already authorized USB debugging
+   setup, run `adb install -r HeatPlan-0.1.0-<build>-debug.apk` instead.
+4. Open HeatPlan and choose Bluetooth, your own server, or the example home.
+
+The APK supports Android 8.0 and up on arm64 devices and x86_64 emulators.
+The build checks both ABIs and 16 KB compatibility for every bundled native
+library. Other ABIs are outside the initial device matrix.
+
+GitHub runners use their debug signing keys. If Android rejects an update
+from a different debug key, export anything you need before uninstalling.
+Uninstalling deletes the app's local history. For repeated local testing,
+reuse the Android debug keystore.
+
+## Build locally
+
+Install JDK 17, Rust, Python 3, and the Android SDK command-line tools. On a
+machine with the SDK installed, enter the repository and run:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+cd android
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
+Set `ANDROID_HOME` to the SDK path or set `sdk.dir` in
+`android/local.properties`. The output is `app/build/outputs/apk/debug/app-debug.apk`.
+Gradle builds Rust for the APK's two ABIs and regenerates the Kotlin bindings
+from the same library. Host builds and tests still use the existing Cargo
+entry points. The pinned NDK supports [16 KB devices](https://developer.android.com/guide/practices/page-sizes).
+Android 16 is the current [Google Play target for new phone and tablet apps](https://support.google.com/googleplay/android-developer/answer/11926878).
+
+Run `./gradlew :app:connectedDebugAndroidTest` with an Android device or
+emulator connected. The example home provides a network-free, radio-free
+scene for UI checks. Bluetooth discovery itself requires a physical phone
+and real thermometers.
+
+## Data sources and permissions
+
+- **Bluetooth** uses passive advertisements. No pairing or GATT connections
+  are needed. The Rust core decodes supported ThermoPro packets and keeps
+  measurements in private SQLite storage. Android 12 and later use Nearby
+  devices permission. Older Android versions need Location permission and
+  Location enabled for discovery. HeatPlan does not use readings to determine
+  your physical location. [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
+- **Server** accepts the address of an existing thermopro-monitor instance.
+  Use HTTPS, or explicitly allow HTTP for a private LAN address. The Rust
+  HTTPS client uses the Android trust manager. The server owns its history
+  and floor plan.
+- **Example home** generates sample readings in memory and works without
+  permissions. It can be opened from Settings.
+
+Scanning takes place while HeatPlan is open. It stops when the app leaves
+the foreground. Android may also pause unfiltered scans when the screen is
+off. An always-on thermopro-monitor server is the recommended source for
+continuous history. The APK does not request battery optimization exemptions
+or run a foreground service.
+
+Home data stays local or comes from the server you select. HeatPlan is an
+independent app. ThermoPro is a trademark of its owner.

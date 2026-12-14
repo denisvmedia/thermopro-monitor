@@ -1,0 +1,71 @@
+name: Android APK
+
+on:
+  pull_request:
+    paths:
+      - android/**
+      - ffi/**
+      - core/**
+      - macos/scripts/licenses.py
+      - Cargo.*
+      - .github/workflows/android.yml
+  push:
+    branches: [main]
+    paths:
+      - android/**
+      - ffi/**
+      - core/**
+      - macos/scripts/licenses.py
+      - Cargo.*
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> android/app/build/cargo
+      - name: Install pinned Android build tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+      - name: Build and verify the debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Check APK signatures and 16 KB native library alignment
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          python3 android/scripts/check-apk.py "$apk"
+          mkdir -p android/app/build/outputs/artifact
+          cp "$apk" "android/app/build/outputs/artifact/HeatPlan-0.1.0-${HEATPLAN_ANDROID_VERSION_CODE}-debug.apk"
+      - name: Upload the sideloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: android/app/build/outputs/artifact/*.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -98,6 +98,30 @@ pub fn decode(manufacturer_data: &HashMap<u16, Vec<u8>>) -> Option<Frame> {
     })
 }
 
+/// A single packet from an app-owned BLE scan. Use the ID in the
+/// advertised name when present, as Apple does, or the end of a valid
+/// Bluetooth address, as BlueZ does.
+pub fn decode_advertisement(
+    name: &str,
+    address: &str,
+    manufacturer: u16,
+    data: &[u8],
+) -> Option<(String, Frame)> {
+    if !is_thermometer(name) {
+        return None;
+    }
+    let sensor = id_from_name(name).or_else(|| {
+        let octets: Vec<_> = address.split(':').collect();
+        (octets.len() == 6
+            && octets.iter().all(|octet| {
+                octet.len() == 2 && octet.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }))
+        .then(|| short_id(address))
+    })?;
+    let frame = decode(&HashMap::from([(manufacturer, data.to_vec())]))?;
+    Some((sensor, frame))
+}
+
 /// The ID in an advertised name: `TP358S (A1B2)` -> `A1B2`.
 ///
 /// macOS does not show programs the address of a Bluetooth device, only an

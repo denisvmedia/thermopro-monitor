@@ -32,7 +32,7 @@ pub struct Options {
     pub config: Config,
     /// Record only the sensors in the config.
     pub known_only: bool,
-    /// "local", "none", or the URL of another instance's metrics port.
+    /// "local", "external" for app-owned scanning, "none", or a metrics URL.
     pub scanner: String,
     pub adapter: Option<String>,
     /// Skip automatic history reads from thermometers on the local radio.
@@ -268,11 +268,11 @@ impl Service {
                 }
                 tokio::spawn(scanner::run(svc.live.clone(), o.adapter, recovery));
             }
-            "none" => {}
+            "external" | "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {
                 tokio::spawn(remote::run(svc.live.clone(), url.to_string()));
             }
-            other => bail!("--scanner must be local, none or a URL, not {other:?}"),
+            other => bail!("--scanner must be local, external, none or a URL, not {other:?}"),
         }
         tokio::spawn(crate::aircon::run(svc.aircon.clone()));
         if o.database_url != "none" {

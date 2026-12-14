@@ -21,6 +21,9 @@ use thermopro_core::view::{
     self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
 };
 
+#[cfg(target_os = "android")]
+mod android;
+
 uniffi::setup_scaffolding!();
 
 #[derive(Debug, uniffi::Error)]
@@ -55,6 +58,7 @@ enum Source {
 pub struct Monitor {
     rt: tokio::runtime::Runtime,
     source: Source,
+    app_scanner: bool,
     /// The cookies of a sign-in to the server (see `set_session`), sent
     /// with every request.
     session: Mutex<Option<String>>,
@@ -158,29 +162,63 @@ impl Monitor {
         config_path: Option<String>,
         database_path: String,
     ) -> Result<Arc<Self>, MonitorError> {
-        let config = match config_path.map(PathBuf::from) {
-            Some(p) if p.exists() => Config::load(&p).map_err(failed)?,
-            _ => Config::default(),
+        Self::start_local(config_path, database_path, false)
+    }
+
+    /// The same local history and scenes, with passive BLE advertisements
+    /// delivered by the application's platform scanner.
+    #[uniffi::constructor]
+    pub fn local_with_app_scanner(
+        config_path: Option<String>,
+        database_path: String,
+    ) -> Result<Arc<Self>, MonitorError> {
+        Self::start_local(config_path, database_path, true)
+    }
+
+    /// Updates the discovery status when the OS starts or stops the scan.
+    pub fn set_app_scanning(&self, scanning: bool) {
+        if let Some(svc) = self.app_scanner_service() {
+            svc.live
+                .scanning
+                .store(scanning, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Receives manufacturer data from one advertisement at its reception time.
+    /// The platform supplies an epoch timestamp in milliseconds and the signed
+    /// RSSI in dBm. Pairing and connections are outside this interface.
+    pub fn receive_advertisement(
+        &self,
+        name: String,
+        address: String,
+        manufacturer: u16,
+        data: Vec<u8>,
+        rssi: i16,
+        received_ms: i64,
+    ) -> bool {
+        let Some(svc) = self.app_scanner_service() else {
+            return false;
         };
-        let rt = runtime()?;
-        let svc = rt
-            .block_on(Service::start(Options {
-                database_url: format!("sqlite://{database_path}"),
-                config,
-                known_only: false,
-                scanner: "local".into(),
-                adapter: None,
-                no_thermometer_history: false,
-                sync_thermometer_clocks: false,
-                aircon_url: None,
-                interval: 60,
-            }))
-            .map_err(failed)?;
-        Ok(Arc::new(Monitor {
-            rt,
-            source: Source::Local(svc),
-            session: Mutex::new(None),
-        }))
+        let seen = received_ms as f64 / 1000.0;
+        let age = thermopro_core::live::now() - seen;
+        if !svc.scanning() || !(-2.0..svc.interval as f64).contains(&age) {
+            return false;
+        }
+        let Some((sensor, frame)) =
+            thermopro_core::frame::decode_advertisement(&name, &address, manufacturer, &data)
+        else {
+            return false;
+        };
+        svc.live.merge(thermopro_core::model::Reading {
+            name: sensor.clone(),
+            sensor,
+            temperature: frame.temperature,
+            humidity: frame.humidity,
+            battery: frame.battery,
+            rssi: Some(rssi),
+            seen,
+        });
+        true
     }
 
     /// The example flat with made-up readings, to look at the app without
@@ -193,6 +231,7 @@ impl Monitor {
         Ok(Arc::new(Monitor {
             rt,
             source: Source::Local(svc),
+            app_scanner: false,
             session: Mutex::new(None),
         }))
     }
@@ -255,6 +294,7 @@ impl Monitor {
     pub fn pause(&self) -> Result<(), MonitorError> {
         match &self.source {
             Source::Local(svc) => {
+                self.set_app_scanning(false);
                 svc.live.away.send_replace(true);
                 self.rt.block_on(svc.save()).map_err(failed)
             }
@@ -421,13 +461,11 @@ impl Monitor {
     #[uniffi::constructor]
     pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
         let base = server_address(&url)?;
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .build()
-            .map_err(failed)?;
+        let client = server_client(Duration::from_secs(15))?;
         Ok(Arc::new(Monitor {
             rt: runtime()?,
             source: Source::Server { base, client },
+            app_scanner: false,
             session: Mutex::new(None),
         }))
     }
@@ -529,10 +567,7 @@ pub struct ServerInfo {
 #[uniffi::export]
 pub fn check_server(url: String) -> Result<ServerInfo, MonitorError> {
     let base = server_address(&url)?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(failed)?;
+    let client = server_client(Duration::from_secs(8))?;
     runtime()?.block_on(async {
         let config: ConfigAnswer = checked(&client, &base, "/api/config").await?;
         let sensors: SensorsAnswer = checked(&client, &base, "/api/sensors").await?;
@@ -555,6 +590,25 @@ pub fn check_server(url: String) -> Result<ServerInfo, MonitorError> {
             air_conditioners: ac.enabled.then_some(ac.units.len() as u32),
         })
     })
+}
+
+fn server_client(timeout: Duration) -> Result<reqwest::Client, MonitorError> {
+    let builder = reqwest::Client::builder().timeout(timeout);
+    #[cfg(target_os = "android")]
+    let builder = builder.redirect(reqwest::redirect::Policy::custom(|redirect| {
+        // Only a server explicitly configured with HTTP may use cleartext.
+        // Never follow a redirect from HTTPS or to another cleartext origin.
+        if redirect.url().scheme() == "http"
+            && redirect
+                .previous()
+                .iter()
+                .any(|url| url.origin() != redirect.url().origin())
+        {
+            return redirect.error("Server redirect would use an unapproved HTTP origin");
+        }
+        reqwest::redirect::Policy::default().redirect(redirect)
+    }));
+    builder.build().map_err(failed)
 }
 
 const NOT_OURS: &str =
@@ -724,6 +778,44 @@ fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
 }
 
 impl Monitor {
+    fn start_local(
+        config_path: Option<String>,
+        database_path: String,
+        app_scanner: bool,
+    ) -> Result<Arc<Self>, MonitorError> {
+        let config = match config_path.map(PathBuf::from) {
+            Some(p) if p.exists() => Config::load(&p).map_err(failed)?,
+            _ => Config::default(),
+        };
+        let rt = runtime()?;
+        let svc = rt
+            .block_on(Service::start(Options {
+                database_url: format!("sqlite://{database_path}"),
+                config,
+                known_only: false,
+                scanner: if app_scanner { "external" } else { "local" }.into(),
+                adapter: None,
+                no_thermometer_history: app_scanner,
+                sync_thermometer_clocks: false,
+                aircon_url: None,
+                interval: 60,
+            }))
+            .map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt,
+            source: Source::Local(svc),
+            app_scanner,
+            session: Mutex::new(None),
+        }))
+    }
+
+    fn app_scanner_service(&self) -> Option<&Service> {
+        match &self.source {
+            Source::Local(svc) if self.app_scanner => Some(svc),
+            _ => None,
+        }
+    }
+
     fn with_session(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.session.lock().unwrap().as_deref() {
             Some(c) => req.header("cookie", c),

@@ -1,12 +1,16 @@
 package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -19,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -38,16 +42,26 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal val historyRanges = linkedMapOf(
+    "21600" to "6 hours", "43200" to "12 hours", "86400" to "1 day", "604800" to "7 days",
+    "2592000" to "30 days", "7776000" to "3 months", "15552000" to "6 months",
+    "31536000" to "1 year", "all" to "All time",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit) {
+internal fun Timeline(
+    timeline: JSONObject, index: Int?, range: String, onIndex: (Int?) -> Unit, onRange: (String) -> Unit,
+) {
     val n = timeline.optInt("n")
     val series = timeline.optJSONArray("series").numbers()
-    if (n < 2 || series.none { it != null }) return
-    val selected = (index ?: n - 1).coerceIn(0, n - 1)
+    val hasReadings = n >= 2 && series.any { it != null }
+    val selected = (index ?: n - 1).coerceIn(0, (n - 1).coerceAtLeast(0))
     var slider by remember(selected) { mutableFloatStateOf(selected.toFloat()) }
-    var playing by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(playing, selected, n) {
-        if (playing) {
+    var playing by rememberSaveable(range) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(playing, selected, n, hasReadings) {
+        if (playing && hasReadings) {
             delay(550)
             if (selected < n - 1) onIndex(selected + 1)
             else {
@@ -57,17 +71,42 @@ internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Inside average", style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = {
-                if (!playing && selected == n - 1) onIndex(0)
-                playing = !playing
-            }) { Text(if (playing) "Pause" else "Play") }
-            TextButton(onClick = { playing = false; onIndex(null) }) { Text("Now") }
+        Text("Inside average", style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box {
+                TextButton(
+                    onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "Timeline period" },
+                ) { Text(historyRanges[range] ?: "1 day") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    historyRanges.forEach { (seconds, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            menu = false
+                            playing = false
+                            onRange(seconds)
+                        })
+                    }
+                }
+            }
+            if (hasReadings) {
+                TextButton(onClick = {
+                    if (!playing && selected == n - 1) onIndex(0)
+                    playing = !playing
+                }) { Text(if (playing) "Pause" else "Play") }
+                TextButton(onClick = { playing = false; onIndex(null) }) { Text("Now") }
+            }
+        }
+        if (!hasReadings) {
+            Text("No readings in this period", style = MaterialTheme.typography.labelMedium)
+            return@Column
         }
         val ink = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(42.dp).pointerInput(n, onIndex) {
+            detectTapGestures { point ->
+                playing = false
+                val step = (point.x / size.width * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                onIndex(step.takeIf { it < n - 1 })
+            }
+        }) {
             drawSeries(series, timeline.optDouble("lo"), timeline.optDouble("hi"), ink)
             val x = slider / (n - 1) * size.width
             drawLine(ink.copy(alpha = .7f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())

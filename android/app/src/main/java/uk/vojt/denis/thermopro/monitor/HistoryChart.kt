@@ -68,12 +68,6 @@ import org.json.JSONObject
 private val warm = Color(0xffe7793d)
 private val humid = Color(0xff429fdd)
 private val water = Color(0xff05a886)
-private val ranges = linkedMapOf(
-    "21600" to "6 hours", "43200" to "12 hours", "86400" to "1 day", "604800" to "7 days",
-    "2592000" to "30 days", "7776000" to "3 months", "15552000" to "6 months",
-    "31536000" to "1 year", "all" to "All time",
-)
-
 private class HistoryPlot(private val data: JSONObject) {
     val span = HistorySpan(data.getLong("from"), data.getLong("to"))
     val temperature = data.optJSONArray("temperature").numbers()
@@ -156,9 +150,9 @@ internal fun HistoryChart(
     val content: @Composable (Dp) -> Unit = { height ->
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
-                OutlinedButton(onClick = { menu = true }) { Text(if (dates != null) "Custom dates" else (ranges[range] ?: "1 day")) }
+                OutlinedButton(onClick = { menu = true }) { Text(if (dates != null) "Custom dates" else (historyRanges[range] ?: "1 day")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    ranges.forEach { (seconds, label) ->
+                    historyRanges.forEach { (seconds, label) ->
                         DropdownMenuItem(text = { Text(label) }, onClick = {
                             menu = false
                             dateStart = null

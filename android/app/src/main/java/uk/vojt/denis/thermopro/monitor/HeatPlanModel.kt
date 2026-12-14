@@ -49,6 +49,7 @@ internal data class PlanView(
     val layer: String = "t",
     val selection: String? = null,
     val timelineIndex: Int? = null,
+    val timelineRange: String = "86400",
     val chartRange: String = "86400",
     val fahrenheit: Boolean = false,
     val appearance: Appearance = Appearance.System,
@@ -71,6 +72,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
             layer = saved["layer"] ?: "t",
             selection = saved["selection"],
             timelineIndex = saved["timelineIndex"],
+            timelineRange = saved["timelineRange"] ?: "86400",
             chartRange = saved["chartRange"] ?: "86400",
             fahrenheit = preferences.getBoolean("fahrenheit", false),
             appearance = Appearance.entries.firstOrNull { it.name == preferences.getString("appearance", "") }
@@ -285,6 +287,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                     val request = JSONObject().put("layer", choice.layer)
                         .put("sel", choice.selection)
                         .put("idx", choice.timelineIndex)
+                        .put("span", choice.timelineRange)
                         .put("chart", false)
                         .put("heat_cols", 100)
                         .put("limit", 65535)
@@ -308,6 +311,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     fun select(id: String) = changeView { it.copy(selection = id) }
     fun layer(layer: String) = changeView { it.copy(layer = layer) }
     fun timeline(index: Int?) = changeView { it.copy(timelineIndex = index) }
+    fun timelineRange(range: String) = changeView { it.copy(timelineRange = range, timelineIndex = null) }
     fun range(range: String) = changeView { it.copy(chartRange = range) }
 
     fun fahrenheit(enabled: Boolean) {
@@ -328,6 +332,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         saved["layer"] = current.layer
         saved["selection"] = current.selection
         saved["timelineIndex"] = current.timelineIndex
+        saved["timelineRange"] = current.timelineRange
         saved["chartRange"] = current.chartRange
         viewRefresh?.cancel()
         viewRefresh = viewModelScope.launch { refresh() }

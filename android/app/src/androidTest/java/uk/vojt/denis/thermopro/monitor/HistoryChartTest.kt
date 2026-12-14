@@ -2,6 +2,7 @@ package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
@@ -23,7 +25,11 @@ class HistoryChartTest {
     fun expandedChartSharesZoomAndCursorWithTheSensorCard() {
         app.onNodeWithText("Explore the example home").performClick()
         app.waitUntil(20_000) { app.onAllNodesWithText("Kitchen").fetchSemanticsNodes().isNotEmpty() }
-        app.onAllNodesWithText("Kitchen")[0].performClick()
+        val timeline = app.onNodeWithContentDescription("Timeline period")
+        timeline.performScrollTo().performClick()
+        app.onNodeWithText("7 days").performClick()
+        timeline.assertTextEquals("7 days")
+        app.onAllNodesWithText("Kitchen")[0].performScrollTo().performClick()
         val chartLabel = "Temperature and humidity history"
         app.waitUntil(20_000) { app.onAllNodesWithContentDescription(chartLabel).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText("Open chart").performClick()

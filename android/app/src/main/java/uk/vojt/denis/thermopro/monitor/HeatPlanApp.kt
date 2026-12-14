@@ -121,7 +121,7 @@ internal fun HeatPlanApp(
                             DashboardLayout(
                                 scene, view, page, setPage = { page = it }, select = model::select,
                                 layer = model::layer, timeline = model::timeline, range = model::range,
-                                loadHistory = model::readHistory,
+                                timelineRange = model::timelineRange, loadHistory = model::readHistory,
                             )
                         }
                     } ?: if (state.error == null) {
@@ -139,7 +139,7 @@ internal fun HeatPlanApp(
 private fun DashboardLayout(
     scene: JSONObject, view: PlanView, page: DashboardPage, setPage: (DashboardPage) -> Unit,
     select: (String) -> Unit, layer: (String) -> Unit, timeline: (Int?) -> Unit, range: (String) -> Unit,
-    loadHistory: suspend (String, HistorySpan) -> JSONObject?,
+    timelineRange: (String) -> Unit, loadHistory: suspend (String, HistorySpan) -> JSONObject?,
 ) {
     val detailsState = rememberSaveableStateHolder()
     val history: @Composable (String, String) -> Unit = { sensor, name ->
@@ -156,7 +156,7 @@ private fun DashboardLayout(
                     SensorList(scene, view.selection, select)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange)
                 }
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
                     Details(scene, view, history)
@@ -167,7 +167,7 @@ private fun DashboardLayout(
                 Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange)
                 }
                 Column(Modifier.width(250.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -191,7 +191,7 @@ private fun DashboardLayout(
                         DashboardPage.Plan -> PlanContent(scene, view, { id ->
                             select(id)
                             setPage(DashboardPage.Details)
-                        }, layer, timeline)
+                        }, layer, timeline, timelineRange)
                         DashboardPage.Thermometers -> SensorList(scene, view.selection) { id ->
                             select(id)
                             setPage(DashboardPage.Details)
@@ -207,7 +207,7 @@ private fun DashboardLayout(
 @Composable
 private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
-    layer: (String) -> Unit, timeline: (Int?) -> Unit,
+    layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         scene.optJSONArray("top")?.objects().orEmpty().chunked(2).forEach { row ->
@@ -234,9 +234,7 @@ private fun PlanContent(
             }
         }
         scene.optJSONObject("timeline")?.let { item ->
-            if (item.optJSONArray("series")?.let { series -> (0 until series.length()).any { !series.isNull(it) } } == true) {
-                Section { Timeline(item, view.timelineIndex, timeline) }
-            }
+            Section { Timeline(item, view.timelineIndex, view.timelineRange, timeline, timelineRange) }
         }
     }
 }

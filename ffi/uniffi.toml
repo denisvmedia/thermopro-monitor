@@ -1,0 +1,3 @@
+[bindings.kotlin]
+# Keep generated object cleanup compatible with Android API 26.
+android_cleaner = true

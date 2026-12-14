@@ -128,6 +128,74 @@ async fn one_read_fills_separate_visible_gaps_without_writing_between_them() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn mac_sync_reads_only_the_requested_gaps_still_on_screen() {
+    let ingest = setup().await;
+    ingest.enable_local_sync();
+    ingest.live.note_history_supported(SENSOR, true);
+    ingest.live.merge(reading(SENSOR, NOW as f64, 21.0));
+    let view = Uuid::from_u128(1);
+    let newer = Gap {
+        from: NOW - 180,
+        to: NOW - 120,
+    };
+    let older = Gap {
+        from: NOW - 360,
+        to: NOW - 300,
+    };
+    ingest.update_view(view, 1, Some((SENSOR, vec![newer, older])), NOW);
+
+    assert!(
+        ingest
+            .history_recovery(SENSOR, 2, NOW)
+            .await
+            .unwrap()
+            .can_sync
+    );
+    assert!(!ingest.retry_history(view, 0, SENSOR, NOW).await.unwrap());
+    assert!(!ingest.retry_history(view, 1, "AB03", NOW).await.unwrap());
+    assert!(ingest.retry_history(view, 1, SENSOR, NOW).await.unwrap());
+    assert!(!ingest.retry_history(view, 1, SENSOR, NOW).await.unwrap());
+    // A zoom while the request waits can drop a gap, or expose another one.
+    let outside = Gap {
+        from: NOW - 540,
+        to: NOW - 420,
+    };
+    ingest.update_view(view, 2, Some((SENSOR, vec![older, outside])), NOW + 1);
+    let gaps = ingest.take_local_retry(SENSOR, NOW + 1);
+    assert_eq!(gaps, vec![older]);
+    assert!(ingest.take_local_retry(SENSOR, NOW + 1).is_empty());
+    let added = ingest
+        .local_visible_history(SENSOR, NOW as f64, NOW, &[Some((23.0, 60.0)); 10], &gaps)
+        .await
+        .unwrap();
+    assert_eq!(added, 1);
+    let rows = ingest.store.samples(SENSOR, NOW - 600, 20).await.unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.ts).collect::<Vec<_>>(),
+        [older.from]
+    );
+    ingest
+        .finish_local_retry(SENSOR, Some(added), &gaps, NOW + 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        ingest
+            .history_recovery(SENSOR, 1, NOW + 2)
+            .await
+            .unwrap()
+            .last_result,
+        Some("complete")
+    );
+
+    let later = NOW + MANUAL_RETRY_SECONDS;
+    ingest.update_view(view, 3, Some((SENSOR, vec![outside])), later);
+    assert!(ingest.retry_history(view, 3, SENSOR, later).await.unwrap());
+    ingest.update_view(view, 4, None, later);
+    assert!(ingest.take_local_retry(SENSOR, later).is_empty());
+}
+
 #[tokio::test]
 async fn visible_recovery_commits_only_missing_slots_in_range_even_after_a_retry() {
     let ingest = setup().await;

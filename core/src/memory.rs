@@ -271,6 +271,12 @@ impl Plan {
         self.next.remove(sensor);
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn after_manual_read(&mut self, sensor: &str, now: f64) {
+        let next = self.next.entry(sensor.to_owned()).or_default();
+        *next = next.max(now + PARTIAL_COOLDOWN as f64);
+    }
+
     pub fn day_first(&self, sensor: &str) -> bool {
         !self.day.get(sensor).copied().unwrap_or(false)
     }

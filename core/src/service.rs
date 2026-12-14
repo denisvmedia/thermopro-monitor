@@ -262,6 +262,10 @@ impl Service {
             "local" => {
                 let recovery = (o.database_url != "none" && !o.no_thermometer_history)
                     .then(|| svc.ingestion.clone());
+                #[cfg(target_os = "macos")]
+                if let Some(recovery) = &recovery {
+                    recovery.enable_local_sync();
+                }
                 tokio::spawn(scanner::run(svc.live.clone(), o.adapter, recovery));
             }
             "none" => {}

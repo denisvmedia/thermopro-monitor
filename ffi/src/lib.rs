@@ -28,13 +28,13 @@ uniffi::setup_scaffolding!();
 
 #[derive(Debug, uniffi::Error)]
 pub enum MonitorError {
-    Failed { message: String },
+    Failed { reason: String },
 }
 
 impl std::fmt::Display for MonitorError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let MonitorError::Failed { message } = self;
-        f.write_str(message)
+        let MonitorError::Failed { reason } = self;
+        f.write_str(reason)
     }
 }
 
@@ -42,7 +42,7 @@ impl std::error::Error for MonitorError {}
 
 fn failed(e: impl std::fmt::Display) -> MonitorError {
     MonitorError::Failed {
-        message: format!("{e:#}"),
+        reason: format!("{e:#}"),
     }
 }
 

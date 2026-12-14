@@ -885,7 +885,7 @@ final class Store {
 
     /// Deletes a thermometer's history.
     func forget(_ sensor: String) async throws {
-        guard let monitor else { throw MonitorError.Failed(message: "The app is still starting. Try again in a moment.") }
+        guard let monitor else { throw MonitorError.Failed(reason: "The app is still starting. Try again in a moment.") }
         try await Task.detached { try monitor.forgetSensor(sensor: sensor) }.value
     }
 

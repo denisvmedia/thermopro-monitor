@@ -39,5 +39,6 @@ private fun localHost(host: String): Boolean {
             (first == 172 && second in 16..31) || (first == 169 && second == 254) ||
             (first == 100 && second in 64..127)
     }
-    return name.endsWith(".local") || (parts.size == 1 && name.any(Char::isLetter))
+    return name.endsWith(".local") || name.endsWith(".home.arpa") ||
+        (parts.size == 1 && name.any(Char::isLetter))
 }

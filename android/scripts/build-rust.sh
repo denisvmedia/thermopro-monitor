@@ -21,6 +21,7 @@ build_target() (
   local linker
   linker=$(printf '%s' "$variable" | tr '[:lower:]' '[:upper:]')
   export "CARGO_TARGET_${linker}_LINKER=$bin/$compiler$api-clang"
+  export "CARGO_TARGET_${linker}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
   export ANDROID_NDK_HOME="$ndk"
   export CMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake"
   export ANDROID_ABI="$abi" ANDROID_PLATFORM="android-$api"

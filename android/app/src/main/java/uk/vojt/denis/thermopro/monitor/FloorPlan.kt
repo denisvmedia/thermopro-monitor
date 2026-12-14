@@ -81,6 +81,10 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
     val rooms = scene.optJSONArray("rooms")?.objects().orEmpty()
     val outline = scene.optJSONArray("outline")?.points().orEmpty()
     val pins = scene.optJSONArray("pins")?.objects().orEmpty()
+    val coloredRooms = remember(scene) {
+        scene.optJSONObject("heat")?.optJSONArray("cells")?.objects()
+            ?.mapTo(mutableSetOf()) { it.optString("room") }.orEmpty()
+    }
     val heat = remember(scene) {
         val grid = scene.optJSONObject("heat") ?: return@remember null
         val cols = grid.optInt("cols")
@@ -176,7 +180,7 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
                             IntOffset((label.x - with(density) { 43.dp.toPx() }).roundToInt(),
                                 (label.y - with(density) { yOffset.toPx() }).roundToInt())
                         }.width(86.dp).clickable { select(id) },
-                        color = Color(0xff1d262a),
+                        color = if (id in coloredRooms) Color(0xff1d262a) else boundary,
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         maxLines = 1,

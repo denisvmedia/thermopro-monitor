@@ -1,5 +1,6 @@
 package uk.vojt.denis.thermopro.monitor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -160,6 +161,7 @@ private fun DashboardLayout(
                 }
             }
         } else {
+            BackHandler(enabled = page != DashboardPage.Plan) { setPage(DashboardPage.Plan) }
             Column {
                 PrimaryTabRow(selectedTabIndex = page.ordinal) {
                     DashboardPage.entries.forEach { choice ->
@@ -276,7 +278,8 @@ private fun Details(scene: JSONObject, view: PlanView, range: (String) -> Unit) 
             if (panel.optBoolean("silent")) "Offline · $seen" else seen,
             style = MaterialTheme.typography.labelMedium,
         )
-        Text("${panel.optString("temperature", "–")}° · ${panel.optString("humidity", "–")}",
+        val unit = if (view.fahrenheit) "°F" else "°C"
+        Text("${panel.optString("temperature", "–")}$unit · ${panel.optString("humidity", "–")}",
             style = MaterialTheme.typography.headlineSmall)
         val fields = listOf(
             "Battery" to if (panel.isNull("battery")) "–" else "${panel.optInt("battery")}%",

@@ -27,7 +27,8 @@ reuse the Android debug keystore.
 ## Build locally
 
 Install JDK 17, Rust, Python 3, and the Android SDK command-line tools. On a
-machine with the SDK installed, enter the repository and run:
+Linux host, also install D-Bus development headers and `pkg-config` for the
+host UniFFI generator. With the SDK installed, enter the repository and run:
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -67,7 +68,10 @@ Scanning takes place while HeatPlan is open. It stops when the app leaves
 the foreground. Android may also pause unfiltered scans when the screen is
 off. An always-on thermopro-monitor server is the recommended source for
 continuous history. The APK does not request battery optimization exemptions
-or run a foreground service.
+or run a foreground service. A future opt-in background mode would need a
+user-visible notification and a connected-device foreground service
+started while the app is in use. Doze and vendor battery policies can
+still interrupt collection. [Android foreground services](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device)
 
 Home data stays local or comes from the server you select. HeatPlan is an
 independent app. ThermoPro is a trademark of its owner.

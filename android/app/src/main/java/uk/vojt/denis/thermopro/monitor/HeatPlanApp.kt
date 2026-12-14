@@ -39,9 +39,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,10 +117,13 @@ internal fun HeatPlanApp(
                     )
                     state.error?.let { Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                     state.scene?.let { scene ->
-                        DashboardLayout(
-                            scene, view, page, setPage = { page = it }, select = model::select,
-                            layer = model::layer, timeline = model::timeline, range = model::range,
-                        )
+                        key(state.source, state.address) {
+                            DashboardLayout(
+                                scene, view, page, setPage = { page = it }, select = model::select,
+                                layer = model::layer, timeline = model::timeline, range = model::range,
+                                loadHistory = model::readHistory,
+                            )
+                        }
                     } ?: if (state.error == null) {
                         CircularProgressIndicator(Modifier.padding(24.dp).size(28.dp))
                     } else Unit
@@ -134,7 +139,14 @@ internal fun HeatPlanApp(
 private fun DashboardLayout(
     scene: JSONObject, view: PlanView, page: DashboardPage, setPage: (DashboardPage) -> Unit,
     select: (String) -> Unit, layer: (String) -> Unit, timeline: (Int?) -> Unit, range: (String) -> Unit,
+    loadHistory: suspend (String, HistorySpan) -> JSONObject?,
 ) {
+    val detailsState = rememberSaveableStateHolder()
+    val history: @Composable (String, String) -> Unit = { sensor, name ->
+        detailsState.SaveableStateProvider(sensor) {
+            HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, loadHistory)
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 900.dp) {
             Row(
@@ -147,7 +159,7 @@ private fun DashboardLayout(
                     PlanContent(scene, view, select, layer, timeline)
                 }
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-                    Details(scene, view, range)
+                    Details(scene, view, history)
                 }
             }
         } else if (maxWidth >= 650.dp) {
@@ -160,7 +172,7 @@ private fun DashboardLayout(
                 Column(Modifier.width(250.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SensorList(scene, view.selection, select)
-                    Details(scene, view, range)
+                    Details(scene, view, history)
                 }
             }
         } else {
@@ -184,7 +196,7 @@ private fun DashboardLayout(
                             select(id)
                             setPage(DashboardPage.Details)
                         }
-                        DashboardPage.Details -> Details(scene, view, range)
+                        DashboardPage.Details -> Details(scene, view, history)
                     }
                 }
             }
@@ -264,7 +276,7 @@ private fun SensorList(scene: JSONObject, selected: String?, select: (String) ->
 }
 
 @Composable
-private fun Details(scene: JSONObject, view: PlanView, range: (String) -> Unit) {
+private fun Details(scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit) {
     val panel = scene.optJSONObject("panel")
     if (panel == null) {
         Section { Text("Select a room or thermometer.") }
@@ -296,7 +308,7 @@ private fun Details(scene: JSONObject, view: PlanView, range: (String) -> Unit) 
                 Text(value, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        HistoryChart(scene.optJSONObject("chart"), view.chartRange, range)
+        history(panel.getString("sensor"), panel.optString("name", "Thermometer"))
     }
 }
 

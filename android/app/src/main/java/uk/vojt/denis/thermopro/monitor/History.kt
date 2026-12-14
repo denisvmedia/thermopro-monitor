@@ -1,17 +1,13 @@
 package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +27,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -42,80 +37,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
-
-private val warm = Color(0xffe7793d)
-private val humid = Color(0xff429fdd)
-private val water = Color(0xff05a886)
-private val ranges = linkedMapOf(
-    "21600" to "6 hours", "43200" to "12 hours", "86400" to "1 day",
-    "604800" to "7 days", "2592000" to "30 days", "all" to "All time",
-)
-
-@Composable
-internal fun HistoryChart(chart: JSONObject?, range: String, onRange: (String) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    var cursor by rememberSaveable(range) { mutableStateOf<Int?>(null) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("History", style = MaterialTheme.typography.titleMedium)
-        androidx.compose.foundation.layout.Box {
-            OutlinedButton(onClick = { menu = true }) { Text(ranges[range] ?: "1 day") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                ranges.forEach { (seconds, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onRange(seconds) })
-                }
-            }
-        }
-    }
-    val temperature = chart?.optJSONArray("temperature_line").numbers()
-    val humidity = chart?.optJSONArray("humidity_line").numbers()
-    val moisture = chart?.optJSONArray("water_line").numbers()
-    if (chart == null || (temperature.none { it != null } && humidity.none { it != null })) {
-        Text("No readings in this range", modifier = Modifier.padding(vertical = 14.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-
-    val divider = MaterialTheme.colorScheme.outlineVariant
-    val current = cursor?.coerceIn(0, temperature.lastIndex.coerceAtLeast(0))
-    Canvas(
-        Modifier.fillMaxWidth().height(170.dp)
-            .semantics { contentDescription = "Temperature and humidity history" }
-            .pointerInput(temperature.size, range) {
-                detectTapGestures { point ->
-                    cursor = ((point.x / size.width) * temperature.lastIndex).roundToInt()
-                        .coerceIn(0, temperature.lastIndex)
-                }
-            },
-    ) {
-        repeat(5) { line ->
-            val y = line * size.height / 4
-            drawLine(divider, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-        }
-        drawSeries(temperature, chart.optDouble("lo"), chart.optDouble("hi"), warm)
-        drawSeries(humidity, chart.optDouble("hl"), chart.optDouble("hh"), humid)
-        drawSeries(moisture, chart.optDouble("hl"), chart.optDouble("hh"), water, dashed = true)
-        if (current != null) {
-            val x = current * size.width / temperature.lastIndex.coerceAtLeast(1)
-            drawLine(divider, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
-        }
-    }
-    val label = current?.let { index ->
-        val fraction = index.toDouble() / temperature.lastIndex.coerceAtLeast(1)
-        timeText(chart.optDouble("from") * (1 - fraction) + chart.optDouble("to") * fraction)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label ?: timeText(chart.optDouble("from")), style = MaterialTheme.typography.labelSmall)
-        Text(timeText(chart.optDouble("to")), style = MaterialTheme.typography.labelSmall)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Temperature", color = warm, style = MaterialTheme.typography.labelSmall)
-        Text("Humidity", color = humid, style = MaterialTheme.typography.labelSmall)
-        Text("Water in air", color = water, style = MaterialTheme.typography.labelSmall)
-    }
-    val waterRange = chart.optString("water_range").takeIf { it.isNotBlank() }
-    if (waterRange != null) Text(waterRange, style = MaterialTheme.typography.labelSmall)
-}
 
 @Composable
 internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit) {
@@ -165,20 +86,21 @@ internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit
     }
 }
 
-private fun JSONArray?.numbers(): List<Double?> = if (this == null) emptyList() else
+internal fun JSONArray?.numbers(): List<Double?> = if (this == null) emptyList() else
     (0 until length()).map { optDouble(it).takeIf(Double::isFinite) }
 
-private fun DrawScope.drawSeries(
+internal fun DrawScope.drawSeries(
     values: List<Double?>, lo: Double, hi: Double, color: Color, dashed: Boolean = false,
+    left: Float = 0f, right: Float = size.width,
 ) {
     if (!lo.isFinite() || !hi.isFinite()) return
     val denominator = (hi - lo).takeIf { it > 0 } ?: 1.0
     val path = Path()
     var previous = false
-    val step = size.width / values.lastIndex.coerceAtLeast(1)
+    val step = (right - left) / values.lastIndex.coerceAtLeast(1)
     values.forEachIndexed { index, value ->
         if (value == null) previous = false else {
-            val x = index * step
+            val x = left + index * step
             val y = size.height * (1 - ((value - lo) / denominator).coerceIn(0.0, 1.0)).toFloat()
             if (previous) path.lineTo(x, y)
             else {
@@ -196,5 +118,5 @@ private fun DrawScope.drawSeries(
 
 private val timelineDate = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 
-private fun timeText(seconds: Double): String = if (seconds.isFinite() && seconds > 0)
+internal fun timeText(seconds: Double): String = if (seconds.isFinite() && seconds > 0)
     Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()).format(timelineDate) else "–"

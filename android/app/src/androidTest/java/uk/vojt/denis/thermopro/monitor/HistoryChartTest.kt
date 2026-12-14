@@ -1,0 +1,50 @@
+package uk.vojt.denis.thermopro.monitor
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+
+class HistoryChartTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun expandedChartSharesZoomAndCursorWithTheSensorCard() {
+        app.onNodeWithText("Explore the example home").performClick()
+        app.waitUntil(20_000) { app.onAllNodesWithText("Kitchen").fetchSemanticsNodes().isNotEmpty() }
+        app.onAllNodesWithText("Kitchen")[0].performClick()
+        val chartLabel = "Temperature and humidity history"
+        app.waitUntil(20_000) { app.onAllNodesWithContentDescription(chartLabel).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText("Open chart").performClick()
+        app.onNodeWithText("Kitchen history").assertIsDisplayed()
+        val chart = app.onNodeWithContentDescription(chartLabel)
+        fun period() = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        val initialPeriod = period()
+        app.onNodeWithText("Zoom in").performClick()
+        assertNotEquals(initialPeriod, period())
+        val zoomedPeriod = period()
+        chart.performTouchInput { swipeRight() }
+        assertNotEquals(zoomedPeriod, period())
+        chart.performTouchInput { click(center) }
+        app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()
+        val selectedPeriod = period()
+        app.onNodeWithText("Done").performClick()
+        assertEquals(selectedPeriod, period())
+        app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()
+        app.onNodeWithText("1 day").performClick()
+        app.onNodeWithText("Choose dates…").performClick()
+        app.onNodeWithText("Show dates").assertIsDisplayed()
+        app.onNodeWithText("Cancel").performClick()
+    }
+}

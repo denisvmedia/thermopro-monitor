@@ -285,7 +285,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                     val request = JSONObject().put("layer", choice.layer)
                         .put("sel", choice.selection)
                         .put("idx", choice.timelineIndex)
-                        .put("range", choice.chartRange)
+                        .put("chart", false)
                         .put("heat_cols", 100)
                         .put("limit", 65535)
                         .put("fahrenheit", choice.fahrenheit)
@@ -295,6 +295,13 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                     updates.update { it.copy(error = e.message ?: "Could not load readings.") }
                 }
             }
+        }
+    }
+
+    suspend fun readHistory(sensor: String, span: HistorySpan): JSONObject? = withContext(Dispatchers.IO) {
+        nativeLock.withLock {
+            monitor?.chart(sensor, span.from, span.to, 300L)
+                ?.takeUnless { it == "null" }?.let(::JSONObject)
         }
     }
 

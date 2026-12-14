@@ -151,14 +151,18 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
 
     fun exportPlan(uri: Uri) {
         if (state.value.source == DataSource.Server) return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             nativeLock.withLock {
                 val message = try {
-                    val bytes = readPlan() ?: "{}".toByteArray()
-                    val resolver = getApplication<Application>().contentResolver
-                    requireNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the destination." }
-                        .use { it.write(bytes) }
+                    withContext(Dispatchers.IO) {
+                        val bytes = readPlan() ?: "{}".toByteArray()
+                        val resolver = getApplication<Application>().contentResolver
+                        requireNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the destination." }
+                            .use { it.write(bytes) }
+                    }
                     "Plan exported."
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     e.message ?: "Could not export the plan."
                 }
@@ -201,23 +205,24 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         updates.update { it.copy(connecting = true, connectionError = null) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    nativeLock.withLock {
+                nativeLock.withLock {
+                    val address = withContext(Dispatchers.IO) {
                         val (next, address) = create()
                         val previous = monitor
                         monitor = next
                         runCatching { previous?.pause() }
                         previous?.close()
-                        updates.value = Dashboard(
-                            source = source,
-                            address = address,
-                            allowLocalHttp = address.startsWith("http://", ignoreCase = true),
-                            connecting = true,
-                        )
                         if (source != DataSource.Demo) {
                             preferences.edit().putString("source", source.name).putString("server", address).apply()
                         }
+                        address
                     }
+                    updates.value = Dashboard(
+                        source = source,
+                        address = address,
+                        allowLocalHttp = address.startsWith("http://", ignoreCase = true),
+                        connecting = true,
+                    )
                 }
                 updateScan()
                 refresh()
@@ -249,10 +254,12 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         updateScan()
         poll?.cancel()
         poll = null
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             nativeLock.withLock {
                 try {
-                    monitor?.pause()
+                    withContext(Dispatchers.IO) { monitor?.pause() }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     updates.update { it.copy(error = e.message ?: "Could not save local history.") }
                 }
@@ -277,11 +284,12 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     private suspend fun refresh() {
-        withContext(Dispatchers.IO) {
-            nativeLock.withLock {
-                val current = monitor ?: return@withLock
-                val choice = view.value
-                try {
+        nativeLock.withLock {
+            val current = monitor ?: return@withLock
+            val choice = view.value
+            try {
+                // Keep native I/O off the UI thread and publish the result on the ViewModel's dispatcher.
+                val scene = withContext(Dispatchers.IO) {
                     val request = JSONObject().put("layer", choice.layer)
                         .put("sel", choice.selection)
                         .put("idx", choice.timelineIndex)
@@ -289,11 +297,13 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                         .put("heat_cols", 100)
                         .put("limit", 65535)
                         .put("fahrenheit", choice.fahrenheit)
-                    val scene = JSONObject(current.scene(request.toString()))
-                    if (view.value == choice) updates.update { it.copy(scene = scene, error = null) }
-                } catch (e: Exception) {
-                    updates.update { it.copy(error = e.message ?: "Could not load readings.") }
+                    JSONObject(current.scene(request.toString()))
                 }
+                if (view.value == choice) updates.update { it.copy(scene = scene, error = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (view.value == choice) updates.update { it.copy(error = e.message ?: "Could not load readings.") }
             }
         }
     }

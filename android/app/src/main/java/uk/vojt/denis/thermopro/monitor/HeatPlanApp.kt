@@ -1,6 +1,8 @@
 package uk.vojt.denis.thermopro.monitor
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -335,6 +337,12 @@ private fun SettingsDialog(state: Dashboard, view: PlanView, model: HeatPlanMode
     var address by rememberSaveable { mutableStateOf(state.address) }
     var localHttp by rememberSaveable { mutableStateOf(state.allowLocalHttp) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
+    val importPlan = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(model::importPlan)
+    }
+    val exportPlan = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(model::exportPlan)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Settings") },
@@ -356,6 +364,16 @@ private fun SettingsDialog(state: Dashboard, view: PlanView, model: HeatPlanMode
                 state.connectionError?.let { Problem(it) }
                 if (state.source == DataSource.Server && state.address.isNotBlank()) {
                     Text("Connected to ${state.address}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (state.source != DataSource.Server) {
+                    Text("Floor plan", style = MaterialTheme.typography.titleSmall)
+                    Row {
+                        TextButton(onClick = { importPlan.launch(arrayOf("application/json", "text/plain")) },
+                            enabled = !state.connecting) { Text("Import JSON") }
+                        TextButton(onClick = { exportPlan.launch("HeatPlan.json") },
+                            enabled = !state.connecting) { Text("Export JSON") }
+                    }
+                    state.fileMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
                 Text("Appearance", style = MaterialTheme.typography.titleSmall)
                 Appearance.entries.forEach { choice ->

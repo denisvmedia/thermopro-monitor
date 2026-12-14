@@ -2,10 +2,14 @@ package uk.vojt.denis.thermopro.monitor
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
+import android.util.AtomicFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.thermopro_ffi.Monitor
 import uniffi.thermopro_ffi.checkServer
+import uniffi.thermopro_ffi.checkConfig
 
 internal enum class DataSource { Bluetooth, Server, Demo }
 internal enum class Appearance { System, Light, Dark }
@@ -35,6 +40,7 @@ internal data class Dashboard(
     val scene: JSONObject? = null,
     val error: String? = null,
     val connectionError: String? = null,
+    val fileMessage: String? = null,
     val connecting: Boolean = false,
     val scan: ScanState = ScanState.Stopped,
 )
@@ -52,7 +58,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val database = File(application.filesDir, "history.db")
-    private val config = File(application.filesDir, "config.json")
+    private val config = AtomicFile(File(application.filesDir, "config.json"))
     private val nativeLock = Mutex()
     private var monitor: Monitor? = null
     private var foreground = false
@@ -98,7 +104,84 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun useBluetooth() = changeSource(DataSource.Bluetooth) {
-        Monitor.localWithAppScanner(config.absolutePath, database.absolutePath) to ""
+        openBluetooth() to ""
+    }
+
+    private fun openBluetooth(): Monitor {
+        // Finish AtomicFile recovery before Rust opens the base file on its own.
+        try {
+            config.openRead().close()
+        } catch (_: FileNotFoundException) {
+            // A new installation, with no imported floor plan yet.
+        }
+        return Monitor.localWithAppScanner(config.baseFile.absolutePath, database.absolutePath)
+    }
+
+    fun importPlan(uri: Uri) {
+        if (state.value.source == DataSource.Server) return
+        changeSource(DataSource.Bluetooth) {
+            val resolver = getApplication<Application>().contentResolver
+            val bytes = requireNotNull(resolver.openInputStream(uri)) { "Could not open the plan." }.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var read = input.read(buffer)
+                while (read >= 0) {
+                    require(output.size() + read <= 4 * 1024 * 1024) { "The plan exceeds 4 MB." }
+                    output.write(buffer, 0, read)
+                    read = input.read(buffer)
+                }
+                output.toByteArray()
+            }
+            checkConfig(bytes.toString(Charsets.UTF_8))
+            val backup = readPlan()
+            monitor?.pause()
+            try {
+                writePlan(bytes)
+                openBluetooth() to ""
+            } catch (error: Exception) {
+                try {
+                    if (backup == null) config.delete() else writePlan(backup)
+                } catch (restore: Exception) {
+                    error.addSuppressed(restore)
+                }
+                throw error
+            }
+        }
+    }
+
+    fun exportPlan(uri: Uri) {
+        if (state.value.source == DataSource.Server) return
+        viewModelScope.launch(Dispatchers.IO) {
+            nativeLock.withLock {
+                val message = try {
+                    val bytes = readPlan() ?: "{}".toByteArray()
+                    val resolver = getApplication<Application>().contentResolver
+                    requireNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the destination." }
+                        .use { it.write(bytes) }
+                    "Plan exported."
+                } catch (e: Exception) {
+                    e.message ?: "Could not export the plan."
+                }
+                updates.update { it.copy(fileMessage = message) }
+            }
+        }
+    }
+
+    private fun readPlan(): ByteArray? = try {
+        config.readFully()
+    } catch (_: FileNotFoundException) {
+        null
+    }
+
+    private fun writePlan(bytes: ByteArray) {
+        val output = config.startWrite()
+        try {
+            output.write(bytes)
+            config.finishWrite(output)
+        } catch (e: Exception) {
+            config.failWrite(output)
+            throw e
+        }
     }
 
     fun showDemo() = changeSource(DataSource.Demo) {
@@ -142,6 +225,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                 throw e
             } catch (e: Exception) {
                 updates.update { it.copy(connectionError = e.message ?: "Could not open this data source.") }
+                updateScan()
             } finally {
                 updates.update { it.copy(connecting = false) }
             }

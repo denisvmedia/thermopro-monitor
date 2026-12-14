@@ -49,6 +49,13 @@ emulator connected. The example home provides a network-free, radio-free
 scene for UI checks. Bluetooth discovery itself requires a physical phone
 and real thermometers.
 
+## Bring your floor plan
+
+In Settings, choose **Import JSON** and select an existing HeatPlan floor plan.
+The shared Rust parser validates the file before Bluetooth mode opens it.
+**Export JSON** saves your local plan through Android's document picker.
+A server's configuration is managed on that server.
+
 ## Data sources and permissions
 
 - **Bluetooth** uses passive advertisements. No pairing or GATT connections

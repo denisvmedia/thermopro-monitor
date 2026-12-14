@@ -226,6 +226,9 @@ architectures=$(lipo -archs "$app/Contents/MacOS/HeatPlan")
 # The signing files need a private umask. The exported app and its archive
 # must be readable by the user who installs them.
 chmod -R a+rX,go-w "$app"
+if [[ "$target" == mac-app-store ]]; then
+  xattr -rsd com.apple.quarantine "$app"
+fi
 codesign --verify --deep --strict --verbose=2 "$app"
 # Exercise these commands in PR builds too; ad-hoc signatures have no
 # certificate chain, so only distribution builds check its contents below.
@@ -256,7 +259,7 @@ if [[ "$target" == mac-app-store ]]; then
   package="$artifact_base-mac-app-store.pkg"
   (umask 022; productbuild --sign "$installer_identity" --keychain "$keychain" --component "$app" /Applications "$package")
   pkgutil --check-signature "$package"
-  python3 "$here/scripts/check-package-permissions.py" "$package"
+  python3 "$here/scripts/check-app-store-package.py" "$package"
   if [[ "$upload" == true ]]; then
     python3 - "$app" <<'PY'
 import pathlib, plistlib, sys

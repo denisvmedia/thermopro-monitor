@@ -256,8 +256,8 @@ App Store Connect. [Apple's Mac screenshot sizes](https://developer.apple.com/he
 2. Run [macOS distribution](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/macos-distribution.yml)
    on `main` with `target=mac-app-store`, the version on the macOS draft, and
    `upload=false`. Download the signed `.pkg`. The workflow checks the app
-   signature, the installer signature, and the permissions recorded in the
-   package. See [Pack a checked CI build locally](#pack-a-checked-ci-build-locally)
+   signature, the installer signature, and the permissions and quarantine
+   attributes in the package. See [Pack a checked CI build locally](#pack-a-checked-ci-build-locally)
    if signing is available in your Mac's Keychain.
 3. Open the `.pkg` in [Transporter](https://apps.apple.com/app/transporter/id1450874784)
    and choose **Deliver**. If the workflow already uploaded the build, wait
@@ -332,6 +332,7 @@ output.write_bytes(plistlib.dumps(entitlements))
 PY
 
 chmod -R a+rX,go-w "$app"
+xattr -rsd com.apple.quarantine "$app"
 codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
   --entitlements "$work/entitlements.plist" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
@@ -339,7 +340,7 @@ xcrun lipo -archs "$app/Contents/MacOS/HeatPlan"
 
 (umask 022; productbuild --sign "$INSTALLER_IDENTITY" --component "$app" /Applications "$PACKAGE")
 pkgutil --check-signature "$PACKAGE"
-python3 macos/scripts/check-package-permissions.py "$PACKAGE"
+python3 macos/scripts/check-app-store-package.py "$PACKAGE"
 ```
 
 Confirm that `lipo` reports `arm64` and `x86_64`. If macOS asks for Keychain
@@ -387,8 +388,13 @@ readings.
   that is stored in `MAS_APP_CERT_P12`.
 - **90255:** the final installer records files or directories as private
   to their owner. Normalize the copied app with `chmod -R a+rX,go-w "$app"`,
-  sign it, rebuild the installer, and run `check-package-permissions.py` on
+  sign it, rebuild the installer, and run `check-app-store-package.py` on
   the signed `.pkg` before delivering it again.
+- **91109:** a file in the installer has the `com.apple.quarantine` extended
+  attribute. Remove it from the copied release bundle with
+  `xattr -rsd com.apple.quarantine "$app"` after embedding the provisioning
+  profile. Re-sign the app, rebuild the installer, and run the same package
+  check. [Apple's quarantine requirement](https://developer.apple.com/support/upcoming-requirements/requirement-20250218a)
 - **Notarization rejected:** use the submission ID reported by the job to
   inspect the Apple notary log. No distributable artifact is produced
   until notarization and stapling both succeed.

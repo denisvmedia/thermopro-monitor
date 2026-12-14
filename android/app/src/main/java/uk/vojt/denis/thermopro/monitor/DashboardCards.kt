@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -115,8 +118,8 @@ internal fun MapLayerControl(layer: String, onSelected: (String) -> Unit) {
 internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
     val percent = panel.optString("humidity", "–")
     val humidity = percent.removeSuffix("%").toIntOrNull()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetricCard("Temperature", R.drawable.ic_dashboard_temperature, Modifier.weight(1f)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MetricCard("Temperature", R.drawable.ic_dashboard_temperature, Modifier.weight(1f).fillMaxHeight()) {
             val reading = panel.optString("temperature", "–")
             val unit = if (fahrenheit) "°F" else "°C"
             Text(if (reading == "–") reading else "$reading$unit", style = MaterialTheme.typography.headlineSmall,
@@ -125,7 +128,7 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        MetricCard("Humidity", R.drawable.ic_dashboard_humidity, Modifier.weight(1f)) {
+        MetricCard("Humidity", R.drawable.ic_dashboard_humidity, Modifier.weight(1f).fillMaxHeight()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (humidity != null) {
                     val accent = if (humidity in 40..60) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary

@@ -212,7 +212,7 @@ private fun PlanContent(
             }
             scene.optJSONObject("timeline")?.let { item ->
                 if (item.optJSONArray("series")?.let { series -> (0 until series.length()).any { !series.isNull(it) } } == true) {
-                    Timeline(item, view.timelineIndex, timeline)
+                    Timeline(item, scene.optJSONObject("legend"), view.timelineIndex, timeline)
                 }
             }
             PlanLegend(scene)

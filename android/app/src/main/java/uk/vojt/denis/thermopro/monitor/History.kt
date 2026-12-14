@@ -2,6 +2,7 @@ package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,12 +36,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -126,7 +131,7 @@ internal fun HistoryChart(chart: JSONObject?, range: String, onRange: (String) -
 }
 
 @Composable
-internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit) {
+internal fun Timeline(timeline: JSONObject, legend: JSONObject?, index: Int?, onIndex: (Int?) -> Unit) {
     val n = timeline.optInt("n")
     val series = timeline.optJSONArray("series").numbers()
     if (n < 2 || series.none { it != null }) return
@@ -156,40 +161,19 @@ internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit
                 modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f)) {
-            val low = timeline.optDouble("lo")
-            val high = timeline.optDouble("hi")
-            Canvas(Modifier.fillMaxWidth().height(38.dp)
-                .semantics { contentDescription = "Inside average" }
-                .pointerInput(n, onIndex) {
-                    detectTapGestures { point ->
-                        playing = false
-                        val step = (point.x / size.width * (n - 1)).roundToInt().coerceIn(0, n - 1)
-                        onIndex(step.takeIf { it < n - 1 })
-                    }
-                }) {
-                val span = (high - low).takeIf { it.isFinite() && it > 0 } ?: 1.0
-                val step = size.width / n
-                val barWidth = (step * .82f).coerceAtLeast(.5f)
-                series.forEachIndexed { index, value ->
-                    if (value != null) {
-                        val level = ((value - low) / span).takeIf(Double::isFinite)?.coerceIn(0.0, 1.0) ?: 0.0
-                        val height = size.height * (.13f + .87f * level.toFloat())
-                        drawRoundRect(ink.copy(alpha = if (index <= slider) .8f else .3f),
-                            Offset(step * index, size.height - height), Size(barWidth, height), CornerRadius(1.dp.toPx()))
-                    }
-                }
-                val x = slider / (n - 1) * size.width
-                drawLine(muted, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-            }
-            Slider(
-                value = slider, valueRange = 0f..(n - 1).toFloat(),
-                onValueChange = { playing = false; slider = it },
-                onValueChangeFinished = { onIndex(slider.roundToInt().takeIf { it < n - 1 }) },
-                modifier = Modifier.height(30.dp).semantics { contentDescription = "Floor plan history time" },
+            val colors = remember(legend) { legendStops(legend) }
+            val scaleFrom = legend?.optString("min")?.trimEnd('°', '%')?.toDoubleOrNull()
+            val scaleTo = legend?.optString("max")?.trimEnd('°', '%')?.toDoubleOrNull()
+            TimelineBars(
+                timeline, series, slider, colors, scaleFrom, scaleTo,
+                onPreview = { playing = false; slider = it },
+                onCommit = { onIndex(slider.roundToInt().takeIf { it < n - 1 }) },
+                onCancel = { slider = selected.toFloat() },
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(timeText(timeline.optDouble("from") + slider * timeline.optDouble("step")),
+                Text(if (index == null && slider == (n - 1).toFloat()) "24 h ago"
+                    else timeText(timeline.optDouble("from") + slider * timeline.optDouble("step")),
                     style = MaterialTheme.typography.labelSmall, color = muted)
                 if (index == null && slider == (n - 1).toFloat()) {
                     Text("Now", style = MaterialTheme.typography.labelSmall, color = muted)
@@ -199,6 +183,65 @@ internal fun Timeline(timeline: JSONObject, index: Int?, onIndex: (Int?) -> Unit
             }
         }
     }
+}
+
+@Composable
+private fun TimelineBars(
+    timeline: JSONObject, series: List<Double?>, position: Float, colors: List<Pair<Float, Color>>,
+    scaleFrom: Double?, scaleTo: Double?, onPreview: (Float) -> Unit, onCommit: () -> Unit, onCancel: () -> Unit,
+) {
+    val last = (timeline.optInt("n") - 1).toFloat()
+    val low = timeline.optDouble("lo")
+    val span = (timeline.optDouble("hi") - low).takeIf { it.isFinite() && it > 0 } ?: 1.0
+    val ink = MaterialTheme.colorScheme.primary
+    val marker = MaterialTheme.colorScheme.onSurface
+    val preview by rememberUpdatedState(onPreview)
+    val commit by rememberUpdatedState(onCommit)
+    val cancel by rememberUpdatedState(onCancel)
+    fun at(x: Float, width: Int) = (x / width.coerceAtLeast(1) * last).coerceIn(0f, last)
+    Canvas(Modifier.fillMaxWidth().height(48.dp)
+        .semantics {
+            contentDescription = "Floor plan history time"
+            progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..last, steps = (last.toInt() - 1).coerceAtLeast(0))
+            setProgress { value ->
+                preview(value.coerceIn(0f, last))
+                commit()
+                true
+            }
+        }
+        .pointerInput(last) {
+            detectTapGestures { point -> preview(at(point.x, size.width)); commit() }
+        }
+        .pointerInput(last) {
+            detectHorizontalDragGestures(
+                onDragStart = { preview(at(it.x, size.width)) }, onDragEnd = { commit() }, onDragCancel = { cancel() },
+            ) { change, _ -> preview(at(change.position.x, size.width)) }
+        }) {
+        val step = size.width / (last + 1)
+        val barWidth = (step * .82f).coerceAtLeast(.5f)
+        series.forEachIndexed { index, value ->
+            if (value != null) {
+                val level = ((value - low) / span).takeIf(Double::isFinite)?.coerceIn(0.0, 1.0) ?: 0.0
+                val height = size.height * (.13f + .78f * level.toFloat())
+                val fraction = if (scaleFrom != null && scaleTo != null && scaleTo > scaleFrom)
+                    ((value - scaleFrom) / (scaleTo - scaleFrom)).toFloat().coerceIn(0f, 1f) else null
+                val color = fraction?.let { colorAt(colors, it) } ?: ink
+                drawRoundRect(color.copy(alpha = if (index <= position) .87f else .32f),
+                    Offset(step * index, size.height - height), Size(barWidth, height), CornerRadius(1.dp.toPx()))
+            }
+        }
+        val x = (position + .5f) * step
+        drawLine(marker, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+    }
+}
+
+private fun colorAt(stops: List<Pair<Float, Color>>, position: Float): Color? {
+    val next = stops.indexOfFirst { it.first >= position }
+    if (next < 0) return stops.lastOrNull()?.second
+    if (next == 0) return stops[next].second
+    val (left, from) = stops[next - 1]
+    val (right, to) = stops[next]
+    return lerp(from, to, if (right > left) (position - left) / (right - left) else 0f)
 }
 
 private fun JSONArray?.numbers(): List<Double?> = if (this == null) emptyList() else

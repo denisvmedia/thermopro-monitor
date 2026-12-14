@@ -263,11 +263,8 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
 @Composable
 internal fun PlanLegend(scene: JSONObject) {
     val legend = scene.optJSONObject("legend")
-    val stops = legend?.optJSONArray("stops")
-    if (stops != null && stops.length() >= 2) {
-        val colors = (0 until stops.length()).mapNotNull { index ->
-            stops.optJSONArray(index)?.let { it.optDouble(0).toFloat() / 100f to sceneColor(it.optString(1)) }
-        }
+    val colors = legendStops(legend)
+    if (legend != null && colors.size >= 2) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(legend.optString("min"), style = MaterialTheme.typography.labelSmall)
@@ -277,6 +274,13 @@ internal fun PlanLegend(scene: JSONObject) {
             }
             Text(legend.optString("max"), style = MaterialTheme.typography.labelSmall)
         }
+    }
+}
+
+internal fun legendStops(legend: JSONObject?): List<Pair<Float, Color>> {
+    val stops = legend?.optJSONArray("stops") ?: return emptyList()
+    return (0 until stops.length()).mapNotNull { index ->
+        stops.optJSONArray(index)?.let { it.optDouble(0).toFloat() / 100f to sceneColor(it.optString(1)) }
     }
 }
 

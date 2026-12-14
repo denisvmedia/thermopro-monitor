@@ -2,7 +2,9 @@ package uk.vojt.denis.thermopro.monitor
 
 import android.app.UiAutomation
 import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -11,8 +13,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,6 +46,11 @@ class DashboardTest {
         }
         app.onAllNodesWithContentDescription("Floor plan history time")[0].assertIsDisplayed()
         app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
+        val timeline = app.onAllNodesWithContentDescription("Floor plan history time")[0]
+        timeline.performTouchInput { click(center) }
+        val progress = timeline.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertTrue(progress.current < progress.range.endInclusive)
+        app.onNodeWithText("Now").performClick()
         val compact = app.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty()
         app.onAllNodesWithText("Kitchen")[0].performClick()
         app.waitUntil(20_000) {

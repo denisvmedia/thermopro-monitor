@@ -223,7 +223,7 @@ private fun PlanContent(
                 Text("The floor plan appears when readings are available.")
             }
             scene.optJSONObject("timeline")?.let { item ->
-                Timeline(item, view.timelineIndex, view.timelineRange, timeline, timelineRange)
+                Timeline(item, scene.optJSONObject("legend"), view.timelineIndex, view.timelineRange, timeline, timelineRange)
             }
             PlanLegend(scene)
         }

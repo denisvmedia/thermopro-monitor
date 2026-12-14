@@ -220,7 +220,15 @@ xcodebuild -project "$here/ThermoProMonitor.xcodeproj" -scheme ThermoProMonitor 
 
 app="$here/build/distribution/Build/Products/Release/HeatPlan.app"
 [[ -d "$app" ]] || fail "Xcode did not produce the expected app bundle"
-lipo "$app/Contents/MacOS/HeatPlan" -verify_arch arm64 x86_64
+architectures=$(lipo -archs "$app/Contents/MacOS/HeatPlan")
+[[ "$architectures" == "arm64 x86_64" || "$architectures" == "x86_64 arm64" ]] ||
+  fail "the app must contain arm64 and x86_64"
+# The signing files need a private umask. The exported app and its archive
+# must be readable by the user who installs them.
+chmod -R a+rX,go-w "$app"
+if [[ "$target" == mac-app-store ]]; then
+  xattr -rsd com.apple.quarantine "$app"
+fi
 codesign --verify --deep --strict --verbose=2 "$app"
 # Exercise these commands in PR builds too; ad-hoc signatures have no
 # certificate chain, so only distribution builds check its contents below.
@@ -249,8 +257,9 @@ artifact_base="$output/ThermoPro-Monitor-$APP_VERSION-$APP_BUILD_NUMBER"
 if [[ "$target" == mac-app-store ]]; then
   cmp "$app/Contents/embedded.provisionprofile" "$work_dir/profile.provisionprofile" || fail "Xcode did not embed the expected provisioning profile"
   package="$artifact_base-mac-app-store.pkg"
-  productbuild --sign "$installer_identity" --keychain "$keychain" --component "$app" /Applications "$package"
+  (umask 022; productbuild --sign "$installer_identity" --keychain "$keychain" --component "$app" /Applications "$package")
   pkgutil --check-signature "$package"
+  python3 "$here/scripts/check-app-store-package.py" "$package"
   if [[ "$upload" == true ]]; then
     python3 - "$app" <<'PY'
 import pathlib, plistlib, sys

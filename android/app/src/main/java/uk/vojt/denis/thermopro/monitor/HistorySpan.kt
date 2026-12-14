@@ -13,7 +13,7 @@ internal data class HistorySpan(val from: Long, val to: Long) {
     fun at(fraction: Double): Double = from + length * fraction
 
     fun transform(anchor: Double, pan: Double, zoom: Double, bounds: HistorySpan): HistorySpan {
-        val minimum = minOf(600L, bounds.length)
+        val minimum = minOf(600L, bounds.length, length)
         val width = (length / zoom).roundToLong().coerceIn(minimum, bounds.length)
         val start = (at(anchor) - width * (anchor + pan)).roundToLong()
             .coerceIn(bounds.from, bounds.to - width)

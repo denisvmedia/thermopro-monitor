@@ -333,6 +333,7 @@ private suspend fun PointerInputScope.chartGestures(
             break
         }
         if (event.changes.none { it.pressed }) break
+        if (event.changes.none { it.pressed && it.previousPressed }) continue
         val movement = event.calculatePan()
         val scale = event.calculateZoom()
         pan += movement

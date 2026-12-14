@@ -49,6 +49,18 @@ emulator connected. The example home provides a network-free, radio-free
 scene for UI checks. Bluetooth discovery itself requires a physical phone
 and real thermometers.
 
+## Explore history
+
+Select a thermometer to open its history. Choose a preset or **Choose dates…**
+for whole days in local time. Tap the chart to see temperature, relative
+humidity, and water in air at the same time. Pinch to zoom and drag sideways to
+move through time. **Open chart** gives the plot more space and preserves the
+position and cursor when you close it.
+
+The **Inside average** timeline controls the readings shown on the floor plan.
+Choose its period, then tap the line or move the slider to select a time.
+**Play** replays the period and **Now** returns the plan to live readings.
+
 ## Bring your floor plan
 
 In Settings, choose **Import JSON** and select an existing HeatPlan floor plan.

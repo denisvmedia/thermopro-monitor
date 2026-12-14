@@ -2,11 +2,13 @@ package uk.vojt.denis.thermopro.monitor
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +16,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,7 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,16 +45,24 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull(::optJSONObject)
 internal fun JSONArray.point() = Offset(optDouble(0, 0.0).toFloat(), optDouble(1, 0.0).toFloat())
@@ -109,20 +119,25 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
             panY += pan.y
         }
     }
-    val boundary = MaterialTheme.colorScheme.onSurface
+    val wall = Color(0xff0b121b)
     val emptyRoom = MaterialTheme.colorScheme.surfaceVariant
-    val selectedOutline = MaterialTheme.colorScheme.primary
 
-    Column(modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stageHeight = (maxWidth * (planHeight / planWidth)).coerceIn(112.dp, 380.dp)
         BoxWithConstraints(
-            Modifier.fillMaxWidth().height(330.dp).clipToBounds()
+            Modifier.fillMaxWidth().height(stageHeight).clipToBounds()
                 .transformable(transform, canPan = { zoom > 1f }),
         ) {
             val width = constraints.maxWidth.toFloat()
             val height = constraints.maxHeight.toFloat()
             val center = Offset(width / 2 + panX, height / 2 + panY)
-            val fit = min(width * .86f / planWidth, height * .88f / planHeight)
+            val density = LocalDensity.current
+            val edge = with(density) { 4.dp.toPx() }
+            val fit = min((width - edge) / planWidth, (height - edge) / planHeight).coerceAtLeast(.001f)
             val scale = fit * zoom
+            // Scale the scene decorations like the web plan, with a readable floor for mobile type.
+            val planUnit = sqrt(planWidth * planHeight / (440f * 528f))
+            val unitDp = with(density) { (fit * planUnit).toDp().value }
             fun position(point: Offset) = center + (point - planCenter) * scale
             fun polygon(points: List<Offset>): Path = Path().apply {
                 points.firstOrNull()?.let { position(it).let { p -> moveTo(p.x, p.y) } }
@@ -156,62 +171,84 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
                     )
                 }
                 paths.forEachIndexed { index, path ->
-                    val selected = rooms[index].optBoolean("selected")
-                    drawPath(path, if (selected) selectedOutline else boundary.copy(alpha = .8f),
-                        style = Stroke(if (selected) 2.5.dp.toPx() else 1.dp.toPx()))
+                    if (rooms[index].optBoolean("selected")) drawPath(path, Color.White.copy(alpha = .08f))
+                    drawPath(path, wall, style = Stroke((2.4f * planUnit * scale).coerceAtLeast(1.dp.toPx())))
                 }
-                if (outline.size >= 3) drawPath(polygon(outline), boundary, style = Stroke(2.dp.toPx()))
+                if (outline.size >= 3) drawPath(polygon(outline), wall,
+                    style = Stroke((6f * planUnit * scale).coerceAtLeast(2.dp.toPx())))
                 scene.optJSONArray("air_conditioners")?.objects().orEmpty().forEach { unit ->
                     val marker = unit.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
-                    drawCircle(if (unit.optBoolean("on")) Color(0xff32a7de) else boundary, 4.dp.toPx(), marker)
+                    drawCircle(if (unit.optBoolean("on")) Color(0xff32a7de) else wall, 4.dp.toPx(), marker)
                 }
             }
 
-            val density = LocalDensity.current
-            rooms.forEach { room ->
-                val label = room.optJSONArray("label")?.point()?.let(::position) ?: return@forEach
-                val id = room.optString("id")
-                val name = room.optString("name")
-                if (name.isNotBlank()) {
-                    val yOffset = if (pins.any { it.optString("room") == id }) 31.dp else 9.dp
-                    Text(
-                        name,
-                        Modifier.offset {
-                            IntOffset((label.x - with(density) { 43.dp.toPx() }).roundToInt(),
-                                (label.y - with(density) { yOffset.toPx() }).roundToInt())
-                        }.width(86.dp).clickable { select(id) },
-                        color = if (id in coloredRooms) Color(0xff1d262a) else boundary,
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            val labels = rooms.filter { it.optString("name").isNotBlank() && it.optJSONArray("label") != null }
+            Layout(
+                modifier = Modifier.matchParentSize(),
+                content = {
+                    labels.forEach { room ->
+                        val id = room.optString("id")
+                        val color = when {
+                            room.optBoolean("outside") && id in coloredRooms -> Color(0xffebf0ff)
+                            id in coloredRooms -> Color(0xff172332)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val size = if (room.optBoolean("small")) (7 * unitDp).coerceIn(7f, 11f)
+                            else (9 * unitDp).coerceIn(8f, 14f)
+                        Text(room.optString("name"),
+                            Modifier.rotate(room.optDouble("label_angle", 0.0).toFloat()).clickable { select(id) },
+                            color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+            ) { measurables, constraints ->
+                val maxLabelWidth = (112 * unitDp).coerceIn(64f, 135f).dp.roundToPx()
+                    .coerceAtMost(constraints.maxWidth)
+                val children = measurables.map { it.measure(Constraints(maxWidth = maxLabelWidth)) }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    children.forEachIndexed { index, child ->
+                        val at = position(labels[index].getJSONArray("label").point())
+                        val baseline = child[FirstBaseline].takeUnless { it == Int.MIN_VALUE } ?: child.height
+                        child.place((at.x - child.width / 2f).roundToInt(), (at.y - baseline).roundToInt())
+                    }
                 }
             }
             pins.forEach { pin ->
                 val anchor = pin.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
                 val id = pin.optString("sensor")
-                Surface(
-                    onClick = { select(id) },
-                    modifier = Modifier.offset {
-                        IntOffset((anchor.x - 33.dp.toPx()).roundToInt(), (anchor.y - 20.dp.toPx()).roundToInt())
-                    }.widthIn(min = 66.dp),
-                    shape = CircleShape,
-                    color = if (selection == id) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = if (selection == id) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.inverseOnSurface,
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Canvas(Modifier.size(7.dp)) { drawCircle(sceneColor(pin.optString("dot"))) }
-                        Spacer(Modifier.width(5.dp))
+                val chosen = selection == id || selection == pin.optString("room") ||
+                    (selection == null && rooms.any { it.optBoolean("selected") && it.optString("id") == pin.optString("room") })
+                val stale = pin.optBoolean("stale")
+                val badgeWidth = (56 * unitDp).coerceIn(42f, 76f).dp
+                val badgeHeight = (28 * unitDp).coerceIn(24f, 38f).dp
+                val shape = RoundedCornerShape((9 * unitDp).coerceIn(6f, 11f).dp)
+                val background = when {
+                    chosen -> Color.White
+                    stale -> Color(0xff28303c)
+                    else -> Color(0xdb0a101a)
+                }
+                Box(Modifier.absoluteOffset {
+                    IntOffset((anchor.x - badgeWidth.toPx() / 2).roundToInt(),
+                        (anchor.y - badgeHeight.toPx() / 2).roundToInt())
+                }.size(badgeWidth, badgeHeight).clip(shape).background(background)
+                    .clickable { select(id) }.semantics { contentDescription = pin.optString("title") }) {
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center) {
+                        Canvas(Modifier.size(5.dp)) { drawCircle(sceneColor(pin.optString("dot"))) }
+                        Spacer(Modifier.width(3.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(pin.optString("text"), style = MaterialTheme.typography.labelLarge)
-                            Text(pin.optString("sub"), style = MaterialTheme.typography.labelSmall)
+                            val primary = (12 * unitDp).coerceIn(9f, 15f)
+                            val secondary = (7.5f * unitDp).coerceIn(7f, 10f)
+                            Text(pin.optString("text"), fontSize = primary.sp, lineHeight = (primary + 1).sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1,
+                                color = if (chosen) Color(0xff0e1622) else if (stale) Color(0xff8ea3bd) else Color.White)
+                            Text(pin.optString("sub"), fontSize = secondary.sp, lineHeight = (secondary + 1).sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                color = if (chosen) Color(0xff4b5d73) else Color(0xff9fb3cb))
                         }
+                    }
+                    if (pin.optBoolean("low_battery")) Canvas(Modifier.align(Alignment.TopEnd).padding(2.dp).size(5.dp)) {
+                        drawCircle(Color(0xffff5d6c))
                     }
                 }
             }
@@ -220,21 +257,25 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
                 modifier = Modifier.align(Alignment.TopEnd),
             ) { Text("Fit plan") }
         }
-        val legend = scene.optJSONObject("legend")
-        val stops = legend?.optJSONArray("stops")
-        if (stops != null && stops.length() >= 2) {
-            val colors = (0 until stops.length()).mapNotNull { index ->
-                stops.optJSONArray(index)?.let { it.optDouble(0).toFloat() / 100f to sceneColor(it.optString(1)) }
+    }
+}
+
+@Composable
+internal fun PlanLegend(scene: JSONObject) {
+    val legend = scene.optJSONObject("legend")
+    val stops = legend?.optJSONArray("stops")
+    if (stops != null && stops.length() >= 2) {
+        val colors = (0 until stops.length()).mapNotNull { index ->
+            stops.optJSONArray(index)?.let { it.optDouble(0).toFloat() / 100f to sceneColor(it.optString(1)) }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(legend.optString("min"), style = MaterialTheme.typography.labelSmall)
+            Canvas(Modifier.weight(1f).height(7.dp)) {
+                drawRoundRect(Brush.horizontalGradient(*colors.toTypedArray()), cornerRadius =
+                    androidx.compose.ui.geometry.CornerRadius(size.height / 2))
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(legend.optString("min"), style = MaterialTheme.typography.labelSmall)
-                Canvas(Modifier.weight(1f).height(7.dp)) {
-                    drawRoundRect(Brush.horizontalGradient(*colors.toTypedArray()), cornerRadius =
-                        androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                }
-                Text(legend.optString("max"), style = MaterialTheme.typography.labelSmall)
-            }
+            Text(legend.optString("max"), style = MaterialTheme.typography.labelSmall)
         }
     }
 }

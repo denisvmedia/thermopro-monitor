@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -36,6 +37,10 @@ class DashboardTest {
             app.onAllNodesWithText("Temperature").fetchSemanticsNodes().isNotEmpty()
         }
         app.onAllNodesWithText("Temperature")[0].assertIsDisplayed()
+        app.waitUntil(20_000) {
+            app.onAllNodesWithContentDescription("Floor plan history time").fetchSemanticsNodes().isNotEmpty()
+        }
+        app.onAllNodesWithContentDescription("Floor plan history time")[0].assertIsDisplayed()
         app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
         val compact = app.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty()
         app.onAllNodesWithText("Kitchen")[0].performClick()

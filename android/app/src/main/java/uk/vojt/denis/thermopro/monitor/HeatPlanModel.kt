@@ -52,7 +52,7 @@ internal data class PlanView(
     val timelineRange: String = "86400",
     val chartRange: String = "86400",
     val fahrenheit: Boolean = false,
-    val appearance: Appearance = Appearance.System,
+    val appearance: Appearance = Appearance.Dark,
 )
 
 internal class HeatPlanModel(application: Application, private val saved: SavedStateHandle) :
@@ -76,7 +76,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
             chartRange = saved["chartRange"] ?: "86400",
             fahrenheit = preferences.getBoolean("fahrenheit", false),
             appearance = Appearance.entries.firstOrNull { it.name == preferences.getString("appearance", "") }
-                ?: Appearance.System,
+                ?: Appearance.Dark,
         )
     )
     val view = viewUpdates.asStateFlow()

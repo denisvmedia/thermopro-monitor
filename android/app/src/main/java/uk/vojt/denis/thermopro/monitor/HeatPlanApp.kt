@@ -17,14 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -35,9 +36,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,8 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.json.JSONObject
 
-private val daylight = lightColorScheme(primary = Color(0xff205e74), secondary = Color(0xff386967))
-private val night = darkColorScheme(primary = Color(0xff8ad1e9), secondary = Color(0xff8ed6cd))
 private enum class DashboardPage { Plan, Thermometers, Details }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +69,7 @@ internal fun HeatPlanApp(
     enableBluetooth: () -> Unit,
     enableLocation: () -> Unit,
     appSettings: () -> Unit,
+    updateSystemBars: (Boolean) -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val view by model.view.collectAsStateWithLifecycle()
@@ -80,7 +80,8 @@ internal fun HeatPlanApp(
         Appearance.Light -> false
         Appearance.Dark -> true
     }
-    MaterialTheme(colorScheme = if (dark) night else daylight) {
+    SideEffect { updateSystemBars(dark) }
+    MaterialTheme(colorScheme = if (dark) dashboardNight else dashboardDay) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -90,10 +91,13 @@ internal fun HeatPlanApp(
                                 modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small))
                             Column {
                                 Text(state.scene?.optString("title")?.takeIf { it.isNotBlank() } ?: "HeatPlan",
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val subtitle = if (state.source == DataSource.Demo) "Example home" else
                                     state.scene?.optString("status").orEmpty()
-                                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelMedium)
+                                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.source == DataSource.Demo || subtitle == "Live")
+                                        MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
@@ -210,31 +214,18 @@ private fun PlanContent(
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        scene.optJSONArray("top")?.objects().orEmpty().chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { tile ->
-                    Card(Modifier.weight(1f)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(tile.optString("value"), style = MaterialTheme.typography.titleLarge)
-                            Text(tile.optString("label"), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-        }
+        DashboardStats(scene.optJSONArray("top")?.objects().orEmpty())
         Section {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(view.layer == "t", { layer("t") }, { Text("Temperature") })
-                FilterChip(view.layer == "h", { layer("h") }, { Text("Humidity") })
-            }
+            MapLayerControl(view.layer, layer)
             if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
                 FloorPlan(scene, view.selection, select)
             } else {
                 Text("The floor plan appears when readings are available.")
             }
-        }
-        scene.optJSONObject("timeline")?.let { item ->
-            Section { Timeline(item, view.timelineIndex, view.timelineRange, timeline, timelineRange) }
+            scene.optJSONObject("timeline")?.let { item ->
+                Timeline(item, view.timelineIndex, view.timelineRange, timeline, timelineRange)
+            }
+            PlanLegend(scene)
         }
     }
 }
@@ -291,21 +282,7 @@ private fun Details(scene: JSONObject, view: PlanView, history: @Composable (Str
             if (panel.optBoolean("silent")) "Offline · $seen" else seen,
             style = MaterialTheme.typography.labelMedium,
         )
-        val unit = if (view.fahrenheit) "°F" else "°C"
-        Text("${panel.optString("temperature", "–")}$unit · ${panel.optString("humidity", "–")}",
-            style = MaterialTheme.typography.headlineSmall)
-        val fields = listOf(
-            "Battery" to if (panel.isNull("battery")) "–" else "${panel.optInt("battery")}%",
-            "Signal" to if (panel.isNull("rssi")) "–" else "${panel.optInt("rssi")} dBm",
-            "Dew point" to panel.optString("dew_point", "–"),
-            "Water in air" to panel.optString("water", "–"),
-        )
-        fields.forEach { (label, value) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, style = MaterialTheme.typography.bodyMedium)
-                Text(value, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        SensorMetrics(panel, view.fahrenheit)
         history(panel.getString("sensor"), panel.optString("name", "Thermometer"))
     }
 }
@@ -443,7 +420,8 @@ private fun Toggle(label: String, enabled: Boolean, change: (Boolean) -> Unit) {
 
 @Composable
 private fun Section(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth()) {
+    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

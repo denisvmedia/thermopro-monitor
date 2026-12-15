@@ -11,7 +11,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -58,6 +58,12 @@ enum Source {
     },
 }
 
+struct CachedTimeline {
+    span: String,
+    fetched_at: Instant,
+    answer: TimelineAnswer,
+}
+
 #[derive(uniffi::Object)]
 pub struct Monitor {
     rt: tokio::runtime::Runtime,
@@ -66,6 +72,7 @@ pub struct Monitor {
     /// The cookies of a sign-in to the server (see `set_session`), sent
     /// with every request.
     session: Mutex<Option<String>>,
+    timeline_cache: tokio::sync::Mutex<Option<CachedTimeline>>,
 }
 
 #[derive(uniffi::Record)]
@@ -364,7 +371,12 @@ impl Monitor {
     /// the config. A server's history is not this app's to delete.
     pub fn forget_sensor(&self, sensor: String) -> Result<(), MonitorError> {
         match &self.source {
-            Source::Local(svc) => self.rt.block_on(svc.forget(&sensor)).map_err(failed),
+            Source::Local(svc) => self.rt.block_on(async {
+                let mut cache = self.timeline_cache.lock().await;
+                svc.forget(&sensor).await.map_err(failed)?;
+                *cache = None;
+                Ok(())
+            }),
             Source::Server { .. } => Err(failed("only this computer's history can be deleted")),
         }
     }
@@ -494,6 +506,7 @@ impl Monitor {
             },
             app_scanner: false,
             session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
         }))
     }
 
@@ -800,6 +813,7 @@ impl Monitor {
             source: Source::Local(svc),
             app_scanner: false,
             session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
         }))
     }
 
@@ -831,6 +845,7 @@ impl Monitor {
             source: Source::Local(svc),
             app_scanner,
             session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
         }))
     }
 
@@ -972,6 +987,41 @@ impl Monitor {
         }
     }
 
+    async fn scene_timeline(
+        &self,
+        span: Option<&str>,
+    ) -> Result<Option<TimelineAnswer>, MonitorError> {
+        let span = span_param(span);
+        let path = format!("/api/timeline?range={span}&points=96");
+        let fetch = async {
+            self.get(&path)
+                .await
+                .ok()
+                .map(from::<TimelineAnswer>)
+                .transpose()
+        };
+        let Some(service) = self.app_scanner_service() else {
+            return fetch.await;
+        };
+
+        // Local readings are saved each sample interval. A faster live-scene refresh can
+        // use the same timeline without aggregating the archive again.
+        let mut cache = self.timeline_cache.lock().await;
+        if let Some(cached) = cache.as_ref()
+            && cached.span == span
+            && cached.fetched_at.elapsed() < Duration::from_secs(service.interval as u64)
+        {
+            return Ok(Some(cached.answer.clone()));
+        }
+        let timeline = fetch.await?;
+        *cache = timeline.clone().map(|answer| CachedTimeline {
+            span,
+            fetched_at: Instant::now(),
+            answer,
+        });
+        Ok(timeline)
+    }
+
     async fn build(
         &self,
         view: ViewIn,
@@ -979,15 +1029,7 @@ impl Monitor {
     ) -> Result<(view::Scene, Option<Vec<Listed>>, Option<Value>), MonitorError> {
         let config = self.get("/api/config").await?;
         let sensors = from(self.get("/api/sensors").await?)?;
-        let timeline = self
-            .get(&format!(
-                "/api/timeline?range={}&points=96",
-                span_param(extra.span.as_deref())
-            ))
-            .await
-            .ok()
-            .map(from)
-            .transpose()?;
+        let timeline = self.scene_timeline(extra.span.as_deref()).await?;
         let ac = self.get("/api/ac").await.ok();
         let mut input = Input {
             config: from(config.clone())?,
@@ -1036,6 +1078,60 @@ impl Monitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_app_timeline_reuses_the_range_until_it_changes_or_a_sensor_is_forgotten() {
+        use thermopro_core::model::Sample;
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("timeline.db");
+        let monitor = Monitor::local_with_app_scanner(None, db.to_str().unwrap().into()).unwrap();
+        let service = monitor.app_scanner_service().unwrap();
+        let mut reading = Sample {
+            sensor: "A1B2".into(),
+            ts: 60 * (thermopro_core::live::now() as i64 / 60 - 1),
+            temperature: 12.0,
+            humidity: 45.0,
+            battery: None,
+            rssi: None,
+        };
+        let first =
+            |answer: TimelineAnswer| answer.sensors["A1B2"][0]["temperature"].as_f64().unwrap();
+        monitor.rt.block_on(async {
+            service
+                .store
+                .put_samples(std::slice::from_ref(&reading))
+                .await
+                .unwrap();
+            assert_eq!(
+                first(monitor.scene_timeline(Some("all")).await.unwrap().unwrap()),
+                12.0
+            );
+
+            reading.temperature = 24.0;
+            service
+                .store
+                .put_samples(std::slice::from_ref(&reading))
+                .await
+                .unwrap();
+            assert_eq!(
+                first(monitor.scene_timeline(Some("all")).await.unwrap().unwrap()),
+                12.0
+            );
+            assert_eq!(
+                first(monitor.scene_timeline(Some("3600")).await.unwrap().unwrap()),
+                24.0
+            );
+        });
+
+        monitor.forget_sensor("A1B2".into()).unwrap();
+        let timeline = monitor
+            .rt
+            .block_on(monitor.scene_timeline(Some("3600")))
+            .unwrap()
+            .unwrap();
+        assert!(!timeline.sensors.contains_key("A1B2"));
+    }
 
     #[test]
     fn a_limit_keeps_the_chosen_and_the_placed() {

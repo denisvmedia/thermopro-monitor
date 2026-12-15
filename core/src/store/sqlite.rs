@@ -5,7 +5,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{QueryBuilder, Row, Sqlite as Database};
 
 use super::ingestion::{self, Write};
-use super::{AC_INSERT_Q, LATEST_SQL, SCHEMA, Sensor, StoredLatest, history_sql};
+use super::{AC_INSERT_Q, SCHEMA, SQLITE_LATEST_SQL, Sensor, StoredLatest, history_sql};
 use crate::model::{AcSample, Bucket, Sample};
 
 pub struct Sqlite {
@@ -213,7 +213,7 @@ impl Sqlite {
     }
 
     pub async fn latest(&self) -> Result<Vec<StoredLatest>> {
-        let rows = sqlx::query(LATEST_SQL).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(SQLITE_LATEST_SQL).fetch_all(&self.pool).await?;
         Ok(rows
             .iter()
             .map(|r| StoredLatest {
@@ -372,6 +372,39 @@ mod tests {
     #[tokio::test]
     async fn in_memory() {
         exercise(&Store::open("sqlite::memory:").await.unwrap()).await;
+    }
+
+    #[tokio::test]
+    async fn latest_reads_samples_without_sensor_metadata_and_preserves_when_they_were_seen() {
+        let sqlite = super::Sqlite::open("sqlite::memory:").await.unwrap();
+        assert!(sqlite.latest().await.unwrap().is_empty());
+        sqlx::query(
+            "INSERT INTO samples (sensor, ts, temperature, humidity, source, observed_at) VALUES
+             ('live', 60, 12, 48, 'live', 61.5),
+             ('live', 120, 13, 49, 'live', 121.5),
+             ('archive', 120, 7, 73, 'device_history', NULL),
+             ('with-history', 60, 17, 53, 'live', 61.25),
+             ('with-history', 120, 18, 54, 'device_history', NULL),
+             ('legacy', 120, 22, 38, NULL, NULL)",
+        )
+        .execute(&sqlite.pool)
+        .await
+        .unwrap();
+
+        let latest = sqlite.latest().await.unwrap();
+        let readings: Vec<_> = latest
+            .iter()
+            .map(|latest| (latest.sample.sensor.as_str(), latest.sample.ts, latest.seen))
+            .collect();
+        assert_eq!(
+            readings,
+            [
+                ("archive", 120, 0.0),
+                ("legacy", 120, 120.0),
+                ("live", 120, 121.5),
+                ("with-history", 120, 61.25),
+            ]
+        );
     }
 
     #[tokio::test]

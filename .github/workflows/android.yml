@@ -181,6 +181,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  bluetooth-permissions:
+    name: Android API ${{ matrix.api }} Bluetooth permissions
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 36]
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-avd
+      HEATPLAN_ANDROID_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: /tmp/heatplan-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: /tmp/heatplan-tests
+      - name: Set up Android emulator
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image="system-images;android-${HEATPLAN_ANDROID_API};google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$image"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            -n heatplan-smoke -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
+      - name: Exercise denial, grant, and relaunch after system revocation
+        run: bash android/scripts/emulator-smoke.sh --permissions
+      - name: Upload Bluetooth recovery logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-bluetooth-api-${{ matrix.api }}
+          path: /tmp/heatplan-smoke/*.log
+          if-no-files-found: ignore
+
   play-screenshots:
     name: Google Play tablet screenshots
     needs: apk
@@ -229,7 +275,7 @@ jobs:
   test-sign:
     name: Sign a sideload APK with the test key
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_for_test
-    needs: [apk, emulator]
+    needs: [apk, emulator, bluetooth-permissions]
     environment: android-test-apk
     runs-on: ubuntu-24.04
     timeout-minutes: 10

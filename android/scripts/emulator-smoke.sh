@@ -8,8 +8,12 @@ app=uk.vojt.denis.thermopro.monitor
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 beacon_port=12345
 beacon_pid=
-"$ANDROID_HOME/emulator/emulator" -avd heatplan-smoke -no-window -no-snapshot \
-  -no-audio -no-boot-anim -gpu swiftshader_indirect -netsim-args "--hci-port $beacon_port" >"$logs/emulator.log" 2>&1 &
+api=${HEATPLAN_ANDROID_API:-36}
+emulator_args=(-avd heatplan-smoke -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect)
+if (( api >= 31 )); then
+  emulator_args+=(-netsim-args "--hci-port $beacon_port")
+fi
+"$ANDROID_HOME/emulator/emulator" "${emulator_args[@]}" >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
 trap '
   if [[ -n "$beacon_pid" ]]; then kill "$beacon_pid" 2>/dev/null || true; fi
@@ -27,26 +31,34 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]
+[[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
 adb shell input keyevent 82
 adb install /tmp/heatplan-app/*.apk
 adb install /tmp/heatplan-tests/*.apk
 
-# Exercise the Android BLE callback with a synthetic frame over the emulator's HCI port.
-python3 android/scripts/thermometer-beacon.py "$beacon_port" >"$logs/beacon.log" 2>&1 &
-beacon_pid=$!
-for _ in $(seq 1 40); do
-  grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log" && break
-  kill -0 "$beacon_pid" 2>/dev/null || break
-  sleep 1
-done
-cat "$logs/beacon.log"
-grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log"
-adb shell cmd bluetooth_manager enable
+if (( api >= 31 )); then
+  # Exercise the Android BLE callback with a synthetic frame over the emulator's HCI port.
+  python3 android/scripts/thermometer-beacon.py "$beacon_port" >"$logs/beacon.log" 2>&1 &
+  beacon_pid=$!
+  for _ in $(seq 1 40); do
+    grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log" && break
+    kill -0 "$beacon_pid" 2>/dev/null || break
+    sleep 1
+  done
+  cat "$logs/beacon.log"
+  grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log"
+  adb shell cmd bluetooth_manager enable
+fi
+
+if [[ "${1:-}" == --permissions ]]; then
+  bash android/scripts/emulator-bluetooth-permissions.sh "$logs"
+  exit
+fi
 
 run_tests() {
   local screen=$1
   local result=0
-  adb shell am instrument -w -e notClass "$app.PlayScreenshotsTest,$app.ApkUpgradeTest" \
+  adb shell am instrument -w -e notClass "$app.PlayScreenshotsTest,$app.ApkUpgradeTest,$app.BluetoothPermissionTest" \
     -e heatplanBleBeacon true -e heatplanDisposableDeviceData true "$runner" |
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1

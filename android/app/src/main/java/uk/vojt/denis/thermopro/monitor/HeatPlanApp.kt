@@ -1,5 +1,6 @@
 package uk.vojt.denis.thermopro.monitor
 
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -406,9 +407,13 @@ private fun ScanNotice(
     Section(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         when (state) {
             ScanState.PermissionRequired -> {
-                Text("Allow nearby-device access to read ThermoPro thermometers.")
+                val nearbyDevices = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                Text(
+                    if (nearbyDevices) "Allow Nearby devices access to read ThermoPro thermometers."
+                    else "This version of Android requires Location permission to find Bluetooth thermometers.",
+                )
                 Row {
-                    TextButton(onClick = ask) { Text("Allow Bluetooth") }
+                    TextButton(onClick = ask) { Text(if (nearbyDevices) "Allow Bluetooth" else "Allow Location") }
                     TextButton(onClick = settings) { Text("App permissions") }
                 }
             }

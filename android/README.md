@@ -76,8 +76,12 @@ Android 16 is the current [Google Play target for new phone and tablet apps](htt
 
 Run `./gradlew :app:connectedDebugAndroidTest` with an Android device or
 emulator connected. The example home provides a network-free, radio-free
-scene for UI checks. Bluetooth discovery itself requires a physical phone
-and real thermometers.
+scene for UI checks. The Android workflow also covers the Location permission
+dialog on Android 11 and Nearby devices on Android 16, including an app
+relaunch after real permission revocation. The Android 16 emulator uses a
+virtual thermometer to check that readings resume after Bluetooth is
+turned back on. Validate physical thermometers and OEM behavior on a phone.
+[Android Emulator networking](https://developer.android.com/studio/run/emulator-networking)
 
 ## Explore history
 

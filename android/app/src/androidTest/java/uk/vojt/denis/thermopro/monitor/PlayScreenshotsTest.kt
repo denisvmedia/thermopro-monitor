@@ -61,7 +61,7 @@ class PlayScreenshotsTest {
         app.onNodeWithText("28°").assertIsDisplayed()
         capture("tablet-plan.png")
 
-        app.onNode(hasText("Humidity") and hasClickAction()).performClick()
+        app.onNode(hasText("Humidity") and isSelectable()).performClick()
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -56,7 +57,7 @@ class DashboardTest {
         app.waitUntil(20_000) {
             app.onAllNodesWithText("Temperature").fetchSemanticsNodes().isNotEmpty()
         }
-        val layer = app.onNode(hasText("Temperature") and hasClickAction())
+        val layer = app.onNode(hasText("Temperature") and isSelectable())
         layer.assertIsDisplayed()
         app.waitUntil(20_000) {
             app.onAllNodesWithContentDescription("Floor plan history time").fetchSemanticsNodes().isNotEmpty()
@@ -96,7 +97,7 @@ class DashboardTest {
         }
         app.onNodeWithText("water ", substring = true).performScrollTo()
         app.onRoot().saveScreenshot(app.activity.filesDir, "history-portrait.png")
-        app.onNode(hasText("Humidity") and hasClickAction()).performScrollTo().performClick()
+        app.onNode(hasText("Humidity") and isSelectable()).performScrollTo().performClick()
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }

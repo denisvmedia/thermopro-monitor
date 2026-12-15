@@ -11,7 +11,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -76,12 +78,12 @@ class HistoryChartTest {
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()
 
-        val year = app.onNodeWithContentDescription("1 year")
-        year.performScrollTo().performClick().assertIsSelected()
-        val water = app.onNodeWithText("Water in air")
+        val water = app.onNode(hasText("Water in air") and isToggleable())
         water.performScrollTo().assertIsOn().performClick().assertIsOff()
         app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
-        app.onNodeWithText("Water in air").assertIsOff().performClick().assertIsOn()
+        water.assertIsOff().performClick().assertIsOn()
+        val year = app.onNodeWithContentDescription("1 year")
+        year.performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,7 @@ internal fun sceneColor(value: String): Color {
 @Composable
 internal fun FloorPlan(
     scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier,
-    openAir: (String) -> Unit,
+    maxStageHeight: Dp, openAir: (String) -> Unit,
 ) {
     val box = scene.optJSONArray("view_box") ?: return
     val planWidth = max(1f, box.optDouble(2, 1.0).toFloat())
@@ -130,7 +131,7 @@ internal fun FloorPlan(
     val emptyRoom = MaterialTheme.colorScheme.surfaceVariant
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val stageHeight = (maxWidth * (planHeight / planWidth)).coerceIn(112.dp, 380.dp)
+        val stageHeight = (maxWidth * (planHeight / planWidth)).coerceIn(112.dp, maxStageHeight)
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(stageHeight).clipToBounds()
                 .transformable(transform, canPan = { zoom > 1f }),

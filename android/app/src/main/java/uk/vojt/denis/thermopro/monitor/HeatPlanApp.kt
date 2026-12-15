@@ -214,13 +214,15 @@ private fun DashboardLayout(
     example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
 ) {
     val detailsState = rememberSaveableStateHolder()
-    val history: @Composable (String, String) -> Unit = { sensor, name ->
-        detailsState.SaveableStateProvider(sensor) {
-            HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, loadHistory)
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val twoPanes = maxWidth >= 720.dp
+        val shortTwoPanes = twoPanes && maxHeight < 650.dp
+        val history: @Composable (String, String) -> Unit = { sensor, name ->
+            detailsState.SaveableStateProvider(sensor) {
+                val plotHeight = if (shortTwoPanes) 104.dp else 138.dp
+                HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, plotHeight, loadHistory)
+            }
+        }
         val detailWidth = (maxWidth * .38f).coerceIn(310.dp, 520.dp)
         val outer = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(horizontal = 14.dp)
         val detailHeader = remember { BringIntoViewRequester() }
@@ -230,19 +232,23 @@ private fun DashboardLayout(
             select(id)
             if (!twoPanes) scope.launch { detailHeader.bringIntoView() }
         }
-        val plan: @Composable () -> Unit = {
+        val plan: @Composable (Dp) -> Unit = { stageHeight ->
             PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                example, editPlan, editEnabled, openThermometers = { showThermometers = true })
+                example, editPlan, editEnabled, stageHeight, openThermometers = { showThermometers = true })
         }
         val tiles = scene.optJSONArray("top")?.objects().orEmpty()
         if (twoPanes) {
             Column(outer.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 DashboardStats(tiles)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        plan()
-                        AirUnitList(air, view.fahrenheit, openAir)
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        // Leave space for the title, controls, timeline, and legend in the same card.
+                        val stageHeight = (maxHeight - 240.dp).coerceIn(144.dp, 380.dp)
+                        Column(Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            plan(stageHeight)
+                            AirUnitList(air, view.fahrenheit, openAir)
+                        }
                     }
                     Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
                         Details(scene, view, history, air, openAir)
@@ -255,7 +261,7 @@ private fun DashboardLayout(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 DashboardStats(tiles)
-                plan()
+                plan(380.dp)
                 Details(scene, view, history, air, openAir, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
             }
@@ -285,7 +291,8 @@ private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
-    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, openThermometers: () -> Unit,
+    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, stageHeight: Dp,
+    openThermometers: () -> Unit,
 ) {
     Section(radius = 22.dp, spacing = 6.dp) {
         Row(
@@ -311,7 +318,7 @@ private fun PlanContent(
             MapLayerControl(view.layer, layer, Modifier.weight(1f))
         }
         if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
-            FloorPlan(scene, view.selection, select, openAir = openAir)
+            FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, openAir = openAir)
         } else {
             Text("The floor plan appears when readings are available.")
         }

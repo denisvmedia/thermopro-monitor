@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -46,6 +47,8 @@ class PlayScreenshotsTest {
         waitFor(kitchen)
         waitFor("Floor plan history time")
         waitFor(history)
+        app.onNodeWithContentDescription("Floor plan history time").assertIsDisplayed()
+        app.onNodeWithText("28°").assertIsDisplayed()
         capture("tablet-plan.png")
 
         app.onNode(hasText("Humidity") and hasClickAction()).performClick()

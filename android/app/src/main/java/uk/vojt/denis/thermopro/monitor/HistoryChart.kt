@@ -113,7 +113,7 @@ private class HistoryPlot(private val data: JSONObject) {
 @Composable
 internal fun HistoryChart(
     sensor: String, name: String, fahrenheit: Boolean, range: String, onRange: (String) -> Unit,
-    load: suspend (String, HistorySpan) -> JSONObject?,
+    plotHeight: Dp, load: suspend (String, HistorySpan) -> JSONObject?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -252,7 +252,7 @@ internal fun HistoryChart(
         ) {
             Surface(Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val height = (maxHeight - 230.dp).coerceIn(170.dp, 650.dp)
+                    val height = (maxHeight - 255.dp).coerceIn(170.dp, 650.dp)
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -268,7 +268,7 @@ internal fun HistoryChart(
     } else {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(14.dp))
             .padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            content(138.dp)
+            content(plotHeight)
         }
     }
 

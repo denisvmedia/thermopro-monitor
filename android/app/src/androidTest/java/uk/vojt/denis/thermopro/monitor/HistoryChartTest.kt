@@ -58,7 +58,8 @@ class HistoryChartTest {
         chart.performTouchInput { swipeRight() }
         assertNotEquals(zoomedPeriod, period())
         chart.performTouchInput { click(center) }
-        app.onNodeWithContentDescription("Temperature ", substring = true).assertIsDisplayed()
+        val cursor = app.onNodeWithContentDescription(", Temperature ", substring = true)
+        cursor.assertIsDisplayed()
         val beforePinch = period()
         chart.performTouchInput {
             pinch(
@@ -71,7 +72,7 @@ class HistoryChartTest {
         app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "history-expanded.png")
         app.onNodeWithText("Done").performClick()
         assertEquals(selectedPeriod, period())
-        app.onNodeWithContentDescription("Temperature ", substring = true).performScrollTo().assertIsDisplayed()
+        cursor.performScrollTo().assertIsDisplayed()
         app.onNodeWithContentDescription("Choose history dates").performScrollTo().performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()

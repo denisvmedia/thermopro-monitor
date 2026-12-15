@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-layout=$1
-case "$layout" in
-    phone) width=1080; height=1920; density=360; renderer=swiftshader_indirect; images=(phone-plan.png phone-history.png) ;;
-    tablet) width=1800; height=3200; density=400; renderer=swiftshader; images=(tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png) ;;
-    *) printf 'Choose phone or tablet.\n' >&2; exit 2 ;;
-esac
-
 logs=/tmp/heatplan-play
 mkdir -p "$logs/screenshots" "$ANDROID_AVD_HOME"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
@@ -15,17 +8,16 @@ app=uk.vojt.denis.thermopro.monitor
 avd="$ANDROID_AVD_HOME/heatplan-play.avd"
 printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
     -n heatplan-play -k "system-images;android-36;google_apis;x86_64" -d pixel_6 -p "$avd" -f
-python3 - "$avd/config.ini" "$width" "$height" "$density" <<'PY'
+python3 - "$avd/config.ini" <<'PY'
 from pathlib import Path
 import sys
 
 config = Path(sys.argv[1])
-width, height, density = sys.argv[2:]
 settings = {
-    "hw.lcd.width": width,
-    "hw.lcd.height": height,
-    "hw.lcd.density": density,
-    "skin.name": f"{width}x{height}",
+    "hw.lcd.width": "1800",
+    "hw.lcd.height": "3200",
+    "hw.lcd.density": "400",
+    "skin.name": "1800x3200",
     "skin.path": "_no_skin",
 }
 lines = [line for line in config.read_text().splitlines() if line.partition("=")[0].strip() not in settings]
@@ -34,7 +26,7 @@ config.write_text("\n".join(lines) + "\n")
 PY
 
 "$ANDROID_HOME/emulator/emulator" -avd heatplan-play -no-window -no-snapshot \
-    -no-audio -no-boot-anim -memory 4096 -gpu "$renderer" >"$logs/emulator.log" 2>&1 &
+    -no-audio -no-boot-anim -memory 4096 -gpu swiftshader >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
 trap '
   timeout 12 adb logcat -d -t 450 >"$logs/logcat.log" 2>&1 || true
@@ -53,10 +45,10 @@ done
 adb shell input keyevent 82
 adb install /tmp/heatplan-app/*.apk
 adb install /tmp/heatplan-tests/*.apk
-adb shell am instrument -w -e class "$app.PlayScreenshotsTest" -e heatplanPlayLayout "$layout" \
+adb shell am instrument -w -e class "$app.PlayScreenshotsTest" -e heatplanPlayTablet true \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$logs/instrumentation.log"
 grep -Eq '^OK \(1 test\)' "$logs/instrumentation.log"
-for image in "${images[@]}"; do
+for image in tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png; do
     adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$image"
     [[ "$(file -b --mime-type "$logs/screenshots/$image")" == image/png ]]
 done

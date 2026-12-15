@@ -34,44 +34,35 @@ class PlayScreenshotsTest {
     }
 
     @Test
-    fun captureExampleHomeForPlay() {
-        val layout = InstrumentationRegistry.getArguments().getString("heatplanPlayLayout")
-        assumeTrue(layout == "phone" || layout == "tablet")
-        val phone = layout == "phone"
-        val rotation = if (phone) UiAutomation.ROTATION_FREEZE_0 else UiAutomation.ROTATION_FREEZE_90
-        val orientation = if (phone) Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE
-        check(device.setRotation(rotation))
-        app.waitUntil(20_000) { app.activity.resources.configuration.orientation == orientation }
+    fun captureTabletExampleHomeForPlay() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("heatplanPlayTablet") == "true")
+        check(device.setRotation(UiAutomation.ROTATION_FREEZE_90))
+        app.waitUntil(20_000) {
+            app.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
         app.onNodeWithText("Explore the example home").performClick()
         val kitchen = "Kitchen (9C0D)"
+        val history = "Temperature and humidity history"
         waitFor(kitchen)
         waitFor("Floor plan history time")
-        capture("$layout-plan.png", phone)
+        waitFor(history)
+        capture("tablet-plan.png")
 
-        if (!phone) {
-            app.onNode(hasText("Humidity") and hasClickAction()).performClick()
-            app.waitUntil(20_000) {
-                app.onAllNodesWithContentDescription("Floor plan history time").fetchSemanticsNodes().isNotEmpty() &&
-                    app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
-            }
-            capture("tablet-humidity.png", phone)
+        app.onNode(hasText("Humidity") and hasClickAction()).performClick()
+        app.waitUntil(20_000) {
+            app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
+        capture("tablet-humidity.png")
 
         app.onNodeWithContentDescription(kitchen, substring = true).performScrollTo().performClick()
-        val history = "Temperature and humidity history"
         waitFor(history)
-        if (phone) {
-            app.onNodeWithContentDescription(history).performScrollTo()
-            capture("phone-history.png", phone)
-        } else {
-            app.onNodeWithText("Open chart").performScrollTo().performClick()
-            waitFor(history)
-            capture("tablet-history.png", phone, app.onNode(isDialog()))
-            app.onNodeWithText("Done").performClick()
-            app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
-            waitFor("Plan drawing")
-            capture("tablet-editor.png", phone)
-        }
+        app.onNodeWithText("Open chart").performScrollTo().performClick()
+        waitFor(history)
+        capture("tablet-history.png", app.onNode(isDialog()))
+        app.onNodeWithText("Done").performClick()
+        app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
+        waitFor("Plan drawing")
+        capture("tablet-editor.png")
     }
 
     private fun waitFor(description: String) {
@@ -80,10 +71,10 @@ class PlayScreenshotsTest {
         }
     }
 
-    private fun capture(name: String, phone: Boolean, node: SemanticsNodeInteraction = app.onRoot()) {
+    private fun capture(name: String, node: SemanticsNodeInteraction = app.onRoot()) {
         val image = node.captureToImage().asAndroidBitmap()
-        val width = if (phone) 1080 else 3200
-        val height = if (phone) 1920 else 1800
+        val width = 3200
+        val height = 1800
         check(image.width in (width * 9 / 10)..width && image.height in (height * 9 / 10)..height) {
             "Expected a capture matching the ${width}×${height} display, got ${image.width}×${image.height}."
         }

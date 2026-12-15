@@ -138,17 +138,12 @@ jobs:
           retention-days: 30
 
   play-screenshots:
-    name: Google Play screenshots (${{ matrix.layout }})
+    name: Google Play tablet screenshots
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        layout: [phone, tablet]
     env:
       ANDROID_AVD_HOME: /tmp/heatplan-play-avd
-      HEATPLAN_PLAY_LAYOUT: ${{ matrix.layout }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -171,18 +166,18 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
       - name: Capture the example home
-        run: bash android/scripts/emulator-play-screenshots.sh "$HEATPLAN_PLAY_LAYOUT"
+        run: bash android/scripts/emulator-play-screenshots.sh
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: heatplan-google-play-${{ matrix.layout }}-logs
+          name: heatplan-google-play-tablet-logs
           path: /tmp/heatplan-play/*.log
           if-no-files-found: ignore
       - name: Upload Google Play screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: heatplan-google-play-${{ matrix.layout }}
+          name: heatplan-google-play-tablet
           path: /tmp/heatplan-play/screenshots/*.png
           if-no-files-found: error
           retention-days: 30

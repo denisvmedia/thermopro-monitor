@@ -33,10 +33,12 @@ HeatPlan is an independent app. ThermoPro is a trademark of its owner.
 
 ## Graphics and reviews
 
-The [Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
-captures the example home with synthetic readings. Download
-`heatplan-google-play-phone` for two 1080 × 1920 captures and
-`heatplan-google-play-tablet` for four 3200 × 1800 captures.
+The [phone plan](android-play-assets/phone-plan.png) and
+[phone history](android-play-assets/phone-history.png) are 1080 × 1920
+crops of native Android smoke-test screenshots. The
+[Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
+also captures four 3200 × 1800 tablet views in the
+`heatplan-google-play-tablet` artifact. All screenshot readings are synthetic.
 The [512 × 512 icon](android-play-assets/icon.png) and
 [1024 × 500 feature graphic](android-play-assets/feature-graphic.png) are
 formatted for the store.

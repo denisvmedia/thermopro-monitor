@@ -45,10 +45,12 @@ class DashboardTest {
     }
 
     @Test
-    fun privacyPolicyIsAvailableFromSettings() {
+    fun privacyPolicyAndAppLicenseAreAvailableFromSettings() {
         app.onNodeWithText("Settings").performClick()
         app.onNodeWithText("About and licenses").performScrollTo().performClick()
         app.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
+        app.onNodeWithText("PolyForm Strict License 1.0.0").performScrollTo().performClick()
+        app.onNodeWithText("Required Notice: Copyright", substring = true).assertExists()
     }
 
     @Test

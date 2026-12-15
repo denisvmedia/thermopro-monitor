@@ -646,7 +646,11 @@ private fun Licenses(close: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var privacyLinkUnavailable by remember { mutableStateOf(false) }
+    var showAppLicense by rememberSaveable { mutableStateOf(false) }
     val privacyUrl = "https://github.com/denisvmedia/thermopro-monitor/blob/main/docs/privacy.md"
+    val appLicense = remember {
+        runCatching { context.assets.open("heatplan-license.txt").bufferedReader().use { it.readText() } }.getOrNull()
+    }
     val licenses = remember {
         runCatching { context.assets.open("licenses.json").bufferedReader().use { JSONObject(it.readText()) } }.getOrNull()
     }
@@ -664,6 +668,13 @@ private fun Licenses(close: () -> Unit) {
                     }
                 }) { Text("Privacy policy") }
                 if (privacyLinkUnavailable) Text(privacyUrl, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showAppLicense = !showAppLicense }) {
+                    Text(if (showAppLicense) "Hide HeatPlan license" else "PolyForm Strict License 1.0.0")
+                }
+                if (showAppLicense) Text(
+                    appLicense ?: "The HeatPlan license text is unavailable.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text("AndroidX, Kotlin, and JNA are available under the Apache 2.0 license.")
                 licenses?.optJSONArray("components")?.objects()?.forEach { component ->
                     Text("${component.optString("name")} ${component.optString("version")} · ${component.optString("license")}",

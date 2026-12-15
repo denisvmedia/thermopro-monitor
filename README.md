@@ -431,18 +431,16 @@ health, food or safety. There is no warranty, as the license says.
 
 ## License
 
-Two licenses, by folder:
-
 - **The server, the page and the core** (everything outside the folders
   below) are open source under the [MIT license](LICENSE).
-- **The apps for the Mac, iPhone and iPad** (`apple/`, `ios/` and `macos/`)
-  are source-available under the
-  [PolyForm Strict License 1.0.0](apple/LICENSE) (SPDX:
-  `PolyForm-Strict-1.0.0`). You may read the code, and build and use the apps
+- **The HeatPlan apps for Android, Mac, iPhone and iPad** (`android/`,
+  `apple/`, `ios/` and `macos/`) are source-available under the
+  PolyForm Strict License 1.0.0 (`PolyForm-Strict-1.0.0`).
+  See the [Android license](android/LICENSE) and the [Apple license](apple/LICENSE).
+  You may read the code, and build and use the apps
   for personal and other noncommercial purposes. Changing them, sharing
   copies, reusing their code and any commercial use need written permission
   from the author.
 
-App code published before this change was released under MIT, and those
-versions stay under it. This summary helps you read the licenses; their
-texts are what applies.
+Earlier versions published under MIT retain that license. The license texts
+govern use of the software.

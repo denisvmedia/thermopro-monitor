@@ -35,6 +35,7 @@ build_target() (
 build_target arm64-v8a aarch64-linux-android aarch64-linux-android aarch64_linux_android
 build_target x86_64 x86_64-linux-android x86_64-linux-android x86_64_linux_android
 mkdir -p "$output/kotlin" "$output/assets"
+cp android/LICENSE "$output/assets/heatplan-license.txt"
 cargo run --locked -p thermopro-ffi --features bindgen --bin uniffi-bindgen -- \
   generate --library "$output/jniLibs/arm64-v8a/libthermopro_ffi.so" \
   --language kotlin --out-dir "$output/kotlin" --no-format

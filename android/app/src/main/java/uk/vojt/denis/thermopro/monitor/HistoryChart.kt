@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,9 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.ZoneId
@@ -85,6 +90,7 @@ private val shortRanges = linkedMapOf(
 )
 
 private data class ChartColors(val temperature: Color, val humidity: Color, val water: Color)
+private data class ChartVisibility(val temperature: Boolean, val humidity: Boolean, val water: Boolean)
 
 @Composable
 private fun chartColors(): ChartColors = if (MaterialTheme.colorScheme.background == dashboardNight.background)
@@ -123,6 +129,9 @@ internal fun HistoryChart(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var showTemperature by rememberSaveable { mutableStateOf(true) }
+    var showHumidity by rememberSaveable { mutableStateOf(true) }
+    var showWater by rememberSaveable { mutableStateOf(true) }
     var datePicker by rememberSaveable { mutableStateOf(false) }
     var dateStart by rememberSaveable { mutableStateOf<Long?>(null) }
     var dateEnd by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -184,57 +193,35 @@ internal fun HistoryChart(
         onRange(seconds)
     }
     val content: @Composable (Dp) -> Unit = { height ->
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val presets = shortRanges.entries.take(if (maxWidth >= 580.dp) shortRanges.size else 4)
-            val scheme = MaterialTheme.colorScheme
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(scheme.background)
-                    .padding(2.dp).selectableGroup()) {
-                    presets.forEach { (seconds, label) ->
-                        val active = dates == null && seconds == range
-                        Box(Modifier.weight(1f).heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) scheme.surfaceContainer else Color.Transparent)
-                            .selectable(active, role = Role.Tab, onClick = { changePeriod(seconds) })
-                            .semantics { contentDescription = historyRanges.getValue(seconds) },
-                            contentAlignment = Alignment.Center) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                                color = if (active) scheme.onSurface else scheme.onSurfaceVariant)
-                        }
-                    }
-                }
+        val scheme = MaterialTheme.colorScheme
+        HistoryPresets(range.takeIf { dates == null }, ::changePeriod)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ChartLegend("Temperature", colors.temperature, showTemperature) { showTemperature = it }
+            ChartLegend("Humidity", colors.humidity, showHumidity) { showHumidity = it }
+            ChartLegend("Water in air", colors.water, showWater) { showWater = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Box {
-                    val outsidePresets = dates == null && presets.none { it.key == range }
-                    TextButton(onClick = { menu = true },
-                        modifier = Modifier.semantics { contentDescription = "History period" }) {
-                        Text(if (dates != null) "Dates" else if (outsidePresets) shortRanges[range] ?: "More" else "More",
-                            style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = { menu = true }) {
+                        val ink = if (dates != null) scheme.primary else scheme.onSurfaceVariant
+                        Icon(painterResource(R.drawable.ic_dashboard_calendar), contentDescription = "History period",
+                            tint = ink, modifier = Modifier.size(18.dp))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        historyRanges.forEach { (seconds, label) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = { changePeriod(seconds) })
-                        }
                         DropdownMenuItem(text = { Text("Choose dates…") }, onClick = {
                             menu = false
                             datePicker = true
                         })
                     }
                 }
-                if (!expanded) IconButton(onClick = { menu = false; expanded = true },
-                    modifier = Modifier.background(scheme.background, RoundedCornerShape(9.dp))) {
+                if (!expanded) IconButton(onClick = { menu = false; expanded = true }) {
                     Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
                         tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChartLegend("Temperature", colors.temperature)
-            ChartLegend("Humidity", colors.humidity)
-            ChartLegend("Water in air", colors.water)
-        }
         if (visible != null && (!loading || data != null)) {
-            Plot(data, visible, cursor, height, fahrenheit, colors, { preview = it }, changeWindow) { cursor = it }
+            val series = ChartVisibility(showTemperature, showHumidity, showWater)
+            Plot(data, visible, cursor, height, fahrenheit, colors, series, { preview = it }, changeWindow) { cursor = it }
             if (expanded || zoom != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { changeWindow(visible.transform(.5, 0.0, 2.0, historyBounds())) },
                     enabled = visible.length > 600) { Text("Zoom in") }
@@ -301,10 +288,53 @@ internal fun HistoryChart(
 }
 
 @Composable
-private fun ChartLegend(label: String, ink: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(ink, CircleShape))
-        Text(label, color = ink, style = MaterialTheme.typography.labelSmall)
+private fun HistoryPresets(active: String?, select: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    val cellWidth = 48.dp
+    val cellPixels = with(LocalDensity.current) { cellWidth.roundToPx() }
+    LaunchedEffect(active, scroll.maxValue, cellPixels) {
+        val index = shortRanges.keys.indexOf(active)
+        val overflow = scroll.maxValue
+        if (index >= 0 && overflow in 1 until Int.MAX_VALUE) {
+            val viewport = cellPixels * shortRanges.size - overflow
+            val left = index * cellPixels
+            val right = left + cellPixels
+            val position = when {
+                left < scroll.value -> left
+                right > scroll.value + viewport -> right - viewport
+                else -> scroll.value
+            }
+            if (position != scroll.value) scroll.scrollTo(position.coerceIn(0, overflow))
+        }
+    }
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(scheme.background)
+        .padding(2.dp).horizontalScroll(scroll).selectableGroup()) {
+        shortRanges.forEach { (seconds, label) ->
+            val selected = seconds == active
+            Box(Modifier.width(cellWidth).heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) scheme.surfaceContainer else Color.Transparent)
+                .selectable(selected, role = Role.Tab, onClick = { select(seconds) })
+                .semantics { contentDescription = historyRanges.getValue(seconds) }
+                .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartLegend(label: String, ink: Color, shown: Boolean, toggle: (Boolean) -> Unit) {
+    val color = if (shown) ink else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.heightIn(min = 48.dp).toggleable(shown, role = Role.Checkbox, onValueChange = toggle)
+        .padding(horizontal = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).background(color, CircleShape))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall,
+            textDecoration = if (shown) TextDecoration.None else TextDecoration.LineThrough)
     }
 }
 
@@ -319,7 +349,8 @@ private fun historyBounds() = HistorySpan(0, nowSeconds())
 @Composable
 private fun Plot(
     data: HistoryPlot?, visible: HistorySpan, cursor: Long?, height: Dp, fahrenheit: Boolean,
-    colors: ChartColors, preview: (HistorySpan) -> Unit, commit: (HistorySpan) -> Unit, inspect: (Long) -> Unit,
+    colors: ChartColors, series: ChartVisibility,
+    preview: (HistorySpan) -> Unit, commit: (HistorySpan) -> Unit, inspect: (Long) -> Unit,
 ) {
     val state by rememberUpdatedState(visible)
     val onPreview by rememberUpdatedState(preview)
@@ -379,9 +410,12 @@ private fun Plot(
                 if (data != null) {
                     val left = (visible.fraction(data.span.from.toDouble()) * size.width).toFloat()
                     val right = (visible.fraction(data.span.to.toDouble()) * size.width).toFloat()
-                    drawSeries(data.temperatureLine, data.temperatureLow, data.temperatureHigh, colors.temperature, left = left, right = right)
-                    drawSeries(data.humidityLine, data.humidityLow, data.humidityHigh, colors.humidity, left = left, right = right)
-                    drawSeries(data.waterLine, data.humidityLow, data.humidityHigh, colors.water, dashed = true, left = left, right = right)
+                    if (series.temperature) drawSeries(data.temperatureLine, data.temperatureLow, data.temperatureHigh,
+                        colors.temperature, left = left, right = right)
+                    if (series.humidity) drawSeries(data.humidityLine, data.humidityLow, data.humidityHigh,
+                        colors.humidity, left = left, right = right)
+                    if (series.water) drawSeries(data.waterLine, data.humidityLow, data.humidityHigh,
+                        colors.water, dashed = true, left = left, right = right)
                 }
                 if (selectedTime != null) {
                     val x = (visible.fraction(selectedTime.toDouble()) * size.width).toFloat()

@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -73,6 +75,13 @@ class HistoryChartTest {
         app.onNodeWithText("Choose dates…").performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()
+
+        val year = app.onNodeWithContentDescription("1 year")
+        year.performScrollTo().performClick().assertIsSelected()
+        val water = app.onNodeWithText("Water in air")
+        water.performScrollTo().assertIsOn().performClick().assertIsOff()
+        app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
+        app.onNodeWithText("Water in air").assertIsOff().performClick().assertIsOn()
     }
 
     @OptIn(ExperimentalTestApi::class)

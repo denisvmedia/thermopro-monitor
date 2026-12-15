@@ -94,7 +94,7 @@ internal fun sceneColor(value: String): Color {
 @Composable
 internal fun FloorPlan(
     scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier,
-    maxStageHeight: Dp, openAir: (String) -> Unit,
+    maxStageHeight: Dp, fillStage: Boolean, openAir: (String) -> Unit,
 ) {
     val box = scene.optJSONArray("view_box") ?: return
     val planWidth = max(1f, box.optDouble(2, 1.0).toFloat())
@@ -145,7 +145,8 @@ internal fun FloorPlan(
     val emptyRoom = MaterialTheme.colorScheme.surfaceVariant
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val stageHeight = (maxWidth * (planHeight / planWidth)).coerceIn(112.dp, maxStageHeight)
+        val naturalHeight = maxWidth * (planHeight / planWidth)
+        val stageHeight = if (fillStage) maxStageHeight else naturalHeight.coerceIn(112.dp, maxStageHeight)
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(stageHeight).clipToBounds()
                 .transformable(transform, canPan = { zoom > 1f }),

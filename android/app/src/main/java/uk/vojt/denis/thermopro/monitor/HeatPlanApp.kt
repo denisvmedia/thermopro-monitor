@@ -247,11 +247,11 @@ private fun DashboardLayout(
             select(id)
             if (!twoPanes) scope.launch { detailHeader.bringIntoView() }
         }
-        val plan: @Composable (Dp) -> Unit = { stageHeight ->
+        val plan: @Composable (Dp, Boolean) -> Unit = { stageHeight, fillStage ->
             movePlan {
                 paneState.SaveableStateProvider("plan") {
                     PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                        example, editPlan, editEnabled, stageHeight,
+                        example, editPlan, editEnabled, stageHeight, fillStage,
                         openThermometers = if (showSensorList) null else ({ showThermometers = true }))
                 }
             }
@@ -272,10 +272,10 @@ private fun DashboardLayout(
                     }
                     BoxWithConstraints(Modifier.weight(1f)) {
                         // Leave space for the title, controls, timeline, and legend in the same card.
-                        val stageHeight = (maxHeight - 240.dp).coerceIn(144.dp, 380.dp)
+                        val stageHeight = (maxHeight - 240.dp).coerceAtLeast(144.dp)
                         Column(Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            plan(stageHeight)
+                            plan(stageHeight, true)
                             AirUnitList(air, view.fahrenheit, openAir)
                         }
                     }
@@ -290,7 +290,7 @@ private fun DashboardLayout(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 DashboardStats(tiles)
-                plan(380.dp)
+                plan(380.dp, false)
                 Details(scene, view, history, air, openAir, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
             }
@@ -320,16 +320,13 @@ private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
-    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, stageHeight: Dp,
+    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, stageHeight: Dp, fillStage: Boolean,
     openThermometers: (() -> Unit)?,
 ) {
     Section(radius = 22.dp, spacing = 6.dp) {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        val title: @Composable (Modifier) -> Unit = { modifier ->
             val status = if (example) "Example" else scene.optString("status")
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+            Row(modifier, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(scene.optString("title").ifBlank { "Floor plan" },
                     Modifier.weight(1f, fill = false), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -338,18 +335,38 @@ private fun PlanContent(
                     color = if (example || status == "Live") MaterialTheme.colorScheme.secondary
                         else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            openThermometers?.let { open ->
-                TextButton(onClick = open) {
-                    Text("Thermometers", style = MaterialTheme.typography.labelMedium)
+        }
+        val controls: @Composable (Modifier) -> Unit = { modifier ->
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                editPlan?.let { EditPlanButton(it, editEnabled) }
+                MapLayerControl(view.layer, layer, Modifier.weight(1f))
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 500.dp && openThermometers == null) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    title(Modifier.weight(1f))
+                    controls(Modifier.width(310.dp))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        title(Modifier.weight(1f))
+                        openThermometers?.let { open ->
+                            TextButton(onClick = open) {
+                                Text("Thermometers", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    controls(Modifier.fillMaxWidth())
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            editPlan?.let { EditPlanButton(it, editEnabled) }
-            MapLayerControl(view.layer, layer, Modifier.weight(1f))
-        }
         if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
-            FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, openAir = openAir)
+            FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, fillStage = fillStage, openAir = openAir)
         } else {
             Text("The floor plan appears when readings are available.")
         }

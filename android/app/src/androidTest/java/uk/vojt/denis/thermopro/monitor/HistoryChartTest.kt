@@ -1,10 +1,10 @@
 package uk.vojt.denis.thermopro.monitor
 
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -20,7 +20,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -92,23 +91,33 @@ class HistoryChartTest {
         val chartLabel = "Temperature and humidity history"
         app.waitUntil(20_000) { app.onAllNodesWithContentDescription(chartLabel).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
-        val chart = app.onNodeWithContentDescription(chartLabel)
-        val cursor = app.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        fun reading() = cursor.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        fun period() = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        fun readout(node: AccessibilityNodeInfo) =
+            (node.contentDescription ?: node.text)?.toString().orEmpty()
+        fun reading(description: String, expected: (String) -> Boolean = { true }): String {
+            val node = app.awaitSystemAccessibilityNode(description) {
+                it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE && expected(readout(it))
+            }
+            return readout(node)
+        }
+        val chart = app.awaitSystemAccessibilityNode("the Android chart and its date range") {
+            it.contentDescription?.toString() == chartLabel && !it.stateDescription.isNullOrBlank()
+        }
+        val initialPeriod = chart.stateDescription.toString()
 
-        chart.performCustomAccessibilityActionWithLabel("Latest reading")
-        val latest = reading()
-        assertTrue(latest.any { it.startsWith("Temperature ") && it.endsWith("°C") })
-        assertTrue(latest.any { it.startsWith("Humidity ") && it.endsWith("%") })
-        assertTrue(latest.any { it.startsWith("Water in air ") && it.endsWith("g/m³") })
-        chart.performCustomAccessibilityActionWithLabel("Previous reading")
-        assertNotEquals(latest.first(), reading().first())
-        chart.performCustomAccessibilityActionWithLabel("Next reading")
-        assertEquals(latest, reading())
+        app.performSystemAccessibilityAction(chartLabel, "Latest reading")
+        val latest = reading("the latest reading in an Android polite live region")
+        assertTrue("Android live region should provide all three values: $latest",
+            listOf("Temperature [^,]+°C", "Humidity [^,]+%", "Water in air [^,]+g/m³")
+                .all { latest.contains(Regex(it)) })
+        app.performSystemAccessibilityAction(chartLabel, "Previous reading")
+        reading("the previous reading") { it != latest }
+        app.performSystemAccessibilityAction(chartLabel, "Next reading")
+        reading("the latest reading again") { it == latest }
 
-        val initialPeriod = period()
-        chart.performCustomAccessibilityActionWithLabel("Show earlier times")
-        assertNotEquals(initialPeriod, period())
+        app.performSystemAccessibilityAction(chartLabel, "Show earlier times")
+        app.awaitSystemAccessibilityNode("the earlier date range") {
+            it.contentDescription?.toString() == chartLabel &&
+                !it.stateDescription.isNullOrBlank() && it.stateDescription.toString() != initialPeriod
+        }
     }
 }

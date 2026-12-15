@@ -25,12 +25,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -132,17 +130,21 @@ class DashboardTest {
         }
         app.onAllNodesWithContentDescription("Floor plan history time")[0].assertIsDisplayed()
         app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
-        val plan = app.onNodeWithContentDescription("Floor plan")
-        fun planZoom() = plan.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        assertEquals("Zoom 100%", planZoom())
-        plan.performCustomAccessibilityActionWithLabel("Zoom in on plan")
-        assertEquals("Zoom 150%", planZoom())
+        val plan = "Floor plan"
+        fun waitForPlanZoom(zoom: String) {
+            app.awaitSystemAccessibilityNode("$plan at $zoom") {
+                it.contentDescription?.toString() == plan && it.stateDescription?.toString() == zoom
+            }
+        }
+        waitForPlanZoom("Zoom 100%")
+        app.performSystemAccessibilityAction(plan, "Zoom in on plan")
+        waitForPlanZoom("Zoom 150%")
         val kitchen = app.onNodeWithContentDescription("Kitchen (9C0D)", substring = true)
         val xBeforePan = kitchen.fetchSemanticsNode().positionInRoot.x
-        plan.performCustomAccessibilityActionWithLabel("Move plan right")
-        assertTrue(kitchen.fetchSemanticsNode().positionInRoot.x > xBeforePan)
-        plan.performCustomAccessibilityActionWithLabel("Fit plan")
-        assertEquals("Zoom 100%", planZoom())
+        app.performSystemAccessibilityAction(plan, "Move plan right")
+        app.waitUntil(20_000) { kitchen.fetchSemanticsNode().positionInRoot.x > xBeforePan }
+        app.performSystemAccessibilityAction(plan, "Fit plan")
+        waitForPlanZoom("Zoom 100%")
         val timeline = app.onAllNodesWithContentDescription("Floor plan history time")[0]
         timeline.performTouchInput { click(center) }
         val progress = timeline.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]

@@ -19,6 +19,11 @@ on:
       - Cargo.*
       - .github/workflows/android.yml
   workflow_dispatch:
+    inputs:
+      sign_for_test:
+        description: Sign with the protected sideload test key from main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -85,6 +90,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build a second APK with a higher version code
+        working-directory: android
+        run: |
+          HEATPLAN_ANDROID_VERSION_CODE="$((HEATPLAN_ANDROID_VERSION_CODE + 1))" \
+            ./gradlew --no-daemon :app:assembleDebug
+      - name: Upload the higher-version APK for the upgrade check
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-upgrade-input
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
   emulator:
     name: Android phone and tablet smoke test
     needs: apk
@@ -92,6 +110,7 @@ jobs:
     timeout-minutes: 30
     env:
       ANDROID_AVD_HOME: /tmp/heatplan-avd
+      HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -108,6 +127,31 @@ jobs:
         with:
           name: heatplan-android-tests
           path: /tmp/heatplan-tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-upgrade-input
+          path: /tmp/heatplan-upgrade-input
+      - name: Install pinned APK signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign both upgrade test builds with a disposable key
+        env:
+          TEST_APK_KEYSTORE_PASSWORD: disposable-test
+          TEST_APK_KEY_ALIAS: emulator
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 30 -storetype PKCS12 \
+            -keystore "$scratch/test.p12" -storepass:env TEST_APK_KEYSTORE_PASSWORD \
+            -alias "$TEST_APK_KEY_ALIAS" -dname 'CN=HeatPlan Emulator Upgrade Test'
+          keytool -exportcert -storetype PKCS12 -keystore "$scratch/test.p12" \
+            -storepass:env TEST_APK_KEYSTORE_PASSWORD -alias "$TEST_APK_KEY_ALIAS" -file "$scratch/test.der"
+          TEST_APK_CERT_SHA256=$(sha256sum "$scratch/test.der" | cut -d ' ' -f 1)
+          export TEST_APK_CERT_SHA256
+          mkdir /tmp/heatplan-upgrade
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-app/*.apk "$scratch/test.p12" /tmp/heatplan-upgrade/older.apk
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-upgrade-input/app-debug.apk "$scratch/test.p12" /tmp/heatplan-upgrade/newer.apk
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-tests/*.apk "$scratch/test.p12" /tmp/heatplan-upgrade/tests.apk
+          python3 android/scripts/check-apk.py /tmp/heatplan-upgrade/newer.apk
       - name: Set up Android 16 emulator
         run: |
           sudo setfacl -m "u:$USER:rw" /dev/kvm
@@ -118,7 +162,7 @@ jobs:
             -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6 \
             -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx heatplan-smoke
-      - name: Exercise install, native scenes and network on compact and tablet layouts
+      - name: Exercise phone and tablet layouts and verify an in-place APK upgrade
         run: bash android/scripts/emulator-smoke.sh
       - name: Upload smoke test logs
         if: always()
@@ -179,5 +223,54 @@ jobs:
         with:
           name: heatplan-google-play-tablet
           path: /tmp/heatplan-play/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30
+
+  test-sign:
+    name: Sign a sideload APK with the test key
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_for_test
+    needs: [apk, emulator]
+    environment: android-test-apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install pinned APK signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/heatplan-debug
+      - name: Sign and verify the test APK
+        env:
+          TEST_APK_KEYSTORE_BASE64: ${{ secrets.TEST_APK_KEYSTORE_BASE64 }}
+          TEST_APK_KEYSTORE_PASSWORD: ${{ secrets.TEST_APK_KEYSTORE_PASSWORD }}
+          TEST_APK_KEY_ALIAS: ${{ vars.TEST_APK_KEY_ALIAS }}
+          TEST_APK_CERT_SHA256: ${{ vars.TEST_APK_CERT_SHA256 }}
+        run: |
+          : "${TEST_APK_KEYSTORE_BASE64:?Missing test keystore}"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          printf '%s' "$TEST_APK_KEYSTORE_BASE64" | base64 --decode > "$scratch/test.p12"
+          unset TEST_APK_KEYSTORE_BASE64
+
+          inputs=("$RUNNER_TEMP/heatplan-debug/"*-debug.apk)
+          [[ "${#inputs[@]}" -eq 1 && -f "${inputs[0]}" ]]
+          name=$(basename "${inputs[0]}" -debug.apk)
+          mkdir -p "$RUNNER_TEMP/heatplan-test"
+          output="$RUNNER_TEMP/heatplan-test/$name-test.apk"
+          bash android/scripts/sign-test-apk.sh "${inputs[0]}" "$scratch/test.p12" "$output"
+          python3 android/scripts/check-apk.py "$output"
+      - name: Upload the APK for in-place test updates
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-test-${{ github.run_number }}
+          path: ${{ runner.temp }}/heatplan-test/*.apk
           if-no-files-found: error
           retention-days: 30

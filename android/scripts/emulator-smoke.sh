@@ -46,7 +46,7 @@ adb shell cmd bluetooth_manager enable
 run_tests() {
   local screen=$1
   local result=0
-  adb shell am instrument -w -e notClass "$app.PlayScreenshotsTest" \
+  adb shell am instrument -w -e notClass "$app.PlayScreenshotsTest,$app.ApkUpgradeTest" \
     -e heatplanBleBeacon true -e heatplanDisposableDeviceData true "$runner" |
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1
@@ -72,4 +72,7 @@ adb shell pm clear "$app"
 adb shell wm size 1800x2400
 adb shell wm density 240
 run_tests tablet || result=1
+bash android/scripts/emulator-apk-upgrade.sh \
+  /tmp/heatplan-upgrade/older.apk /tmp/heatplan-upgrade/newer.apk /tmp/heatplan-upgrade/tests.apk \
+  2>&1 | tee "$logs/upgrade.log" || result=1
 exit "$result"

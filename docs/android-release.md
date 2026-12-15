@@ -57,7 +57,7 @@ requests exercise the signing and APK generation steps with a disposable
 certificate. The protected job produces the AAB to upload, and Play signs
 the APKs it delivers to testers and customers.
 
-The [sideloadable test APK](../android/README.md#install-a-test-apk) uses a
-debug signature. Moving from it to a Play build with the same package name
-requires uninstalling the debug app first. Export the plan and recorded
+The [sideloadable test APK](../android/README.md#install-a-test-apk) uses
+the debug or dedicated sideload test certificate. Moving to a Play build with
+the same package name requires uninstalling the sideloaded app first. Export the plan and recorded
 readings before uninstalling to keep copies of local data.

@@ -19,10 +19,38 @@ The APK supports Android 8.0 and up on arm64 devices and x86_64 emulators.
 The build checks both ABIs and 16 KB compatibility for every bundled native
 library. Other ABIs are outside the initial device matrix.
 
-GitHub runners use their debug signing keys. If Android rejects an update
-from a different debug key, export anything you need before uninstalling.
-Uninstalling deletes the app's local history. For repeated local testing,
-reuse the Android debug keystore.
+Regular CI artifacts use the runner's debug key. For repeated sideloading,
+use the **test-signed APKs** from the workflow on `main`. Android can update
+an installed test APK in place when the next build uses the same signing key
+and a higher version code. The emulator upgrade check verifies that settings,
+a floor plan, and recorded SQLite history survive that replacement.
+[Android app signing](https://developer.android.com/studio/publish/app-signing)
+
+If switching from a runner-signed debug APK to the test key, export the plan
+and history before uninstalling. Uninstalling clears private app data. For
+locally built debug APKs, keep using the same Android debug keystore.
+
+## Sign APKs for repeated sideload testing
+
+Create a dedicated PKCS#12 test keystore and retain a backup of it and its
+password outside the repository. Use a separate signing key for Google Play.
+In GitHub, restrict the `android-test-apk` environment to the `main` branch
+and add these values there.
+[GitHub environment settings](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `TEST_APK_KEYSTORE_BASE64` | One-line base64 of the test keystore |
+| Secret | `TEST_APK_KEYSTORE_PASSWORD` | Password for the PKCS#12 store and key |
+| Variable | `TEST_APK_KEY_ALIAS` | Alias inside the test keystore |
+| Variable | `TEST_APK_CERT_SHA256` | SHA-256 fingerprint of the test certificate |
+
+Use **Android APK** → **Run workflow** from `main` and select **Sign with the
+protected sideload test key from main**. Download the
+`heatplan-android-test-<run number>` artifact. Install its
+`HeatPlan-0.1.0-<build>-test.apk` the same way as the regular APK. Keep using
+test-signed builds for updates. The signing job verifies the configured
+certificate and 16 KB alignment after signing.
 
 For Google Play builds, see [Release HeatPlan on Google Play](../docs/android-release.md).
 

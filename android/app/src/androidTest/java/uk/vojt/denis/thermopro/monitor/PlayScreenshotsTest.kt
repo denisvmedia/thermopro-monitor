@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,8 +50,8 @@ class PlayScreenshotsTest {
         waitFor(kitchen)
         waitFor("Floor plan history time")
         waitFor(history)
-        val bedroomRow = app.onNode(hasText("Bedroom") and hasClickAction())
-        val kitchenRow = app.onNode(hasText("Kitchen") and hasClickAction())
+        val bedroomRow = app.onNode(hasText("Bedroom") and isSelectable())
+        val kitchenRow = app.onNode(hasText("Kitchen") and isSelectable())
         val picker = app.onNode(hasText("Thermometers") and hasClickAction())
         bedroomRow.assertIsDisplayed()
         kitchenRow.assertIsDisplayed()
@@ -86,7 +87,7 @@ class PlayScreenshotsTest {
         app.onNodeWithText("Done").performClick()
         waitFor(history)
         assertEquals(zoomedPeriod, period())
-        app.onNode(hasText("Humidity") and hasClickAction()).assertIsSelected()
+        app.onNode(hasText("Humidity") and isSelectable()).assertIsSelected()
 
         // A picker opened in the narrow layout should close when the persistent list returns.
         picker.performClick()

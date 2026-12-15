@@ -67,6 +67,8 @@ class PlayScreenshotsTest {
         }
         bedroomRow.performClick().assertIsSelected()
         waitForSensorDetails("C3D4")
+        waitFor(history)
+        app.onNodeWithContentDescription(history).assertIsDisplayed()
         capture("tablet-humidity.png")
 
         kitchenRow.performClick().assertIsSelected()

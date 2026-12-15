@@ -33,16 +33,23 @@ HeatPlan is an independent app. ThermoPro is a trademark of its owner.
 
 ## Graphics and reviews
 
-The [phone plan](android-play-assets/phone-plan.png) and
-[phone history](android-play-assets/phone-history.png) are 1080 × 1920
-crops of native Android smoke-test screenshots. Upload the
-[tablet temperature plan](android-play-assets/tablet-plan.png),
-[humidity plan](android-play-assets/tablet-humidity.png),
-[expanded history](android-play-assets/tablet-history.png), and
-[plan editor](android-play-assets/tablet-editor.png) as the 3200 × 1800
-tablet views. All readings in the screenshots are synthetic. The
-[Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
-reproduces the tablet images in the `heatplan-google-play-tablet` artifact.
+Use the 1080 × 1920 phone screenshots and 3200 × 1800 tablet screenshots in
+this order. All readings are from the example home.
+
+| Device | Screenshot | Suggested alt text |
+| --- | --- | --- |
+| Phone | [Floor plan](android-play-assets/phone-plan.png) | Temperature heat map and thermometer markers on the example floor plan. |
+| Phone | [Kitchen history](android-play-assets/phone-history.png) | Kitchen temperature and humidity history with battery and signal readings. |
+| Tablet | [Temperature plan](android-play-assets/tablet-plan.png) | Temperature heat map beside the thermometer list and kitchen history. |
+| Tablet | [Humidity plan](android-play-assets/tablet-humidity.png) | Humidity heat map beside the thermometer list and bedroom history. |
+| Tablet | [Expanded history](android-play-assets/tablet-history.png) | Full-screen temperature, humidity, and water-in-air chart for the kitchen. |
+| Tablet | [Plan editor](android-play-assets/tablet-editor.png) | Floor-plan editor with room drawing, snapping, undo, and redo controls. |
+
+The [Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
+captures the native screenshots. The phone images are cropped from
+`phone-temperature-portrait.png` and `phone-history-portrait.png` in
+`heatplan-android-screenshots-phone`. The four tablet views are in
+`heatplan-google-play-tablet`.
 
 The [512 × 512 icon](android-play-assets/icon.png) and
 [1024 × 500 feature graphic](android-play-assets/feature-graphic.png)

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -163,18 +164,17 @@ internal fun FloorPlan(
             val unitDp = with(density) { (fit * planUnit).toDp().value }
             fun position(point: Offset) = center + (point - planCenter) * scale
             fun polygon(points: List<Offset>): Path = Path().apply {
+                fillType = PathFillType.EvenOdd
                 points.firstOrNull()?.let { position(it).let { p -> moveTo(p.x, p.y) } }
                 points.drop(1).forEach { position(it).let { p -> lineTo(p.x, p.y) } }
                 close()
             }
-            val combined = Path()
             val paths = rooms.map { room ->
-                val points = room.optJSONArray("points")?.points().orEmpty()
-                val path = polygon(points)
-                combined.addPath(path)
-                path
+                polygon(room.optJSONArray("points")?.points().orEmpty())
             }
             val origin = position(box.point())
+            val heatOffset = IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
+            val heatSize = IntSize((planWidth * scale).roundToInt(), (planHeight * scale).roundToInt())
             Canvas(
                 Modifier.fillMaxSize().semantics {
                     contentDescription = "Floor plan"
@@ -213,27 +213,29 @@ internal fun FloorPlan(
                     }
                 },
             ) {
-                paths.forEach { drawPath(it, emptyRoom) }
-                if (heat != null && scale > 0) clipPath(combined) {
-                    drawImage(
-                        heat,
-                        dstOffset = IntOffset(origin.x.roundToInt(), origin.y.roundToInt()),
-                        dstSize = IntSize((planWidth * scale).roundToInt(), (planHeight * scale).roundToInt()),
-                        filterQuality = FilterQuality.Low,
-                    )
-                }
-                paths.forEachIndexed { index, path ->
-                    if (rooms[index].optString("id") !in measuredRooms) clipPath(path) {
-                        val spacing = 7.dp.toPx()
-                        val bounds = path.getBounds()
-                        var x = kotlin.math.floor((bounds.left + bounds.top) / spacing) * spacing
-                        while (x <= bounds.right + bounds.bottom) {
-                            drawLine(Color.White.copy(alpha = .14f), Offset(x - bounds.top, bounds.top),
-                                Offset(x - bounds.bottom, bounds.bottom), 1.5.dp.toPx())
-                            x += spacing
+                // The shared scene and room hit testing give the first room priority in an overlap.
+                for (index in paths.indices.reversed()) {
+                    val path = paths[index]
+                    val room = rooms[index]
+                    drawPath(path, emptyRoom)
+                    clipPath(path) {
+                        if (heat != null) {
+                            drawImage(heat, dstOffset = heatOffset, dstSize = heatSize, filterQuality = FilterQuality.Low)
                         }
+                        if (room.optString("id") !in measuredRooms) {
+                            val spacing = 7.dp.toPx()
+                            val bounds = path.getBounds()
+                            var x = kotlin.math.floor((bounds.left + bounds.top) / spacing) * spacing
+                            while (x <= bounds.right + bounds.bottom) {
+                                drawLine(Color.White.copy(alpha = .14f), Offset(x - bounds.top, bounds.top),
+                                    Offset(x - bounds.bottom, bounds.bottom), 1.5.dp.toPx())
+                                x += spacing
+                            }
+                        }
+                        if (room.optBoolean("selected")) drawPath(path, Color.White.copy(alpha = .08f))
                     }
-                    if (rooms[index].optBoolean("selected")) drawPath(path, Color.White.copy(alpha = .08f))
+                }
+                for (path in paths) {
                     drawPath(path, wall, style = Stroke((2.4f * planUnit * scale).coerceAtLeast(1.dp.toPx())))
                 }
                 if (outline.size >= 3) drawPath(polygon(outline), wall,

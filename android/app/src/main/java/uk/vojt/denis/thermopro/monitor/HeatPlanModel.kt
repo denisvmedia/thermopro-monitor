@@ -71,9 +71,14 @@ internal data class PlanEditorView(
     val example: Boolean,
     val snapshot: JSONObject? = null,
     val trace: Bitmap? = null,
+    val initialTrace: Bitmap? = null,
     val busy: Boolean = true,
     val error: String? = null,
-)
+) {
+    val geometryChanged get() = snapshot?.optBoolean("dirty") == true
+    val traceChanged get() = trace !== initialTrace
+    val dirty get() = geometryChanged || traceChanged
+}
 
 internal class HeatPlanModel(application: Application, private val saved: SavedStateHandle) :
     AndroidViewModel(application) {
@@ -88,6 +93,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     private val editorLock = Mutex()
     private var draft: PlanEditor? = null
     private val traceFile = AtomicFile(File(application.filesDir, "trace-plan.png"))
+    private var exampleTrace: Bitmap? = null
     private var remoteMonitor: Monitor? = null
     private var usesLocalMonitor = false
     private val monitor: Monitor? get() = if (usesLocalMonitor) bluetooth.monitor else remoteMonitor
@@ -129,8 +135,11 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun importPlan(uri: Uri) {
-        if (state.value.source == DataSource.Server) return
-        changeSource(DataSource.Bluetooth) {
+        if (state.value.source == DataSource.Server || state.value.dataBusy) return
+        updates.update { it.copy(fileMessage = null) }
+        changeSource(DataSource.Bluetooth, onResult = { error ->
+            if (error == null) updates.update { it.copy(fileMessage = "Plan imported.") }
+        }) {
             val resolver = getApplication<Application>().contentResolver
             val bytes = requireNotNull(resolver.openInputStream(uri)) { "Could not open the plan." }.use { input ->
                 val output = ByteArrayOutputStream()
@@ -147,15 +156,22 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         }
     }
 
-    private fun installPlan(bytes: ByteArray): Monitor {
+    private fun installPlan(bytes: ByteArray, saveReference: () -> Unit = {}): Monitor {
         checkConfig(bytes.toString(Charsets.UTF_8))
         val backup = readPlan()
         try {
             writePlan(bytes)
-            return bluetooth.openMonitor(reload = true)
+            val next = bluetooth.openMonitor(reload = true)
+            try {
+                saveReference()
+                return next
+            } catch (error: Exception) {
+                runCatching { next.close() }.onFailure(error::addSuppressed)
+                throw error
+            }
         } catch (error: Exception) {
             try {
-                if (backup == null) config.delete() else writePlan(backup)
+                if (backup == null) config.removePrivateFile() else writePlan(backup)
             } catch (restore: Exception) {
                 error.addSuppressed(restore)
             }
@@ -241,6 +257,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                         listOf("layer", "selection", "timelineIndex", "timelineRange", "chartRange").forEach {
                             saved.remove<Any>(it)
                         }
+                        exampleTrace = null
                         viewUpdates.value = PlanView()
                         updates.value = Dashboard()
                     }
@@ -273,6 +290,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     fun openPlanEditor() {
         if (state.value.source == DataSource.Server || state.value.dataBusy || editor.value != null) return
         val example = state.value.source == DataSource.Demo
+        val savedExampleTrace = exampleTrace
         editorUpdates.value = PlanEditorView(example, busy = false)
         editOnWorker { view ->
             val json = nativeLock.withLock {
@@ -281,7 +299,8 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
             }
             val plan = PlanEditor.open(json)
             draft = plan
-            view.copy(snapshot = JSONObject(plan.snapshot()), trace = if (example) null else readTrace(traceFile))
+            val trace = if (example) savedExampleTrace else readTrace(traceFile)
+            view.copy(snapshot = JSONObject(plan.snapshot()), trace = trace, initialTrace = trace)
         }
     }
 
@@ -294,14 +313,15 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     fun redoPlan() = editOnWorker { view -> view.copy(snapshot = JSONObject(checkNotNull(draft).redo())) }
 
     fun importTrace(uri: Uri) = editOnWorker { view ->
-        val image = decodeTrace(getApplication<Application>().contentResolver, uri)
-        if (!view.example) writeTrace(traceFile, image)
-        view.copy(trace = image)
+        view.copy(trace = decodeTrace(getApplication<Application>().contentResolver, uri))
     }
 
-    fun removeTrace() = editOnWorker { view ->
-        if (!view.example) traceFile.delete()
-        view.copy(trace = null)
+    fun removeTrace() = editOnWorker { view -> view.copy(trace = null) }
+
+    private fun saveLocalTrace(view: PlanEditorView) {
+        if (!view.traceChanged) return
+        val image = view.trace
+        if (image == null) traceFile.removePrivateFile() else writeTrace(traceFile, image)
     }
 
     fun deleteLocalHistory(sensor: String) = editOnWorker { view ->
@@ -338,7 +358,17 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
 
     fun savePlanEditor() {
         val view = editor.value ?: return
-        if (view.busy || state.value.dataBusy || state.value.source == DataSource.Server) return
+        if (view.busy || !view.dirty || state.value.dataBusy || state.value.source == DataSource.Server) return
+        if (!view.geometryChanged) {
+            editOnWorker(onSuccess = {
+                if (view.example) exampleTrace = view.trace
+                closePlanEditor()
+            }) {
+                if (!it.example) saveLocalTrace(it)
+                it
+            }
+            return
+        }
         editorUpdates.value = view.copy(busy = true, error = null)
         viewModelScope.launch {
             val json = try {
@@ -351,15 +381,20 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
             }
             changeSource(if (view.example) DataSource.Demo else DataSource.Bluetooth, onResult = { error ->
                 editorUpdates.value = view.copy(busy = false, error = error)
-                if (error == null) closePlanEditor()
+                if (error == null) {
+                    if (view.example) exampleTrace = view.trace
+                    closePlanEditor()
+                }
             }) {
                 if (view.example) Monitor.demoWithPlan(demoOffset(), json) to ""
-                else installPlan(json.toByteArray(Charsets.UTF_8)) to ""
+                else installPlan(json.toByteArray(Charsets.UTF_8)) { saveLocalTrace(view) } to ""
             }
         }
     }
 
-    fun showDemo() = changeSource(DataSource.Demo) { Monitor.demo(demoOffset()) to "" }
+    fun showDemo() = changeSource(DataSource.Demo, onResult = { error ->
+        if (error == null) exampleTrace = null
+    }) { Monitor.demo(demoOffset()) to "" }
 
     private fun demoOffset(): Long = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L
 

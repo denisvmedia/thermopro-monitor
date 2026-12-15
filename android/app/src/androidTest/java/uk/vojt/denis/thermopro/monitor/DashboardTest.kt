@@ -1,10 +1,16 @@
 package uk.vojt.denis.thermopro.monitor
 
 import android.app.UiAutomation
+import android.content.Context
 import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -26,6 +32,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -45,6 +52,67 @@ class DashboardTest {
         app.onNodeWithText("About and licenses").performScrollTo().performClick()
         app.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun appearanceOverridesAndFollowsTheSystemWithoutChangingThePlanLayer() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("heatplanDisposableDeviceData") == "true")
+        val originalNightMode = shell("cmd uimode night").substringAfterLast(':').trim()
+        val preferences = app.activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val originalAppearance = preferences.getString("appearance", null)
+        try {
+            systemNight(true)
+            app.onNodeWithText("Explore the example home").performClick()
+            val humidity = app.onNode(hasText("Humidity") and isSelectable())
+            app.waitUntil(20_000) {
+                app.onAllNodes(hasText("Humidity") and isSelectable()).fetchSemanticsNodes().isNotEmpty()
+            }
+            humidity.performScrollTo().performClick()
+            app.waitUntil(20_000) { app.onAllNodesWithText("80%").fetchSemanticsNodes().isNotEmpty() }
+
+            chooseAppearance("Light")
+            assertDashboardBackground(dashboardDay.background.toArgb())
+            app.onRoot().saveScreenshot(app.activity.filesDir, "appearance-light.png")
+
+            systemNight(false)
+            chooseAppearance("Dark")
+            assertDashboardBackground(dashboardNight.background.toArgb())
+            app.onRoot().saveScreenshot(app.activity.filesDir, "appearance-dark.png")
+
+            chooseAppearance("System")
+            assertDashboardBackground(dashboardDay.background.toArgb())
+            systemNight(true)
+            assertDashboardBackground(dashboardNight.background.toArgb())
+            humidity.assertIsSelected()
+            assertTrue(app.onAllNodesWithText("80%").fetchSemanticsNodes().isNotEmpty())
+        } finally {
+            preferences.edit().putString("appearance", originalAppearance).commit()
+            shell("cmd uimode night $originalNightMode")
+        }
+    }
+
+    private fun chooseAppearance(name: String) {
+        app.onNodeWithText("Settings").performClick()
+        app.onNodeWithText(name).performScrollTo().performClick()
+        app.onNodeWithText("Done").performClick()
+    }
+
+    private fun assertDashboardBackground(color: Int) {
+        val image = app.onRoot().captureToImage().asAndroidBitmap()
+        val edge = (15..85 step 5).map { y -> image.getPixel(1, image.height * y / 100) }
+        assertTrue("Expected dashboard background at the window edge", edge.any { it == color })
+    }
+
+    private fun systemNight(enabled: Boolean) {
+        shell("cmd uimode night ${if (enabled) "yes" else "no"}")
+        app.waitUntil(20_000) {
+            val mask = app.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            mask == if (enabled) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        }
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(device.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

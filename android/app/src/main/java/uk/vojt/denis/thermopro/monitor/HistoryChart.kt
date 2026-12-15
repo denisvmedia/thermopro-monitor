@@ -190,21 +190,23 @@ internal fun HistoryChart(
     }
     val content: @Composable (Dp) -> Unit = { height ->
         val scheme = MaterialTheme.colorScheme
-        HistoryPresets(range.takeIf { dates == null }, ::changePeriod)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ChartLegend("Temperature", colors.temperature, showTemperature) { showTemperature = it }
-            ChartLegend("Humidity", colors.humidity, showHumidity) { showHumidity = it }
-            ChartLegend("Water in air", colors.water, showWater) { showWater = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                IconButton(onClick = { datePicker = true }) {
-                    val ink = if (dates != null) scheme.primary else scheme.onSurfaceVariant
-                    Icon(painterResource(R.drawable.ic_dashboard_calendar), contentDescription = "Choose history dates",
-                        tint = ink, modifier = Modifier.size(18.dp))
-                }
-                if (!expanded) IconButton(onClick = { expanded = true }) {
-                    Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
-                        tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HistoryPresets(range.takeIf { dates == null }, ::changePeriod, Modifier.weight(1f, fill = false))
+            IconButton(onClick = { datePicker = true }) {
+                val ink = if (dates != null) scheme.primary else scheme.onSurfaceVariant
+                Icon(painterResource(R.drawable.ic_dashboard_calendar), contentDescription = "Choose history dates",
+                    tint = ink, modifier = Modifier.size(18.dp))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ChartLegend("Temperature", colors.temperature, showTemperature) { showTemperature = it }
+                ChartLegend("Humidity", colors.humidity, showHumidity) { showHumidity = it }
+                ChartLegend("Water in air", colors.water, showWater) { showWater = it }
+            }
+            if (!expanded) IconButton(onClick = { expanded = true }) {
+                Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
+                    tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
         if (visible != null && (!loading || data != null)) {
@@ -276,7 +278,7 @@ internal fun HistoryChart(
 }
 
 @Composable
-private fun HistoryPresets(active: String?, select: (String) -> Unit) {
+private fun HistoryPresets(active: String?, select: (String) -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
     val cellWidth = 48.dp
@@ -296,7 +298,7 @@ private fun HistoryPresets(active: String?, select: (String) -> Unit) {
             if (position != scroll.value) scroll.scrollTo(position.coerceIn(0, overflow))
         }
     }
-    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(scheme.background)
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(scheme.background)
         .padding(2.dp).horizontalScroll(scroll).selectableGroup()) {
         shortRanges.forEach { (seconds, label) ->
             val selected = seconds == active

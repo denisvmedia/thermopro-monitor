@@ -67,7 +67,11 @@ In Settings, choose **Import JSON** and select an existing HeatPlan floor plan.
 The shared Rust parser validates the file before Bluetooth mode opens it.
 **Export JSON** saves your local plan through Android's document picker.
 
-Choose **Edit plan** from a local or example dashboard. Use **Draw room** or
+On a phone, the selected thermometer's readings and history are below the
+floor plan. Tap a room or sensor on the plan, or choose **Thermometers** to
+open the sensor list. Tablets can show the plan and readings side by side.
+
+Choose **Edit plan** next to the map layers on a local or example dashboard. Use **Draw room** or
 **Draw walls**, tap the corners in order, and finish the shape. **Select** lets
 you drag rooms, corners, and thermometer pins. Use **Snap** to align new and
 moved points, and **Undo** or **Redo** to revisit geometry and thermometer

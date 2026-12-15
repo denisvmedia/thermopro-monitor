@@ -1,6 +1,5 @@
 package uk.vojt.denis.thermopro.monitor
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -29,11 +30,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -59,9 +59,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import org.json.JSONObject
-
-private enum class DashboardPage { Plan, Thermometers, Details }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +88,6 @@ internal fun HeatPlanApp(
         model.clearAirError()
         activeAir = it
     }
-    var page by rememberSaveable { mutableStateOf(DashboardPage.Plan) }
     val dark = when (view.appearance) {
         Appearance.System -> isSystemInDarkTheme()
         Appearance.Light -> false
@@ -109,28 +107,21 @@ internal fun HeatPlanApp(
                             Image(painterResource(R.drawable.heatplan), contentDescription = null,
                                 modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small))
                             Column {
-                                Text(state.scene?.optString("title")?.takeIf { it.isNotBlank() } ?: "HeatPlan",
+                                Text("HeatPlan",
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val subtitle = when {
-                                    state.source == DataSource.Demo -> "Example home"
                                     state.source == DataSource.Bluetooth && collection.mode == CollectionMode.Running ->
                                         if (collection.scan == ScanState.Scanning) "Collecting in background" else "Collection paused"
-                                    else -> state.scene?.optString("status").orEmpty()
+                                    else -> ""
                                 }
                                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.source == DataSource.Demo || subtitle == "Live" ||
-                                        subtitle == "Collecting in background")
+                                    color = if (subtitle == "Collecting in background")
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
                     actions = {
-                        if (state.source != null && state.source != DataSource.Server) {
-                            TextButton(onClick = model::openPlanEditor, enabled = !state.connecting) {
-                                Text("Edit plan")
-                            }
-                        }
                         TextButton(onClick = { settings = true }) { Text("Settings") }
                     },
                 )
@@ -158,10 +149,13 @@ internal fun HeatPlanApp(
                     state.scene?.let { scene ->
                         key(state.source, state.address) {
                             DashboardLayout(
-                                scene, view, page, setPage = { page = it }, select = model::select,
+                                scene, view, select = model::select,
                                 layer = model::layer, timeline = model::timeline, range = model::range,
                                 timelineRange = model::timelineRange, loadHistory = model::readHistory,
                                 air = air, openAir = openAir,
+                                example = state.source == DataSource.Demo,
+                                editPlan = if (state.source == DataSource.Server) null else model::openPlanEditor,
+                                editEnabled = !state.connecting,
                             )
                         }
                     } ?: if (state.error == null) {
@@ -190,13 +184,13 @@ internal fun HeatPlanApp(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DashboardLayout(
-    scene: JSONObject, view: PlanView, page: DashboardPage, setPage: (DashboardPage) -> Unit,
-    select: (String) -> Unit, layer: (String) -> Unit, timeline: (Int?) -> Unit, range: (String) -> Unit,
+    scene: JSONObject, view: PlanView, select: (String) -> Unit, layer: (String) -> Unit,
+    timeline: (Int?) -> Unit, range: (String) -> Unit,
     timelineRange: (String) -> Unit, loadHistory: suspend (String, HistorySpan) -> JSONObject?,
     air: AirControls?, openAir: (String) -> Unit,
+    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
 ) {
     val detailsState = rememberSaveableStateHolder()
     val history: @Composable (String, String) -> Unit = { sensor, name ->
@@ -213,7 +207,9 @@ private fun DashboardLayout(
                     SensorList(scene, view.selection, select)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange, air, openAir)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange, openAir,
+                        example, editPlan, editEnabled)
+                    AirUnitList(air, view.fahrenheit, openAir, Modifier.padding(top = 12.dp))
                 }
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
                     Details(scene, view, history, air, openAir)
@@ -224,7 +220,9 @@ private fun DashboardLayout(
                 Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange, air, openAir)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange, openAir,
+                        example, editPlan, editEnabled)
+                    AirUnitList(air, view.fahrenheit, openAir, Modifier.padding(top = 12.dp))
                 }
                 Column(Modifier.width(250.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -233,29 +231,38 @@ private fun DashboardLayout(
                 }
             }
         } else {
-            BackHandler(enabled = page != DashboardPage.Plan) { setPage(DashboardPage.Plan) }
-            Column {
-                PrimaryTabRow(selectedTabIndex = page.ordinal) {
-                    DashboardPage.entries.forEach { choice ->
-                        Tab(selected = choice == page, onClick = { setPage(choice) }, text = { Text(choice.name) })
-                    }
-                }
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    when (page) {
-                        DashboardPage.Plan -> PlanContent(scene, view, { id ->
-                            select(id)
-                            setPage(DashboardPage.Details)
-                        }, layer, timeline, timelineRange, air, openAir)
-                        DashboardPage.Thermometers -> SensorList(scene, view.selection) { id ->
-                            select(id)
-                            setPage(DashboardPage.Details)
+            val detailHeader = remember { BringIntoViewRequester() }
+            val scope = rememberCoroutineScope()
+            var showThermometers by rememberSaveable { mutableStateOf(false) }
+            val showReading: (String) -> Unit = { id ->
+                select(id)
+                scope.launch { detailHeader.bringIntoView() }
+            }
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
+                    example, editPlan, editEnabled, openThermometers = { showThermometers = true })
+                Details(scene, view, history, air, openAir, Modifier.bringIntoViewRequester(detailHeader))
+                AirUnitList(air, view.fahrenheit, openAir)
+            }
+            if (showThermometers) {
+                AlertDialog(
+                    onDismissRequest = { showThermometers = false },
+                    title = { Text("Thermometers") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            SensorRows(scene, view.selection) { id ->
+                                showThermometers = false
+                                showReading(id)
+                            }
                         }
-                        DashboardPage.Details -> Details(scene, view, history, air, openAir)
-                    }
-                }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showThermometers = false }) { Text("Done") }
+                    },
+                )
             }
         }
     }
@@ -265,12 +272,33 @@ private fun DashboardLayout(
 private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
-    air: AirControls?, openAir: (String) -> Unit,
+    openAir: (String) -> Unit,
+    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, openThermometers: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DashboardStats(scene.optJSONArray("top")?.objects().orEmpty())
         Section {
-            MapLayerControl(view.layer, layer)
+            Row(
+                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(scene.optString("title").ifBlank { "Floor plan" },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val status = if (example) "Example home" else scene.optString("status")
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.labelSmall,
+                        color = if (example || status == "Live") MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                openThermometers?.let {
+                    TextButton(onClick = it) { Text("Thermometers") }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                editPlan?.let { EditPlanButton(it, editEnabled) }
+                MapLayerControl(view.layer, layer, Modifier.weight(1f))
+            }
             if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
                 FloorPlan(scene, view.selection, select, openAir = openAir)
             } else {
@@ -281,24 +309,34 @@ private fun PlanContent(
             }
             PlanLegend(scene)
         }
-        air?.let {
-            Section {
-                Text("Air conditioners", style = MaterialTheme.typography.titleMedium)
-                if (!it.connected) Text("The air conditioner service is offline.")
-                it.units.forEach { unit -> AirUnitLink(unit, view.fahrenheit, openAir) }
-            }
-        }
+    }
+}
+
+@Composable
+private fun AirUnitList(air: AirControls?, fahrenheit: Boolean, openAir: (String) -> Unit, modifier: Modifier = Modifier) {
+    if (air == null) return
+    Section(modifier) {
+        Text("Air conditioners", style = MaterialTheme.typography.titleMedium)
+        if (!air.connected) Text("The air conditioner service is offline.")
+        air.units.forEach { unit -> AirUnitLink(unit, fahrenheit, openAir) }
     }
 }
 
 @Composable
 private fun SensorList(scene: JSONObject, selected: String?, select: (String) -> Unit) {
+    Section {
+        Text("Thermometers", style = MaterialTheme.typography.titleMedium)
+        SensorRows(scene, selected, select)
+    }
+}
+
+@Composable
+private fun SensorRows(scene: JSONObject, selected: String?, select: (String) -> Unit) {
     val pins = scene.optJSONArray("pins")?.objects().orEmpty().associateBy { it.optString("sensor") }
     val names = scene.optJSONArray("thermometers")?.objects().orEmpty()
     val entries = if (names.isEmpty()) pins.mapValues { (_, pin) -> pin.optString("title") }
         else names.associate { it.optString("id") to it.optString("name") }
-    Section {
-        Text("Thermometers", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (entries.isEmpty()) Text("No thermometers have been heard yet.")
         entries.forEach { (id, name) ->
             val pin = pins[id]
@@ -328,30 +366,25 @@ private fun SensorList(scene: JSONObject, selected: String?, select: (String) ->
 @Composable
 private fun Details(
     scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit,
-    air: AirControls?, openAir: (String) -> Unit,
+    air: AirControls?, openAir: (String) -> Unit, headerModifier: Modifier = Modifier,
 ) {
     val panel = scene.optJSONObject("panel")
     if (panel == null) {
-        Section { Text("Select a room or thermometer.") }
+        Section { Text("Select a room or thermometer.", headerModifier) }
         return
     }
     Section {
-        Text(panel.optString("name", "Thermometer"), style = MaterialTheme.typography.titleLarge)
+        SensorHeading(panel, headerModifier)
+        if (panel.isNull("sensor")) {
+            Text("This room has no assigned thermometer.")
+        } else {
+            SensorMetrics(panel, view.fahrenheit)
+            history(panel.getString("sensor"), panel.optString("name", "Thermometer"))
+        }
         val names = panel.optJSONArray("air_conditioners")
         air?.units?.filter { unit ->
             names != null && (0 until names.length()).any { names.optString(it) == unit.name }
         }?.forEach { AirUnitLink(it, view.fahrenheit, openAir) }
-        if (panel.isNull("sensor")) {
-            Text("This room has no assigned thermometer.")
-            return@Section
-        }
-        val seen = panel.optString("seen")
-        if (seen.isNotBlank()) Text(
-            if (panel.optBoolean("silent")) "Offline · $seen" else seen,
-            style = MaterialTheme.typography.labelMedium,
-        )
-        SensorMetrics(panel, view.fahrenheit)
-        history(panel.getString("sensor"), panel.optString("name", "Thermometer"))
     }
 }
 

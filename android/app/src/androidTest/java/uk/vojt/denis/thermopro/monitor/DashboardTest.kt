@@ -5,14 +5,19 @@ import android.content.res.Configuration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -40,7 +45,8 @@ class DashboardTest {
         app.waitUntil(20_000) {
             app.onAllNodesWithText("Temperature").fetchSemanticsNodes().isNotEmpty()
         }
-        app.onAllNodesWithText("Temperature")[0].assertIsDisplayed()
+        val layer = app.onNode(hasText("Temperature") and hasClickAction())
+        layer.assertIsDisplayed()
         app.waitUntil(20_000) {
             app.onAllNodesWithContentDescription("Floor plan history time").fetchSemanticsNodes().isNotEmpty()
         }
@@ -51,15 +57,20 @@ class DashboardTest {
         val progress = timeline.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
         assertTrue(progress.current < progress.range.endInclusive)
         app.onNodeWithText("Now").performClick()
-        val compact = app.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty()
-        app.onAllNodesWithText("Kitchen")[0].performClick()
+        val picker = app.onNode(hasText("Thermometers") and hasClickAction())
+        if (picker.isDisplayed()) {
+            picker.performClick()
+            app.onNode(hasText("Kitchen") and hasAnyAncestor(isDialog())).performClick()
+            app.onNode(isDialog()).assertDoesNotExist()
+        }
+        app.onNodeWithContentDescription("Kitchen (9C0D)", substring = true).performScrollTo().performClick()
         app.waitUntil(20_000) {
             app.onAllNodesWithContentDescription("Temperature and humidity history")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        app.onNodeWithContentDescription("Temperature and humidity history").performScrollTo().assertIsDisplayed()
         app.onRoot().saveScreenshot(app.activity.filesDir, "history-portrait.png")
-        if (compact) app.onNodeWithText("Plan").performClick()
-        app.onAllNodesWithText("Humidity")[0].performClick()
+        app.onNode(hasText("Humidity") and hasClickAction()).performScrollTo().performClick()
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }

@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -91,9 +94,21 @@ private fun statIcon(icon: String): Int = when (icon) {
 }
 
 @Composable
-internal fun MapLayerControl(layer: String, onSelected: (String) -> Unit) {
+internal fun EditPlanButton(open: () -> Unit, enabled: Boolean) {
+    IconButton(
+        onClick = open,
+        enabled = enabled,
+        modifier = Modifier.background(MaterialTheme.colorScheme.background, RoundedCornerShape(12.dp)),
+    ) {
+        Icon(painterResource(R.drawable.ic_dashboard_move), contentDescription = "Edit plan",
+            modifier = Modifier.size(19.dp))
+    }
+}
+
+@Composable
+internal fun MapLayerControl(layer: String, onSelected: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.background).padding(3.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -115,6 +130,30 @@ internal fun MapLayerControl(layer: String, onSelected: (String) -> Unit) {
 }
 
 @Composable
+internal fun SensorHeading(panel: JSONObject, modifier: Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(panel.optString("name", "Thermometer"), Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!panel.isNull("sensor")) {
+            val offline = panel.optBoolean("silent")
+            val seen = panel.optString("seen")
+            val scheme = MaterialTheme.colorScheme
+            Box(Modifier.size(8.dp).background(if (offline) scheme.outline else scheme.secondary, CircleShape))
+            val status = when {
+                offline -> "Offline"
+                seen.isNotBlank() -> seen
+                else -> ""
+            }
+            Text(listOf(panel.getString("sensor"), status).filter(String::isNotBlank).joinToString(" · "),
+                color = scheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
     val percent = panel.optString("humidity", "–")
     val humidity = percent.removeSuffix("%").toIntOrNull()
@@ -122,28 +161,14 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
         MetricCard("Temperature", R.drawable.ic_dashboard_temperature, Modifier.weight(1f).fillMaxHeight()) {
             val reading = panel.optString("temperature", "–")
             val unit = if (fahrenheit) "°F" else "°C"
-            Text(if (reading == "–") reading else "$reading$unit", style = MaterialTheme.typography.headlineSmall,
+            Text(if (reading == "–") reading else "$reading$unit", style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, maxLines = 1)
             panel.optJSONObject("delta")?.optString("text")?.takeIf(String::isNotBlank)?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         MetricCard("Humidity", R.drawable.ic_dashboard_humidity, Modifier.weight(1f).fillMaxHeight()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (humidity != null) {
-                    val accent = if (humidity in 40..60) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                    val track = MaterialTheme.colorScheme.outlineVariant
-                    Canvas(Modifier.size(23.dp)) {
-                        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                        val inset = stroke.width / 2
-                        val diameter = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
-                        drawArc(track, -90f, 360f, false, Offset(inset, inset), diameter, style = stroke)
-                        drawArc(accent, -90f, 3.6f * humidity.coerceIn(0, 100), false,
-                            Offset(inset, inset), diameter, style = stroke)
-                    }
-                }
-                Text(percent, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            HumidityGauge(percent, humidity, panel.optString("feel"))
         }
     }
     val metrics = listOf(
@@ -160,6 +185,31 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
                 MetricCard(label, icon, Modifier.weight(1f)) {
                     Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HumidityGauge(percent: String, humidity: Int?, feel: String) {
+    val theme = MaterialTheme.colorScheme
+    val progress = if (humidity != null && humidity in 40..60) theme.secondary else Color(0xffffcf5a)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.matchParentSize()) {
+                val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                val inset = Offset(stroke.width / 2, stroke.width / 2)
+                val diameter = Size(size.width - stroke.width, size.height - stroke.width)
+                drawArc(theme.outlineVariant, -90f, 360f, false, inset, diameter, style = stroke)
+                drawArc(theme.secondary.copy(alpha = .3f), 54f, 72f, false, inset, diameter, style = stroke)
+                if (humidity != null && humidity > 0) {
+                    drawArc(progress, -90f, 3.6f * humidity.coerceAtMost(100), false, inset, diameter, style = stroke)
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(percent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (feel.isNotBlank()) Text(feel, style = MaterialTheme.typography.labelSmall,
+                    color = theme.onSurfaceVariant, maxLines = 1)
             }
         }
     }

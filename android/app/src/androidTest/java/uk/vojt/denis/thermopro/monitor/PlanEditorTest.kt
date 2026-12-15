@@ -2,7 +2,7 @@ package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -60,10 +60,10 @@ class PlanEditorTest {
     }
 
     private fun openEditor() {
-        val editPlan = hasText("Edit plan") and isEnabled()
+        val editPlan = hasContentDescription("Edit plan") and isEnabled()
         try {
             app.waitUntil(20_000) { app.onAllNodes(editPlan).fetchSemanticsNodes().isNotEmpty() }
-            app.onNode(editPlan).performClick()
+            app.onNode(editPlan).performScrollTo().performClick()
             app.waitUntil(20_000) {
                 app.onAllNodesWithContentDescription("Plan drawing").fetchSemanticsNodes().isNotEmpty()
             }

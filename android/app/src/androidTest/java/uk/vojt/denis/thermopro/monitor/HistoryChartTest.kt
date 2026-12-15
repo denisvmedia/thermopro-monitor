@@ -32,10 +32,10 @@ class HistoryChartTest {
         timeline.performScrollTo().performClick()
         app.onNodeWithText("7 days").performClick()
         timeline.assertTextEquals("7 days")
-        app.onAllNodesWithText("Kitchen")[0].performScrollTo().performClick()
+        app.onNodeWithContentDescription("Kitchen (9C0D)", substring = true).performScrollTo().performClick()
         val chartLabel = "Temperature and humidity history"
         app.waitUntil(20_000) { app.onAllNodesWithContentDescription(chartLabel).fetchSemanticsNodes().isNotEmpty() }
-        app.onNodeWithText("Open chart").performClick()
+        app.onNodeWithText("Open chart").performScrollTo().performClick()
         app.onNodeWithText("Kitchen history").assertIsDisplayed()
         val chart = app.onNodeWithContentDescription(chartLabel)
         fun period() = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
@@ -59,8 +59,8 @@ class HistoryChartTest {
         app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "history-expanded.png")
         app.onNodeWithText("Done").performClick()
         assertEquals(selectedPeriod, period())
-        app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()
-        app.onNodeWithText("1 day").performClick()
+        app.onNodeWithText("Temperature ", substring = true).performScrollTo().assertIsDisplayed()
+        app.onNodeWithText("1 day").performScrollTo().performClick()
         app.onNodeWithText("Choose dates…").performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()

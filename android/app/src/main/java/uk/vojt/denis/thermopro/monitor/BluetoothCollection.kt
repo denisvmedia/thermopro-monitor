@@ -186,15 +186,18 @@ internal class BluetoothCollection(private val context: Context) {
         refreshScan()
     }
 
-    fun refreshScan() {
+    fun refreshScan(restart: Boolean = false) {
         val background = status.value.mode == CollectionMode.Running
         if (background && !BluetoothCollectionService.notificationsReady(context)) {
             stopBackground()
             notificationsDenied()
             return
         }
-        if (localSelected && (visible.isNotEmpty() || background)) scanner.start(filtered = background)
-        else scanner.stop()
+        if (localSelected && (visible.isNotEmpty() || background)) {
+            scanner.start(filtered = background, restart = restart)
+        } else {
+            scanner.stop()
+        }
     }
 
     private fun scanChanged(scan: ScanState) {

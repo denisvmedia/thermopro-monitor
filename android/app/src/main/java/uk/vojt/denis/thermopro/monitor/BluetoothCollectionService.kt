@@ -7,12 +7,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +23,21 @@ import androidx.core.content.ContextCompat
 class BluetoothCollectionService : Service() {
     private val collector get() = (application as HeatPlanApplication).bluetooth
     private var error: String? = null
+    private val idleReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (collector.status.value.mode == CollectionMode.Running &&
+                context.getSystemService(PowerManager::class.java)?.isDeviceIdleMode == false) {
+                // A scan can stay registered when Android stops delivering results during Doze.
+                collector.refreshScan(restart = true)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(this, idleReceiver,
+            IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -48,6 +66,7 @@ class BluetoothCollectionService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(idleReceiver)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         collector.serviceStopped(error)
         super.onDestroy()

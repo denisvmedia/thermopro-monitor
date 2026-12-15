@@ -180,7 +180,9 @@ You can stop from Settings or the notification. Switching to a server or the
 example home ends the local collection session. The session is opt-in each
 time. If Android stops the app, open it and start collection again. Restricted
 battery settings, Doze, radio availability, and vendor policies can interrupt
-collection. On Android 8–12, keep the dashboard open for Bluetooth readings.
+collection. HeatPlan refreshes the scan when Android exits Doze during an
+active background collection session. On Android 8–12, keep the dashboard
+open for Bluetooth readings.
 Use an always-on server when you need continuous history.
 
 Android 16 CI checks that the background scanner receives a fresh reading

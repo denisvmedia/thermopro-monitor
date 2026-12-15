@@ -40,7 +40,7 @@ internal class BluetoothScan(
 
     // The UI's runtime permission checks and the guarded calls below use the same set.
     @SuppressLint("MissingPermission")
-    fun start(filtered: Boolean) {
+    fun start(filtered: Boolean, restart: Boolean = false) {
         if (permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }) {
             stop(ScanState.PermissionRequired)
             return
@@ -59,7 +59,7 @@ internal class BluetoothScan(
                 stop(ScanState.LocationOff)
                 return
             }
-            if (active?.filtered == filtered) {
+            if (!restart && active?.filtered == filtered) {
                 status(ScanState.Scanning)
                 return
             }

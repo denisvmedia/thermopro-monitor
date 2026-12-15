@@ -183,6 +183,14 @@ battery settings, Doze, radio availability, and vendor policies can interrupt
 collection. On Android 8–12, keep the dashboard open for Bluetooth readings.
 Use an always-on server when you need continuous history.
 
+In an Android 16 [phone and tablet emulator run](https://github.com/denisvmedia/thermopro-monitor/actions/runs/49499961785),
+both layouts received new simulated readings with the display off before
+forced Doze. Reads stopped in Doze and did not resume in the 45 seconds after
+exiting it while the display stayed off, even with an experimental scan
+restart. The instrumented process used 28–35 ms of CPU time in 30 seconds
+before Doze and 20–21 ms during Doze. A physical phone is needed to evaluate
+recovery and battery drain under an OEM's power management.
+
 [Bluetooth background behavior](https://developer.android.com/develop/connectivity/bluetooth/ble/background) ·
 [Foreground service controls](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping)
 

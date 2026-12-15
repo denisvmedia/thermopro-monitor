@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 45
     env:
       HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # Shared runners can be rate-limited by the Maven Central CDN.
+      HEATPLAN_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v5
         with:

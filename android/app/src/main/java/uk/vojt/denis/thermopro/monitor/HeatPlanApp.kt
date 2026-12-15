@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -166,7 +168,7 @@ internal fun HeatPlanApp(
                     verify = { cookies -> model.verifyAirSignIn(cookies) { signingIn = false } },
                     close = { signingIn = false; model.clearAirError() })
             } else {
-                AirControlDialog(unit, air, state.address, view.fahrenheit, state.airOperation, state.airError,
+                AirControlDialog(unit, air, state.address, view.fahrenheit, !state.connecting, state.airOperation, state.airError,
                     change = { field, value -> model.changeAirConditioner(unit.name, field, value) },
                     signIn = { model.clearAirError(); signingIn = true },
                     signOut = model::signOutAir,
@@ -466,9 +468,10 @@ private fun Licenses(close: () -> Unit) {
 
 @Composable
 private fun Toggle(label: String, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        Switch(checked = enabled, onCheckedChange = change)
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }
 

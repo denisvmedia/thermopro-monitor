@@ -25,10 +25,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
-import kotlin.math.roundToInt
 
-internal const val MIN_SETPOINT = 17
-internal const val MAX_SETPOINT = 30
+private const val MIN_SETPOINT = 5.0
+private const val MAX_SETPOINT = 30.0
 
 private fun temperature(celsius: Double, fahrenheit: Boolean): String {
     val value = if (fahrenheit) celsius * 9 / 5 + 32 else celsius
@@ -58,10 +57,10 @@ internal fun AirUnitLink(unit: AirConditioner, fahrenheit: Boolean, open: (Strin
 @Composable
 internal fun AirControlDialog(
     unit: AirConditioner, controls: AirControls, address: String, fahrenheit: Boolean,
-    busy: AirOperation?, error: String?, change: (String, Any) -> Unit,
+    ready: Boolean, busy: AirOperation?, error: String?, change: (String, Any) -> Unit,
     signIn: () -> Unit, signOut: () -> Unit, close: () -> Unit,
 ) {
-    val enabled = controls.canChange && busy == null
+    val enabled = controls.canChange && ready && busy == null
     val target = unit.temperature ?: 22.0
     val signInAvailable = httpsEndpoint(address) != null && controls.signInPage?.let(::httpsEndpoint) != null
     AlertDialog(
@@ -73,13 +72,13 @@ internal fun AirControlDialog(
                 when {
                     controls.requiresSignIn && !controls.signedIn -> {
                         if (signInAvailable) {
-                            TextButton(onClick = signIn, enabled = busy == null) { Text("Sign in to change") }
+                            TextButton(onClick = signIn, enabled = ready && busy == null) { Text("Sign in to change") }
                         } else {
                             Text("An HTTPS server and sign-in page are required to sign in.")
                         }
                     }
                     controls.requiresSignIn && controls.signedIn -> {
-                        TextButton(onClick = signOut, enabled = busy == null) { Text("Sign out of HeatPlan") }
+                        TextButton(onClick = signOut, enabled = ready && busy == null) { Text("Sign out of HeatPlan") }
                     }
                     controls.access != "open" -> Text("This server allows viewing only.")
                 }
@@ -93,11 +92,11 @@ internal fun AirControlDialog(
                 Text("Target temperature", style = MaterialTheme.typography.titleSmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { change("temperature", (target.roundToInt() - 1).coerceIn(MIN_SETPOINT, MAX_SETPOINT)) },
+                    OutlinedButton(onClick = { change("temperature", (target - 1).coerceAtLeast(MIN_SETPOINT)) },
                         enabled = enabled && target > MIN_SETPOINT,
                         modifier = Modifier.semantics { contentDescription = "Lower target temperature" }) { Text("−") }
                     Text(temperature(target, fahrenheit), style = MaterialTheme.typography.headlineSmall)
-                    OutlinedButton(onClick = { change("temperature", (target.roundToInt() + 1).coerceIn(MIN_SETPOINT, MAX_SETPOINT)) },
+                    OutlinedButton(onClick = { change("temperature", (target + 1).coerceAtMost(MAX_SETPOINT)) },
                         enabled = enabled && target < MAX_SETPOINT,
                         modifier = Modifier.semantics { contentDescription = "Raise target temperature" }) { Text("+") }
                 }

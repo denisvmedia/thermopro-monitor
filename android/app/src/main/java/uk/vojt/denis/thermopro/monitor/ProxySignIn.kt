@@ -6,6 +6,7 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -143,6 +144,7 @@ internal fun ProxySignIn(
                         web.stopLoading()
                         web.destroy()
                         cookies.removeAllCookies(null)
+                        WebStorage.getInstance().deleteAllData()
                     },
                 )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),

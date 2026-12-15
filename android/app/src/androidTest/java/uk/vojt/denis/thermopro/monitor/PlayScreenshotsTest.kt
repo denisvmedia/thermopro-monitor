@@ -5,9 +5,12 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,16 +41,19 @@ class PlayScreenshotsTest {
     @Test
     fun captureTabletExampleHomeForPlay() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("heatplanPlayTablet") == "true")
-        check(device.setRotation(UiAutomation.ROTATION_FREEZE_90))
-        app.waitUntil(20_000) {
-            app.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        }
+        rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
         app.onNodeWithText("Explore the example home").performClick()
         val kitchen = "Kitchen (9C0D)"
         val history = "Temperature and humidity history"
         waitFor(kitchen)
         waitFor("Floor plan history time")
         waitFor(history)
+        val bedroomRow = app.onNode(hasText("Bedroom") and hasClickAction())
+        val kitchenRow = app.onNode(hasText("Kitchen") and hasClickAction())
+        val picker = app.onNode(hasText("Thermometers") and hasClickAction())
+        bedroomRow.assertIsDisplayed()
+        kitchenRow.assertIsDisplayed()
+        picker.assertDoesNotExist()
         app.onNodeWithContentDescription("Floor plan history time").assertIsDisplayed()
         app.onNodeWithText("28°").assertIsDisplayed()
         capture("tablet-plan.png")
@@ -57,15 +64,43 @@ class PlayScreenshotsTest {
         }
         capture("tablet-humidity.png")
 
-        app.onNodeWithContentDescription(kitchen, substring = true).performScrollTo().performClick()
-        waitFor(history)
+        kitchenRow.performClick().assertIsSelected()
         app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
+        app.onNodeWithText("Kitchen history").assertIsDisplayed()
         waitFor(history)
         capture("tablet-history.png", app.onNode(isDialog()))
+        app.onNodeWithContentDescription("6 hours").performClick().assertIsSelected()
+        app.onNodeWithText("Zoom in").performClick()
+        val chart = app.onNodeWithContentDescription(history)
+        val zoomedPeriod = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         app.onNodeWithText("Done").performClick()
+
+        rotate(UiAutomation.ROTATION_FREEZE_0, Configuration.ORIENTATION_PORTRAIT)
+        picker.assertIsDisplayed().performClick()
+        app.onNode(hasText("Kitchen") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsSelected()
+        app.onNodeWithText("Done").performClick()
+        waitFor(history)
+        assertEquals(zoomedPeriod, chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        app.onNode(hasText("Humidity") and hasClickAction()).assertIsSelected()
+
+        // A picker opened in the narrow layout should close when the persistent list returns.
+        picker.performClick()
+        rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
+        app.onNode(isDialog()).assertDoesNotExist()
+        kitchenRow.assertIsDisplayed().assertIsSelected()
+        waitFor(history)
+        assertEquals(zoomedPeriod, chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+
         app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
         waitFor("Plan drawing")
         capture("tablet-editor.png")
+    }
+
+    private fun rotate(rotation: Int, orientation: Int) {
+        check(device.setRotation(rotation))
+        app.waitUntil(20_000) {
+            app.activity.resources.configuration.orientation == orientation
+        }
     }
 
     private fun waitFor(description: String) {

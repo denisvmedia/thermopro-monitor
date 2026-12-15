@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -214,34 +217,51 @@ private fun DashboardLayout(
     air: AirControls?, openAir: (String) -> Unit,
     example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
 ) {
-    val detailsState = rememberSaveableStateHolder()
+    val paneState = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val twoPanes = maxWidth >= 720.dp
+        val showSensorList = maxWidth >= 1120.dp
         val shortTwoPanes = twoPanes && maxHeight < 650.dp
         val history: @Composable (String, String) -> Unit = { sensor, name ->
-            detailsState.SaveableStateProvider(sensor) {
+            paneState.SaveableStateProvider("history:$sensor") {
                 val plotHeight = if (shortTwoPanes) 104.dp else 138.dp
                 HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, plotHeight, loadHistory)
             }
         }
-        val detailWidth = (maxWidth * .38f).coerceIn(310.dp, 520.dp)
-        val outer = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(horizontal = 14.dp)
+        val dashboardWidth = maxWidth.coerceAtMost(1360.dp)
+        val detailWidth = (dashboardWidth * if (showSensorList) .34f else .38f).coerceIn(310.dp, 520.dp)
+        val outer = Modifier.widthIn(max = dashboardWidth).fillMaxSize().padding(horizontal = 14.dp)
         val detailHeader = remember { BringIntoViewRequester() }
         val scope = rememberCoroutineScope()
         var showThermometers by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(showSensorList) {
+            if (showSensorList) showThermometers = false
+        }
         val showReading: (String) -> Unit = { id ->
             select(id)
             if (!twoPanes) scope.launch { detailHeader.bringIntoView() }
         }
         val plan: @Composable (Dp) -> Unit = { stageHeight ->
-            PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                example, editPlan, editEnabled, stageHeight, openThermometers = { showThermometers = true })
+            paneState.SaveableStateProvider("plan") {
+                PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
+                    example, editPlan, editEnabled, stageHeight,
+                    openThermometers = if (showSensorList) null else ({ showThermometers = true }))
+            }
         }
         val tiles = scene.optJSONArray("top")?.objects().orEmpty()
         if (twoPanes) {
             Column(outer.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 DashboardStats(tiles)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (showSensorList) {
+                        Section(Modifier.width(208.dp), radius = 22.dp, inset = 10.dp) {
+                            Text("Thermometers", Modifier.padding(horizontal = 5.dp),
+                                style = MaterialTheme.typography.titleSmall)
+                            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                                SensorRows(scene, view.selection, showReading)
+                            }
+                        }
+                    }
                     BoxWithConstraints(Modifier.weight(1f)) {
                         // Leave space for the title, controls, timeline, and legend in the same card.
                         val stageHeight = (maxHeight - 240.dp).coerceIn(144.dp, 380.dp)
@@ -267,7 +287,7 @@ private fun DashboardLayout(
                 AirUnitList(air, view.fahrenheit, openAir)
             }
         }
-        if (showThermometers) {
+        if (showThermometers && !showSensorList) {
             AlertDialog(
                 onDismissRequest = { showThermometers = false },
                 title = { Text("Thermometers") },
@@ -293,7 +313,7 @@ private fun PlanContent(
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
     example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, stageHeight: Dp,
-    openThermometers: () -> Unit,
+    openThermometers: (() -> Unit)?,
 ) {
     Section(radius = 22.dp, spacing = 6.dp) {
         Row(
@@ -310,8 +330,10 @@ private fun PlanContent(
                     color = if (example || status == "Live") MaterialTheme.colorScheme.secondary
                         else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = openThermometers) {
-                Text("Thermometers", style = MaterialTheme.typography.labelMedium)
+            openThermometers?.let { open ->
+                TextButton(onClick = open) {
+                    Text("Thermometers", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -346,16 +368,17 @@ private fun SensorRows(scene: JSONObject, selected: String?, select: (String) ->
     val names = scene.optJSONArray("thermometers")?.objects().orEmpty()
     val entries = if (names.isEmpty()) pins.mapValues { (_, pin) -> pin.optString("title") }
         else names.associate { it.optString("id") to it.optString("name") }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (entries.isEmpty()) Text("No thermometers have been heard yet.")
         entries.forEach { (id, name) ->
             val pin = pins[id]
             Row(
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
                     .background(if (id == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                    .clickable { select(id) }.padding(vertical = 8.dp, horizontal = 5.dp),
+                    .selectable(selected = id == selected, onClick = { select(id) })
+                    .padding(vertical = 8.dp, horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(name.ifBlank { id }, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -366,7 +389,8 @@ private fun SensorRows(scene: JSONObject, selected: String?, select: (String) ->
                     )
                 }
                 pin?.let {
-                    Text("${it.optString("text")}  ${it.optString("sub")}", style = MaterialTheme.typography.labelLarge)
+                    Text("${it.optString("text")}  ${it.optString("sub")}",
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }

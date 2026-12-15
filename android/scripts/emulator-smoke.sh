@@ -9,7 +9,7 @@ runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 beacon_port=12345
 beacon_pid=
 api=${HEATPLAN_ANDROID_API:-36}
-emulator_args=(-avd heatplan-smoke -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect)
+emulator_args=(-avd heatplan-smoke -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader)
 if (( api >= 31 )); then
   emulator_args+=(-netsim-args "--hci-port $beacon_port")
 fi

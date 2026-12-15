@@ -7,8 +7,11 @@ import androidx.compose.ui.test.captureToImage
 import java.io.File
 
 internal fun SemanticsNodeInteraction.saveScreenshot(directory: File, name: String) {
-    val image = captureToImage().asAndroidBitmap()
+    captureToImage().asAndroidBitmap().savePng(directory, name)
+}
+
+internal fun Bitmap.savePng(directory: File, name: String) {
     File(directory, name).outputStream().use {
-        check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+        check(compress(Bitmap.CompressFormat.PNG, 100, it))
     }
 }

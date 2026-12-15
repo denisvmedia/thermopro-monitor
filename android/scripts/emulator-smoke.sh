@@ -26,14 +26,23 @@ adb shell input keyevent 82
 adb install /tmp/heatplan-app/*.apk
 adb install /tmp/heatplan-tests/*.apk
 
+# Exercise the actual Android BLE callback with a synthetic ThermoPro frame.
+netsim_cli="${ANDROID_HOME}/emulator/netsim-cli"
+if [[ ! -x "$netsim_cli" ]]; then
+  netsim_cli="${ANDROID_HOME}/emulator/netsim"
+fi
+"$netsim_cli" beacon create ble 'TP358S (B634)' thermometer --address 02:34:56:78:B6:34 \
+  --include-device-name --manufacturer-data c21c004c221b01
+adb shell cmd bluetooth_manager enable
+
 run_tests() {
   local screen=$1
   local app=uk.vojt.denis.thermopro.monitor
   local result=0
-  adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" |
+  adb shell am instrument -w -e heatplanBleBeacon true "$app.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1
-  for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png server-air-conditioner.png; do
+  for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png server-air-conditioner.png background-collection.png; do
     if ! adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$screen-$image" ||
       [[ "$(file -b --mime-type "$logs/screenshots/$screen-$image")" != image/png ]]; then
       rm -f "$logs/screenshots/$screen-$image"

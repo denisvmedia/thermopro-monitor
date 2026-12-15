@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -32,11 +34,13 @@ internal class BluetoothScan(
     private val status: (ScanState) -> Unit,
     private val receive: (Advertisement) -> Unit,
 ) {
-    private var active: Pair<BluetoothLeScanner, ScanCallback>? = null
+    private data class Active(val scanner: BluetoothLeScanner, val callback: ScanCallback, val filtered: Boolean)
+
+    private var active: Active? = null
 
     // The UI's runtime permission checks and the guarded calls below use the same set.
     @SuppressLint("MissingPermission")
-    fun start() {
+    fun start(filtered: Boolean) {
         if (permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }) {
             stop(ScanState.PermissionRequired)
             return
@@ -55,7 +59,7 @@ internal class BluetoothScan(
                 stop(ScanState.LocationOff)
                 return
             }
-            if (active != null) {
+            if (active?.filtered == filtered) {
                 status(ScanState.Scanning)
                 return
             }
@@ -66,20 +70,26 @@ internal class BluetoothScan(
             }
             val callback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    if (active?.second === this) read(result)
+                    if (active?.callback === this) read(result)
                 }
 
                 override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                    if (active?.second === this) results.forEach(::read)
+                    if (active?.callback === this) results.forEach(::read)
                 }
 
                 override fun onScanFailed(errorCode: Int) {
-                    if (active?.second === this) stop(ScanState.Failed)
+                    if (active?.callback === this) stop(ScanState.Failed)
                 }
             }
-            active = scanner to callback
+            stopActive()
+            active = Active(scanner, callback, filtered)
+            // The manufacturer ID contains part of the reading, so an ID filter
+            // would drop readings when the temperature changes.
+            val filters = if (filtered && Build.VERSION.SDK_INT >= 33) listOf(
+                ScanFilter.Builder().setAdvertisingDataType(ScanRecord.DATA_TYPE_MANUFACTURER_SPECIFIC_DATA).build(),
+            ) else emptyList()
             scanner.startScan(
-                emptyList(),
+                filters,
                 ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(),
                 callback,
             )
@@ -93,13 +103,18 @@ internal class BluetoothScan(
 
     @SuppressLint("MissingPermission")
     fun stop(reason: ScanState = ScanState.Stopped) {
+        stopActive()
+        status(reason)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopActive() {
         val scan = active
         active = null
         if (scan != null) {
             // The permissions or adapter state may have changed since startScan.
-            runCatching { scan.first.stopScan(scan.second) }
+            runCatching { scan.scanner.stopScan(scan.callback) }
         }
-        status(reason)
     }
 
     @SuppressLint("MissingPermission")

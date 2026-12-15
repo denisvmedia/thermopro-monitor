@@ -111,14 +111,24 @@ servers still support viewing and open controls when explicitly enabled.
 - **Example home** generates sample readings in memory and works without
   permissions. It can be opened from Settings.
 
-Scanning takes place while HeatPlan is open. It stops when the app leaves
-the foreground. Android may also pause unfiltered scans when the screen is
-off. An always-on thermopro-monitor server is the recommended source for
-continuous history. The APK does not request battery optimization exemptions
-or run a foreground service. A future opt-in background mode would need a
-user-visible notification and a connected-device foreground service
-started while the app is in use. Doze and vendor battery policies can
-still interrupt collection. [Android foreground services](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device)
+### Bluetooth when the app is in the background
+
+On Android 13 and later, open the Bluetooth dashboard and turn on
+**Collect in background** in Settings. HeatPlan needs permission to show a
+notification with a **Stop collection** action. It uses one scanner for the
+dashboard and the foreground service. The background scan filters for
+manufacturer-data advertisements so collection can continue with the screen
+off. The Rust decoder still verifies the thermometer frame.
+
+You can stop from Settings or the notification. Switching to a server or the
+example home ends the local collection session. The session is opt-in each
+time. If Android stops the app, open it and start collection again. Restricted
+battery settings, Doze, radio availability, and vendor policies can interrupt
+collection. On Android 8–12, keep the dashboard open for Bluetooth readings.
+Use an always-on server when you need continuous history.
+
+[Bluetooth background behavior](https://developer.android.com/develop/connectivity/bluetooth/ble/background) ·
+[Foreground service controls](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping)
 
 Home data stays local or comes from the server you select. HeatPlan is an
 independent app. ThermoPro is a trademark of its owner.

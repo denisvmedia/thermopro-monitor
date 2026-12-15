@@ -70,12 +70,15 @@ internal fun HeatPlanApp(
     askPermission: () -> Unit,
     enableBluetooth: () -> Unit,
     enableLocation: () -> Unit,
+    backgroundCollection: (Boolean) -> Unit,
+    notificationSettings: () -> Unit,
     appSettings: () -> Unit,
     updateSystemBars: (Boolean) -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val view by model.view.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
+    val collection by model.collection.collectAsStateWithLifecycle()
     var settings by rememberSaveable { mutableStateOf(false) }
     var activeAir by rememberSaveable(state.address) { mutableStateOf<String?>(null) }
     var signingIn by rememberSaveable(state.address) { mutableStateOf(false) }
@@ -109,10 +112,15 @@ internal fun HeatPlanApp(
                                 Text(state.scene?.optString("title")?.takeIf { it.isNotBlank() } ?: "HeatPlan",
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val subtitle = if (state.source == DataSource.Demo) "Example home" else
-                                    state.scene?.optString("status").orEmpty()
+                                val subtitle = when {
+                                    state.source == DataSource.Demo -> "Example home"
+                                    state.source == DataSource.Bluetooth && collection.mode == CollectionMode.Running ->
+                                        if (collection.scan == ScanState.Scanning) "Collecting in background" else "Collection paused"
+                                    else -> state.scene?.optString("status").orEmpty()
+                                }
                                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.source == DataSource.Demo || subtitle == "Live")
+                                    color = if (state.source == DataSource.Demo || subtitle == "Live" ||
+                                        subtitle == "Collecting in background")
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -141,8 +149,11 @@ internal fun HeatPlanApp(
                     }
                 } else {
                     if (state.source == DataSource.Bluetooth) ScanNotice(
-                        state.scan, askPermission, enableBluetooth, enableLocation, appSettings, model::updateScan,
+                        collection.scan, askPermission, enableBluetooth, enableLocation, appSettings, model::updateScan,
                     )
+                    if (state.source == DataSource.Bluetooth) collection.storageError?.let {
+                        Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
                     state.error?.let { Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                     state.scene?.let { scene ->
                         key(state.source, state.address) {
@@ -159,7 +170,8 @@ internal fun HeatPlanApp(
                 }
             }
         }
-        if (settings) SettingsDialog(state, view, model, onDismiss = { settings = false })
+        if (settings) SettingsDialog(state, view, model, collection, backgroundCollection, notificationSettings,
+            onDismiss = { settings = false })
         val unit = air?.units?.firstOrNull { it.name == activeAir }
         if (air != null && unit != null) {
             val page = air.signInPage
@@ -377,7 +389,10 @@ private fun ScanNotice(
 }
 
 @Composable
-private fun SettingsDialog(state: Dashboard, view: PlanView, model: HeatPlanModel, onDismiss: () -> Unit) {
+private fun SettingsDialog(
+    state: Dashboard, view: PlanView, model: HeatPlanModel, collection: CollectionStatus,
+    backgroundCollection: (Boolean) -> Unit, notificationSettings: () -> Unit, onDismiss: () -> Unit,
+) {
     var address by rememberSaveable { mutableStateOf(state.address) }
     var localHttp by rememberSaveable { mutableStateOf(state.allowLocalHttp) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
@@ -401,7 +416,7 @@ private fun SettingsDialog(state: Dashboard, view: PlanView, model: HeatPlanMode
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                Toggle("Allow HTTP for a local server", localHttp) { localHttp = it }
+                Toggle("Allow HTTP for a local server", localHttp, { localHttp = it })
                 Button(onClick = { model.connect(address, localHttp) }, enabled = !state.connecting && address.isNotBlank()) {
                     Text(if (state.connecting) "Checking server…" else "Connect")
                 }
@@ -428,8 +443,24 @@ private fun SettingsDialog(state: Dashboard, view: PlanView, model: HeatPlanMode
                     }
                 }
                 Toggle("Show Fahrenheit", view.fahrenheit, model::fahrenheit)
-                Text("Keep HeatPlan in front for Bluetooth collection. For continuous history, connect to an always-on server.",
-                    style = MaterialTheme.typography.bodySmall)
+                if (state.source == DataSource.Bluetooth) {
+                    if (model.supportsBackgroundCollection) {
+                        Toggle("Collect in background", collection.mode == CollectionMode.Running ||
+                            collection.mode == CollectionMode.Starting, backgroundCollection, canChange = !state.connecting &&
+                            (collection.mode == CollectionMode.Running ||
+                                collection.mode == CollectionMode.Off && collection.scan == ScanState.Scanning))
+                        Text("HeatPlan posts a notification while it collects. You can stop collection from that notification.",
+                            style = MaterialTheme.typography.bodySmall)
+                        collection.notice?.let { Problem(it) }
+                        if (collection.notificationsBlocked) {
+                            TextButton(onClick = notificationSettings) { Text("Notification settings") }
+                        }
+                    } else {
+                        Text("Keep HeatPlan open to collect Bluetooth readings on this version of Android.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Connect to an always-on server for continuous history.", style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = { model.showDemo(); onDismiss() }, enabled = !state.connecting) {
                     Text("Explore the example home")
                 }
@@ -467,11 +498,11 @@ private fun Licenses(close: () -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: String, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = change),
+private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit, canChange: Boolean = true) {
+    Row(Modifier.fillMaxWidth().toggleable(value = checked, enabled = canChange, role = Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        Switch(checked = enabled, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = canChange)
     }
 }
 

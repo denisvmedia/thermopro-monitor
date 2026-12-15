@@ -16,8 +16,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,7 +43,6 @@ internal data class Dashboard(
     val connectionError: String? = null,
     val fileMessage: String? = null,
     val connecting: Boolean = false,
-    val scan: ScanState = ScanState.Stopped,
     val airOperation: AirOperation? = null,
     val airError: String? = null,
 )
@@ -71,19 +68,22 @@ internal data class PlanEditorView(
 internal class HeatPlanModel(application: Application, private val saved: SavedStateHandle) :
     AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val database = File(application.filesDir, "history.db")
-    private val config = AtomicFile(File(application.filesDir, "config.json"))
-    private val nativeLock = Mutex()
+    private val bluetooth = (application as HeatPlanApplication).bluetooth
+    private val config = bluetooth.config
+    private val nativeLock = bluetooth.monitorLock
+    val collection = bluetooth.status
+    val supportsBackgroundCollection get() = bluetooth.supportsBackground
     private val editorUpdates = MutableStateFlow<PlanEditorView?>(null)
     val editor = editorUpdates.asStateFlow()
     private val editorLock = Mutex()
     private var draft: PlanEditor? = null
     private val traceFile = AtomicFile(File(application.filesDir, "trace-plan.png"))
-    private var monitor: Monitor? = null
+    private var remoteMonitor: Monitor? = null
+    private var usesLocalMonitor = false
+    private val monitor: Monitor? get() = if (usesLocalMonitor) bluetooth.monitor else remoteMonitor
     private val sessions = ServerSessions(application)
     // Accessed only while holding nativeLock.
     private var serverCookies: String? = null
-    private var foreground = false
     private var poll: Job? = null
 
     private val updates = MutableStateFlow(Dashboard())
@@ -101,22 +101,8 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         )
     )
     val view = viewUpdates.asStateFlow()
-    private val packets = Channel<Advertisement>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val scanner = BluetoothScan(application, ::scanChanged) { packets.trySend(it) }
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            for (packet in packets) {
-                nativeLock.withLock {
-                    if (state.value.source == DataSource.Bluetooth && state.value.scan == ScanState.Scanning) {
-                        monitor?.receiveAdvertisement(
-                            packet.name, packet.address, packet.manufacturer, packet.data,
-                            packet.rssi, packet.receivedMs,
-                        )
-                    }
-                }
-            }
-        }
         when (preferences.getString("source", null)) {
             DataSource.Bluetooth.name -> useBluetooth()
             DataSource.Server.name -> {
@@ -127,17 +113,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun useBluetooth() = changeSource(DataSource.Bluetooth) {
-        openBluetooth() to ""
-    }
-
-    private fun openBluetooth(): Monitor {
-        // Finish AtomicFile recovery before Rust opens the base file on its own.
-        try {
-            config.openRead().close()
-        } catch (_: FileNotFoundException) {
-            // A new installation, with no imported floor plan yet.
-        }
-        return Monitor.localWithAppScanner(config.baseFile.absolutePath, database.absolutePath)
+        bluetooth.openMonitor() to ""
     }
 
     fun importPlan(uri: Uri) {
@@ -163,16 +139,14 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         checkConfig(bytes.toString(Charsets.UTF_8))
         val backup = readPlan()
         try {
-            monitor?.pause()
             writePlan(bytes)
-            return openBluetooth()
+            return bluetooth.openMonitor(reload = true)
         } catch (error: Exception) {
             try {
                 if (backup == null) config.delete() else writePlan(backup)
             } catch (restore: Exception) {
                 error.addSuppressed(restore)
             }
-            monitor?.resume()
             throw error
         }
     }
@@ -331,8 +305,10 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                             runCatching { sessions.read(address) }.getOrNull()
                         else null
                         serverCookies?.let(next::setSession)
-                        val previous = monitor
-                        monitor = next
+                        val previous = remoteMonitor
+                        usesLocalMonitor = source == DataSource.Bluetooth
+                        bluetooth.replaceMonitor(next.takeIf { usesLocalMonitor })
+                        remoteMonitor = next.takeUnless { usesLocalMonitor }
                         runCatching { previous?.pause() }
                         previous?.close()
                         if (source != DataSource.Demo) {
@@ -347,7 +323,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                         connecting = true,
                     )
                 }
-                updateScan()
+                bluetooth.selectLocal(source == DataSource.Bluetooth)
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -363,8 +339,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun foreground() {
-        foreground = true
-        updateScan()
+        bluetooth.visible(this, true)
         if (poll?.isActive == true) return
         poll = viewModelScope.launch {
             while (true) {
@@ -375,14 +350,13 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun background() {
-        foreground = false
-        updateScan()
+        bluetooth.visible(this, false)
         poll?.cancel()
         poll = null
         viewModelScope.launch {
             nativeLock.withLock {
                 try {
-                    withContext(Dispatchers.IO) { monitor?.pause() }
+                    withContext(Dispatchers.IO) { remoteMonitor?.pause() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -392,21 +366,10 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         }
     }
 
-    fun updateScan() {
-        if (foreground && state.value.source == DataSource.Bluetooth) scanner.start()
-        else scanner.stop()
-    }
-
-    private fun scanChanged(status: ScanState) {
-        updates.update { it.copy(scan = status) }
-        viewModelScope.launch(Dispatchers.IO) {
-            nativeLock.withLock {
-                if (state.value.source == DataSource.Bluetooth) {
-                    monitor?.setAppScanning(state.value.scan == ScanState.Scanning)
-                }
-            }
-        }
-    }
+    fun updateScan() = bluetooth.refreshScan()
+    fun startBackgroundCollection() = bluetooth.startBackground()
+    fun stopBackgroundCollection() = bluetooth.stopBackground()
+    fun backgroundNotificationsDenied() = bluetooth.notificationsDenied()
 
     private suspend fun refresh() {
         nativeLock.withLock {
@@ -539,14 +502,13 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     override fun onCleared() {
-        scanner.stop()
-        packets.close()
+        bluetooth.visible(this, false)
         CoroutineScope(Dispatchers.IO).launch {
             editorLock.withLock { draft?.close(); draft = null }
             nativeLock.withLock {
-                runCatching { monitor?.pause() }
-                monitor?.close()
-                monitor = null
+                runCatching { remoteMonitor?.pause() }
+                remoteMonitor?.close()
+                remoteMonitor = null
             }
         }
         super.onCleared()

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 
 class HeatPlanApplication : Application() {
+    internal val bluetooth by lazy { BluetoothCollection(this) }
+
     override fun onCreate() {
         super.onCreate()
         RustTls.initialize(this)

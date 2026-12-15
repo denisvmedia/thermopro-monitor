@@ -1,12 +1,11 @@
 package uk.vojt.denis.thermopro.monitor
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.location.LocationManager
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -25,10 +24,8 @@ class MainActivity : ComponentActivity() {
     private val enableBluetooth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         model.updateScan()
     }
-    private val radioChanges = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            model.updateScan()
-        }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) model.startBackgroundCollection() else model.backgroundNotificationsDenied()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +40,11 @@ class MainActivity : ComponentActivity() {
                         .onFailure { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
                 },
                 enableLocation = { openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
+                backgroundCollection = ::backgroundCollection,
+                notificationSettings = {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                },
                 appSettings = {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                 },
@@ -58,10 +60,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
-            addAction(LocationManager.MODE_CHANGED_ACTION)
-        }
-        ContextCompat.registerReceiver(this, radioChanges, filter, ContextCompat.RECEIVER_EXPORTED)
         model.foreground()
     }
 
@@ -71,9 +69,19 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        unregisterReceiver(radioChanges)
         if (!isChangingConfigurations) model.background()
         super.onStop()
+    }
+
+    private fun backgroundCollection(enabled: Boolean) {
+        if (!enabled) model.stopBackgroundCollection()
+        else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            model.startBackgroundCollection()
+        }
     }
 
     private fun openSettings(action: String) {

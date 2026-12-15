@@ -1,0 +1,142 @@
+name: Qualify HeatPlan on Android 16 with 16 KB pages
+
+on:
+  push:
+    branches: [verify/android-16kb-apk62]
+    paths: [.github/workflows/android-16kb-qualification.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  runtime:
+    name: Debug APK and release bundle on 16 KB Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-16kb-avd
+      ANDROID_IMAGE: system-images;android-36;google_apis_ps16k;x86_64
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49513117354'
+          name: heatplan-android-62
+          path: /tmp/heatplan-16kb/debug
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49513117354'
+          name: heatplan-android-tests
+          path: /tmp/heatplan-16kb/tests
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49510346955'
+          name: heatplan-android-unsigned-aab
+          path: /tmp/heatplan-16kb/bundle
+      - name: Install the 16 KB emulator and APK tools
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'emulator' 'build-tools;36.0.0' "$ANDROID_IMAGE"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            -n heatplan-16kb -k "$ANDROID_IMAGE" -d pixel_6 \
+            -p "$ANDROID_AVD_HOME/heatplan-16kb.avd" -f
+      - name: Launch both builds with page-size compatibility disabled
+        env:
+          TEST_APK_KEYSTORE_PASSWORD: disposable-test
+          TEST_APK_KEY_ALIAS: emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          app=uk.vojt.denis.thermopro.monitor
+          runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+          tests="$app.DashboardTest,$app.LocalHistoryTest,$app.ServerModeTest"
+          input=/tmp/heatplan-16kb
+          results="$input/results"
+          mkdir -p "$results"
+          scratch=$(mktemp -d)
+          "$ANDROID_HOME/emulator/emulator" -avd heatplan-16kb -no-window -no-snapshot \
+            -no-audio -no-boot-anim -gpu swiftshader >"$results/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'timeout 10 adb logcat -d -t 350 > "$results/logcat.log" 2>&1 || true; adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+          adb start-server
+          for _ in $(seq 1 90); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -40 "$results/emulator.log"
+              exit 1
+            fi
+            [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]] || break
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb root
+          timeout 45 adb wait-for-device
+          adb shell setprop bionic.linker.16kb.app_compat.enabled false
+          adb shell setprop pm.16kb.app_compat.disabled true
+          {
+            printf 'SDK: %s\n' "$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            printf 'ABI: %s\n' "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            printf 'PAGE_SIZE: %s\n' "$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+            printf 'Linker compatibility: %s\n' "$(adb shell getprop bionic.linker.16kb.app_compat.enabled | tr -d '\r')"
+            printf 'Package-manager compatibility disabled: %s\n' "$(adb shell getprop pm.16kb.app_compat.disabled | tr -d '\r')"
+          } | tee "$results/environment.log"
+          grep -Fxq 'SDK: 36' "$results/environment.log"
+          grep -Fxq 'ABI: x86_64' "$results/environment.log"
+          grep -Fxq 'PAGE_SIZE: 16384' "$results/environment.log"
+          grep -Fxq 'Linker compatibility: false' "$results/environment.log"
+          grep -Fxq 'Package-manager compatibility disabled: true' "$results/environment.log"
+          adb shell input keyevent 82
+
+          run_qualification() {
+            local build=$1
+            adb shell am instrument -w -e class "$tests" "$runner" | tee "$results/$build.log"
+            grep -Fxq 'OK (5 tests)' "$results/$build.log"
+          }
+
+          adb install "$input/debug/HeatPlan-0.1.0-62-debug.apk"
+          adb install "$input/tests/"*.apk
+          run_qualification debug
+          adb uninstall "$app.test"
+          adb uninstall "$app"
+
+          tool="$scratch/bundletool.jar"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$tool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$tool" \
+            | sha256sum --check
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 30 -storetype PKCS12 \
+            -keystore "$scratch/test.p12" -storepass:env TEST_APK_KEYSTORE_PASSWORD \
+            -alias "$TEST_APK_KEY_ALIAS" -dname 'CN=HeatPlan Emulator Qualification'
+          keytool -exportcert -storetype PKCS12 -keystore "$scratch/test.p12" \
+            -storepass:env TEST_APK_KEYSTORE_PASSWORD -alias "$TEST_APK_KEY_ALIAS" -file "$scratch/test.der"
+          TEST_APK_CERT_SHA256=$(sha256sum "$scratch/test.der" | cut -d ' ' -f 1)
+          export TEST_APK_CERT_SHA256
+          java -jar "$tool" build-apks --bundle="$input/bundle/app-release.aab" \
+            --output="$scratch/release.apks" --mode=universal --ks="$scratch/test.p12" \
+            --ks-key-alias="$TEST_APK_KEY_ALIAS" --ks-pass="pass:$TEST_APK_KEYSTORE_PASSWORD" \
+            --key-pass="pass:$TEST_APK_KEYSTORE_PASSWORD"
+          unzip -p "$scratch/release.apks" universal.apk > "$scratch/release.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$scratch/release.apk"
+          bash android/scripts/sign-test-apk.sh "$input/tests/"*.apk "$scratch/test.p12" "$scratch/tests.apk"
+          adb install "$scratch/release.apk"
+          adb install "$scratch/tests.apk"
+          run_qualification release
+      - name: Preserve runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-16kb-runtime
+          path: /tmp/heatplan-16kb/results/*.log
+          if-no-files-found: ignore

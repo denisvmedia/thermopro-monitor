@@ -24,6 +24,8 @@ from a different debug key, export anything you need before uninstalling.
 Uninstalling deletes the app's local history. For repeated local testing,
 reuse the Android debug keystore.
 
+For Google Play builds, see [Release HeatPlan on Google Play](../docs/android-release.md).
+
 ## Build locally
 
 Install JDK 17, Rust, Python 3, and the Android SDK command-line tools. On a

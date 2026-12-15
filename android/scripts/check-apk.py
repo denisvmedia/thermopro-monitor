@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the APK includes page-aligned Rust and JNA libraries for both ABIs."""
+"""Check 16 KB ELF alignment and the required native libraries in an APK or AAB."""
 
 import struct
 import sys
@@ -31,17 +31,19 @@ def verify_library(data, machine):
 
 
 def main():
-    with zipfile.ZipFile(sys.argv[1]) as apk:
-        libraries = {path for path in apk.namelist() if path.startswith("lib/") and path.endswith(".so")}
-        required = {f"lib/{abi}/{name}" for abi in MACHINES for name in ("libthermopro_ffi.so", "libjnidispatch.so")}
+    filename = sys.argv[1]
+    root = "base/lib/" if filename.endswith(".aab") else "lib/"
+    with zipfile.ZipFile(filename) as archive:
+        libraries = {path for path in archive.namelist() if path.startswith(root) and path.endswith(".so")}
+        required = {f"{root}{abi}/{name}" for abi in MACHINES for name in ("libthermopro_ffi.so", "libjnidispatch.so")}
         if not required.issubset(libraries):
             sys.exit(f"Missing native libraries: {sorted(required - libraries)}")
         for library in sorted(libraries):
-            abi = library.split("/")[1]
+            abi = library.removeprefix(root).split("/")[0]
             if abi not in MACHINES:
                 sys.exit(f"Unexpected ABI: {abi}")
             try:
-                verify_library(apk.read(library), MACHINES[abi])
+                verify_library(archive.read(library), MACHINES[abi])
             except (ValueError, struct.error) as error:
                 sys.exit(f"{library}: {error}")
             print(f"{library}: 16 KB ELF alignment verified")

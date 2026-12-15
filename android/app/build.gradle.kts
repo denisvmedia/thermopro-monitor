@@ -11,6 +11,12 @@ val verifierVersion = Regex(
 ).find(lockFile.readText())?.groupValues?.get(1)
     ?: error("No Android certificate verifier version found in Cargo.lock")
 val nativeOutput = layout.buildDirectory.dir("generated/heatplan")
+val appVersionCode = providers.environmentVariable("HEATPLAN_ANDROID_VERSION_CODE").orNull?.let { value ->
+    value.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+        ?: error("HEATPLAN_ANDROID_VERSION_CODE must be an integer from 1 to 2100000000.")
+} ?: 1
+val appVersionName = providers.environmentVariable("HEATPLAN_ANDROID_VERSION_NAME").orElse("0.1.0").get()
+require(appVersionName.isNotBlank()) { "HEATPLAN_ANDROID_VERSION_NAME must not be blank." }
 
 android {
     namespace = "uk.vojt.denis.thermopro.monitor"
@@ -22,8 +28,8 @@ android {
         applicationId = "uk.vojt.denis.thermopro.monitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.environmentVariable("HEATPLAN_ANDROID_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

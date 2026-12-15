@@ -1,0 +1,152 @@
+name: Android App Bundle
+
+on:
+  pull_request:
+    paths:
+      - android/**
+      - ffi/**
+      - core/**
+      - macos/scripts/licenses.py
+      - Cargo.*
+      - .github/workflows/android-distribution.yml
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: User-facing version, for example 0.1.0
+        type: string
+        required: true
+      version_code:
+        description: Integer higher than any version code previously uploaded to Play
+        type: string
+        required: true
+      sign_for_play:
+        description: Sign with the protected Google Play upload key
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-distribution-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bundle:
+    name: Build and verify release bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      HEATPLAN_ANDROID_VERSION_NAME: ${{ inputs.version_name || '0.1.0' }}
+      HEATPLAN_ANDROID_VERSION_CODE: ${{ inputs.version_code || github.run_number }}
+      HEATPLAN_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+    steps:
+      - name: Check release branch
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Run Android distribution from main.'
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> android/app/build/cargo
+      - name: Install host and Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+      - name: Build the unsigned release bundle
+        working-directory: android
+        run: ./gradlew --no-daemon :app:bundleRelease :app:lintRelease
+      - name: Verify the manifest, signing, and 16 KB native library alignment
+        shell: bash
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          tool="$scratch/bundletool.jar"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$tool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$tool" \
+            | sha256sum --check
+
+          bundle=android/app/build/outputs/bundle/release/app-release.aab
+          java -jar "$tool" validate --bundle="$bundle"
+          java -jar "$tool" dump manifest --bundle="$bundle" \
+            | python3 android/scripts/check-bundle.py "$HEATPLAN_ANDROID_VERSION_NAME" "$HEATPLAN_ANDROID_VERSION_CODE"
+          java -jar "$tool" dump config --bundle="$bundle" | grep PAGE_ALIGNMENT_16K
+          python3 android/scripts/check-apk.py "$bundle"
+
+          # Exercise the same signing script with a disposable key before using the protected job.
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 30 -storetype PKCS12 \
+            -keystore "$scratch/test.p12" -storepass test-only -alias test -dname 'CN=HeatPlan CI'
+          keytool -exportcert -storetype PKCS12 -keystore "$scratch/test.p12" \
+            -storepass test-only -alias test -file "$scratch/test.der"
+          PLAY_UPLOAD_KEYSTORE_BASE64=$(base64 -w 0 "$scratch/test.p12") \
+          PLAY_UPLOAD_KEYSTORE_PASSWORD=test-only \
+          PLAY_UPLOAD_KEY_ALIAS=test \
+          PLAY_UPLOAD_CERT_SHA256=$(sha256sum "$scratch/test.der" | cut -d ' ' -f 1) \
+            bash android/scripts/sign-bundle.sh "$bundle" "$scratch/test.aab"
+          java -jar "$tool" validate --bundle="$scratch/test.aab"
+
+          java -jar "$tool" build-apks --bundle="$scratch/test.aab" --output="$scratch/test.apks" \
+            --mode=universal --ks="$scratch/test.p12" --ks-key-alias=test \
+            --ks-pass=pass:test-only --key-pass=pass:test-only
+          unzip -p "$scratch/test.apks" universal.apk > "$scratch/universal.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$scratch/universal.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$scratch/universal.apk"
+      - name: Upload the unsigned AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-unsigned-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: Sign with the Play upload key
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_for_play
+    needs: bundle
+    environment: google-play
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-unsigned-aab
+          path: ${{ runner.temp }}/heatplan-unsigned
+      - name: Sign and verify the bundle
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ vars.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
+        run: |
+          bash android/scripts/sign-bundle.sh \
+            "$RUNNER_TEMP/heatplan-unsigned/app-release.aab" "$RUNNER_TEMP/HeatPlan-play.aab"
+      - name: Upload the Play-signed AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-play-aab
+          path: ${{ runner.temp }}/HeatPlan-play.aab
+          if-no-files-found: error
+          retention-days: 30

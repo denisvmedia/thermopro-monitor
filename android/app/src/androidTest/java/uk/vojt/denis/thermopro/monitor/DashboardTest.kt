@@ -76,6 +76,10 @@ class DashboardTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         app.onNodeWithContentDescription("Temperature and humidity history").performScrollTo().assertIsDisplayed()
+        app.waitUntil(20_000) {
+            app.onAllNodesWithText("water ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        app.onNodeWithText("water ", substring = true).performScrollTo()
         app.onRoot().saveScreenshot(app.activity.filesDir, "history-portrait.png")
         app.onNode(hasText("Humidity") and hasClickAction()).performScrollTo().performClick()
         app.waitUntil(20_000) {

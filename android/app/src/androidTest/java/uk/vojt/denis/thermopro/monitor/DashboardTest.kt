@@ -36,6 +36,13 @@ class DashboardTest {
     }
 
     @Test
+    fun privacyPolicyIsAvailableFromSettings() {
+        app.onNodeWithText("Settings").performClick()
+        app.onNodeWithText("About and licenses").performScrollTo().performClick()
+        app.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun examplePlanSwitchesLayerAndRetainsItAfterRotation() {
         check(device.setRotation(UiAutomation.ROTATION_FREEZE_0))
         app.waitUntil(20_000) {

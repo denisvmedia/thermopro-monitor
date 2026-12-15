@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -557,6 +558,9 @@ private fun SettingsDialog(
 @Composable
 private fun Licenses(close: () -> Unit) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    var privacyLinkUnavailable by remember { mutableStateOf(false) }
+    val privacyUrl = "https://github.com/denisvmedia/thermopro-monitor/blob/main/docs/privacy.md"
     val licenses = remember {
         runCatching { context.assets.open("licenses.json").bufferedReader().use { JSONObject(it.readText()) } }.getOrNull()
     }
@@ -566,6 +570,14 @@ private fun Licenses(close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("HeatPlan is an independent app. ThermoPro is a trademark of its owner.")
+                TextButton(onClick = {
+                    try {
+                        uriHandler.openUri(privacyUrl)
+                    } catch (_: IllegalArgumentException) {
+                        privacyLinkUnavailable = true
+                    }
+                }) { Text("Privacy policy") }
+                if (privacyLinkUnavailable) Text(privacyUrl, style = MaterialTheme.typography.bodySmall)
                 Text("AndroidX, Kotlin, and JNA are available under the Apache 2.0 license.")
                 licenses?.optJSONArray("components")?.objects()?.forEach { component ->
                     Text("${component.optString("name")} ${component.optString("version")} · ${component.optString("license")}",

@@ -1,12 +1,12 @@
 # Privacy
 
-This is the privacy policy of HeatPlan, the app for the Mac, the iPhone and
-the iPad.
+This is the privacy policy of HeatPlan for Mac, iPhone, iPad, and Android.
 
-**The app collects no data.** It has no account, no ads, no analytics and no
-tracking. The developer receives nothing from it.
+**The developer receives no data from HeatPlan.** HeatPlan has no developer
+account, ads, analytics, or tracking. If you connect to a server, its operator
+handles the data exchanged with that server.
 
-## What the app reads, and where it keeps it
+## On Mac, iPhone, and iPad
 
 - **Bluetooth.** The app listens to what ThermoPro thermometers near the
   device broadcast: temperature, humidity and battery level. To fill holes in
@@ -21,7 +21,7 @@ tracking. The developer receives nothing from it.
   on your device. The app uses the camera and your photos only when you ask
   for such a picture, and sees only that one.
 
-## Only if you choose a server
+### If you use an Apple device with a server
 
 In the advanced settings you can point the app to a
 [thermopro-monitor](https://github.com/denisvmedia/thermopro-monitor) server
@@ -31,17 +31,43 @@ page if it has one. Whoever runs the server is responsible for the data on
 it. The widgets ask the server too. Without a server the app itself makes no
 network connections, except to the App Store for the purchase.
 
-## If you buy the full version
+### If you buy the Apple full version
 
 Apple handles the purchase on the Mac, iPhone and iPad. The app asks the App Store
 only whether the full version was bought, and keeps the answer on your device.
 The developer does not learn who bought it.
 
-## Deleting your data
+### Deleting data on Apple devices
 
 **Reset everything…** in the settings, under Advanced, deletes the plan, the
 names, the settings and the sign-in, and the recorded history too if you ask
 for it. Deleting the app from an iPhone or iPad deletes all of it.
+
+## On Android
+
+- **Bluetooth.** HeatPlan reads compatible thermometers' broadcasts to record
+  their identity, temperature, humidity, battery level, and signal strength.
+  Android 11 and older require location permission for Bluetooth discovery.
+  HeatPlan uses that permission to discover thermometers and does not request
+  geographic coordinates. On Android 13 and later, background collection is
+  optional and uses an ongoing notification you can stop.
+- **Local storage.** Readings, room and thermometer names, floor plans, and
+  imported tracing pictures are kept in the app's private storage. HeatPlan
+  reads a plan or picture you choose through Android's file picker. Exports
+  are written to the destination you choose, which may be another app or
+  a cloud storage provider.
+- **Server mode.** If you choose a server, HeatPlan requests readings, history,
+  and the plan from it. If that server supports air conditioner control, HeatPlan
+  sends the commands you choose. Connections use HTTPS or explicitly enabled
+  unencrypted HTTP for local addresses. Optional air conditioner sign-in
+  takes place on the server's HTTPS login page. HeatPlan encrypts the saved
+  session cookie with Android Keystore and uses it with the configured server.
+  The server operator controls its own sign-in and data retention.
+- **Deleting data.** **Reset HeatPlan** in Settings removes the local floor
+  plan, tracing image, preferences, and saved server sign-ins. Select
+  **Also delete local history** to remove recorded readings. Uninstalling
+  clears HeatPlan's private storage. Manage exported files at their destinations
+  and server data with the server operator.
 
 ## Questions
 

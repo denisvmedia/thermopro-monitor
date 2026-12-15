@@ -16,10 +16,9 @@ with a dedicated upload key in a password-protected PKCS#12 keystore. Keep
 a backup of the keystore and its password outside the repository. If Play
 already has a registered upload key, use that key and certificate.
 
-Create a GitHub [environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-named `google-play`. Restrict it to deployments from `main` and configure
-approval for the people authorized to sign releases. Add these values to
-that environment.
+Use the GitHub `google-play` environment, which is restricted to `main`.
+Add these values there. GitHub also supports optional required reviewers.
+[GitHub environment settings](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 | Kind | Name | Value |
 | --- | --- | --- |
@@ -41,14 +40,17 @@ against the configured fingerprint before signing.
    Play, including test tracks. Google Play limits
    [version codes](https://support.google.com/googleplay/android-developer/answer/17367361)
    to 2,100,000,000.
-2. Select **Sign with the protected Google Play upload key** and approve
-   the environment job. Download `heatplan-android-play-aab` once the
-   signing job passes.
+2. Select **Sign with the protected Google Play upload key**. If the
+   environment requires review, approve the job. Download
+   `heatplan-android-play-aab` once the signing job passes.
 3. Upload the signed AAB manually to **Internal testing** in Play Console.
    Install from the tester link and verify Bluetooth permissions, live
    readings, history retention, and any server setup used in testing.
 4. Run closed testing when Play Console requires it and obtain maintainer
    approval before promoting to production.
+
+Use the [store listing draft](android-play-listing.md) for the Play Console
+copy and declarations.
 
 The workflow also produces an unsigned AAB for build verification. Pull
 requests exercise the signing and APK generation steps with a disposable

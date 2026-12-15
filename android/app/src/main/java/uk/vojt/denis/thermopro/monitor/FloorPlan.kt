@@ -96,6 +96,8 @@ internal fun FloorPlan(
     val rooms = scene.optJSONArray("rooms")?.objects().orEmpty()
     val outline = scene.optJSONArray("outline")?.points().orEmpty()
     val pins = scene.optJSONArray("pins")?.objects().orEmpty()
+    val measuredRooms = pins.filter { !it.isNull("room") && it.optString("text") != "–" }
+        .mapTo(mutableSetOf()) { it.optString("room") }
     val coloredRooms = remember(scene) {
         scene.optJSONObject("heat")?.optJSONArray("cells")?.objects()
             ?.mapTo(mutableSetOf()) { it.optString("room") }.orEmpty()
@@ -176,6 +178,16 @@ internal fun FloorPlan(
                     )
                 }
                 paths.forEachIndexed { index, path ->
+                    if (rooms[index].optString("id") !in measuredRooms) clipPath(path) {
+                        val spacing = 7.dp.toPx()
+                        val bounds = path.getBounds()
+                        var x = kotlin.math.floor((bounds.left + bounds.top) / spacing) * spacing
+                        while (x <= bounds.right + bounds.bottom) {
+                            drawLine(Color.White.copy(alpha = .14f), Offset(x - bounds.top, bounds.top),
+                                Offset(x - bounds.bottom, bounds.bottom), 1.5.dp.toPx())
+                            x += spacing
+                        }
+                    }
                     if (rooms[index].optBoolean("selected")) drawPath(path, Color.White.copy(alpha = .08f))
                     drawPath(path, wall, style = Stroke((2.4f * planUnit * scale).coerceAtLeast(1.dp.toPx())))
                 }
@@ -294,12 +306,13 @@ internal fun PlanLegend(scene: JSONObject) {
     if (legend != null && colors.size >= 2) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(legend.optString("min"), style = MaterialTheme.typography.labelSmall)
+            val ink = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(legend.optString("min"), style = MaterialTheme.typography.labelSmall, color = ink)
             Canvas(Modifier.weight(1f).height(7.dp)) {
                 drawRoundRect(Brush.horizontalGradient(*colors.toTypedArray()), cornerRadius =
                     androidx.compose.ui.geometry.CornerRadius(size.height / 2))
             }
-            Text(legend.optString("max"), style = MaterialTheme.typography.labelSmall)
+            Text(legend.optString("max"), style = MaterialTheme.typography.labelSmall, color = ink)
         }
     }
 }

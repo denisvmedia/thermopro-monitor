@@ -56,7 +56,7 @@ class PlayScreenshotsTest {
 
         app.onNodeWithContentDescription(kitchen, substring = true).performScrollTo().performClick()
         waitFor(history)
-        app.onNodeWithText("Open chart").performScrollTo().performClick()
+        app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
         waitFor(history)
         capture("tablet-history.png", app.onNode(isDialog()))
         app.onNodeWithText("Done").performClick()

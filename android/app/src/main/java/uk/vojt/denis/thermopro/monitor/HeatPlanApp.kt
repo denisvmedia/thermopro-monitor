@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
@@ -36,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -103,10 +107,12 @@ internal fun HeatPlanApp(
         Scaffold(
             topBar = {
                 TopAppBar(
+                    expandedHeight = 48.dp,
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Image(painterResource(R.drawable.heatplan), contentDescription = null,
-                                modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small))
+                                modifier = Modifier.size(24.dp).clip(MaterialTheme.shapes.small))
                             Column {
                                 Text("HeatPlan",
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -130,6 +136,7 @@ internal fun HeatPlanApp(
                     },
                 )
             },
+            containerColor = MaterialTheme.colorScheme.background,
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (state.deviceOperation == DeviceOperation.Resetting) {
@@ -212,72 +219,63 @@ private fun DashboardLayout(
             HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, loadHistory)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 900.dp) {
-            Row(
-                Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.width(214.dp).verticalScroll(rememberScrollState())) {
-                    SensorList(scene, view.selection, select)
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange, openAir,
-                        example, editPlan, editEnabled)
-                    AirUnitList(air, view.fahrenheit, openAir, Modifier.padding(top = 12.dp))
-                }
-                Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-                    Details(scene, view, history, air, openAir)
-                }
-            }
-        } else if (maxWidth >= 650.dp) {
-            Row(
-                Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange, openAir,
-                        example, editPlan, editEnabled)
-                    AirUnitList(air, view.fahrenheit, openAir, Modifier.padding(top = 12.dp))
-                }
-                Column(Modifier.width(250.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SensorList(scene, view.selection, select)
-                    Details(scene, view, history, air, openAir)
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val twoPanes = maxWidth >= 720.dp
+        val detailWidth = (maxWidth * .38f).coerceIn(310.dp, 520.dp)
+        val outer = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(horizontal = 14.dp)
+        val detailHeader = remember { BringIntoViewRequester() }
+        val scope = rememberCoroutineScope()
+        var showThermometers by rememberSaveable { mutableStateOf(false) }
+        val showReading: (String) -> Unit = { id ->
+            select(id)
+            if (!twoPanes) scope.launch { detailHeader.bringIntoView() }
+        }
+        val plan: @Composable () -> Unit = {
+            PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
+                example, editPlan, editEnabled, openThermometers = { showThermometers = true })
+        }
+        val tiles = scene.optJSONArray("top")?.objects().orEmpty()
+        if (twoPanes) {
+            Column(outer.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                DashboardStats(tiles)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        plan()
+                        AirUnitList(air, view.fahrenheit, openAir)
+                    }
+                    Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
+                        Details(scene, view, history, air, openAir)
+                    }
                 }
             }
         } else {
-            val detailHeader = remember { BringIntoViewRequester() }
-            val scope = rememberCoroutineScope()
-            var showThermometers by rememberSaveable { mutableStateOf(false) }
-            val showReading: (String) -> Unit = { id ->
-                select(id)
-                scope.launch { detailHeader.bringIntoView() }
-            }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                outer.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                    example, editPlan, editEnabled, openThermometers = { showThermometers = true })
+                DashboardStats(tiles)
+                plan()
                 Details(scene, view, history, air, openAir, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
             }
-            if (showThermometers) {
-                AlertDialog(
-                    onDismissRequest = { showThermometers = false },
-                    title = { Text("Thermometers") },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            SensorRows(scene, view.selection) { id ->
-                                showThermometers = false
-                                showReading(id)
-                            }
+        }
+        if (showThermometers) {
+            AlertDialog(
+                onDismissRequest = { showThermometers = false },
+                title = { Text("Thermometers") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        SensorRows(scene, view.selection) { id ->
+                            showThermometers = false
+                            showReading(id)
                         }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showThermometers = false }) { Text("Done") }
-                    },
-                )
-            }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showThermometers = false }) { Text("Done") }
+                },
+            )
         }
     }
 }
@@ -287,42 +285,40 @@ private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
-    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, openThermometers: (() -> Unit)? = null,
+    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, openThermometers: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DashboardStats(scene.optJSONArray("top")?.objects().orEmpty())
-        Section {
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(scene.optString("title").ifBlank { "Floor plan" },
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val status = if (example) "Example home" else scene.optString("status")
-                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.labelSmall,
-                        color = if (example || status == "Live") MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                openThermometers?.let {
-                    TextButton(onClick = it) { Text("Thermometers") }
-                }
+    Section(radius = 22.dp, spacing = 6.dp) {
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val status = if (example) "Example" else scene.optString("status")
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(scene.optString("title").ifBlank { "Floor plan" },
+                    Modifier.weight(1f, fill = false), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.labelSmall,
+                    color = if (example || status == "Live") MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                editPlan?.let { EditPlanButton(it, editEnabled) }
-                MapLayerControl(view.layer, layer, Modifier.weight(1f))
+            TextButton(onClick = openThermometers) {
+                Text("Thermometers", style = MaterialTheme.typography.labelMedium)
             }
-            if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
-                FloorPlan(scene, view.selection, select, openAir = openAir)
-            } else {
-                Text("The floor plan appears when readings are available.")
-            }
-            scene.optJSONObject("timeline")?.let { item ->
-                Timeline(item, scene.optJSONObject("legend"), view.timelineIndex, view.timelineRange, timeline, timelineRange)
-            }
-            PlanLegend(scene)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            editPlan?.let { EditPlanButton(it, editEnabled) }
+            MapLayerControl(view.layer, layer, Modifier.weight(1f))
+        }
+        if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
+            FloorPlan(scene, view.selection, select, openAir = openAir)
+        } else {
+            Text("The floor plan appears when readings are available.")
+        }
+        scene.optJSONObject("timeline")?.let { item ->
+            Timeline(item, scene.optJSONObject("legend"), view.timelineIndex, view.timelineRange, timeline, timelineRange)
+        }
+        PlanLegend(scene)
     }
 }
 
@@ -333,14 +329,6 @@ private fun AirUnitList(air: AirControls?, fahrenheit: Boolean, openAir: (String
         Text("Air conditioners", style = MaterialTheme.typography.titleMedium)
         if (!air.connected) Text("The air conditioner service is offline.")
         air.units.forEach { unit -> AirUnitLink(unit, fahrenheit, openAir) }
-    }
-}
-
-@Composable
-private fun SensorList(scene: JSONObject, selected: String?, select: (String) -> Unit) {
-    Section {
-        Text("Thermometers", style = MaterialTheme.typography.titleMedium)
-        SensorRows(scene, selected, select)
     }
 }
 
@@ -387,7 +375,7 @@ private fun Details(
         Section { Text("Select a room or thermometer.", headerModifier) }
         return
     }
-    Section {
+    Section(radius = 22.dp, inset = 16.dp, spacing = 10.dp) {
         SensorHeading(panel, headerModifier)
         if (panel.isNull("sensor")) {
             Text("This room has no assigned thermometer.")
@@ -601,10 +589,16 @@ private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit, c
 }
 
 @Composable
-private fun Section(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+private fun Section(
+    modifier: Modifier = Modifier,
+    radius: Dp = 18.dp,
+    inset: Dp = 12.dp,
+    spacing: Dp = 8.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(radius),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Column(Modifier.fillMaxWidth().padding(inset), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
     }
 }
 

@@ -2,17 +2,22 @@ package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,10 +49,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -161,8 +168,13 @@ internal fun Timeline(
     }
     val periodPicker: @Composable () -> Unit = {
         Box {
-            TextButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "Timeline period" }) {
-                Text(historyRanges[range] ?: "1 day")
+            TextButton(
+                onClick = { menu = true },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(9.dp))
+                    .semantics { contentDescription = "Timeline period" },
+            ) {
+                Text(historyRanges[range] ?: "1 day", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 historyRanges.forEach { (seconds, label) ->
@@ -182,38 +194,62 @@ internal fun Timeline(
         }
         return
     }
-    val ink = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val from = timeline.optDouble("from")
+    val step = timeline.optDouble("step")
+    val duration = n * step
+    val live = slider == (n - 1).toFloat()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         IconButton(onClick = {
             if (!playing && selected == n - 1) onIndex(0)
             playing = !playing
-        }, modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)) {
+        }, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)) {
             val icon = if (playing) R.drawable.ic_dashboard_pause else R.drawable.ic_dashboard_play
             Icon(painterResource(icon), contentDescription = if (playing) "Pause replay" else "Play history",
                 modifier = Modifier.size(18.dp))
         }
+        periodPicker()
         Column(Modifier.weight(1f)) {
-            val colors = remember(legend) { legendStops(legend) }
-            val scaleFrom = legend?.optString("min")?.trimEnd('°', '%')?.toDoubleOrNull()
-            val scaleTo = legend?.optString("max")?.trimEnd('°', '%')?.toDoubleOrNull()
-            TimelineBars(
-                timeline, series, slider, colors, scaleFrom, scaleTo,
-                onPreview = { playing = false; slider = it },
-                onCommit = { onIndex(slider.roundToInt().takeIf { it < n - 1 }) },
-                onCancel = { slider = selected.toFloat() },
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val badgeWidth = if (live) 34.dp else if (duration > 172800) 108.dp else 52.dp
+                val trackWidth = maxWidth
+                val x = (trackWidth * ((slider + .5f) / n) - badgeWidth / 2)
+                    .coerceIn(0.dp, (trackWidth - badgeWidth).coerceAtLeast(0.dp))
+                Text(
+                    if (live) "now" else if (duration > 172800) timeText(from + slider * step)
+                        else timelineClock(from + slider * step),
+                    Modifier.offset(x = x).width(badgeWidth.coerceAtMost(trackWidth))
+                        .background(MaterialTheme.colorScheme.onSurface, RoundedCornerShape(6.dp))
+                        .padding(vertical = 1.dp),
+                    color = MaterialTheme.colorScheme.surface, style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center, maxLines = 1,
+                )
+                val colors = remember(legend) { legendStops(legend) }
+                val scaleFrom = legend?.optString("min")?.trimEnd('°', '%')?.toDoubleOrNull()
+                val scaleTo = legend?.optString("max")?.trimEnd('°', '%')?.toDoubleOrNull()
+                Box(Modifier.padding(top = 18.dp)) {
+                    TimelineBars(
+                        timeline, series, slider, colors, scaleFrom, scaleTo,
+                        onPreview = { playing = false; slider = it },
+                        onCommit = { onIndex(slider.roundToInt().takeIf { it < n - 1 }) },
+                        onCancel = { slider = selected.toFloat() },
+                    )
+                }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(timeText(timeline.optDouble("from") + (if (index == null) 0f else slider) * timeline.optDouble("step")),
-                    style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
-                periodPicker()
-                if (index == null && slider == (n - 1).toFloat()) {
-                    Text("Now", style = MaterialTheme.typography.labelSmall, color = muted)
-                } else {
-                    TextButton(onClick = { playing = false; onIndex(null) }) { Text("Now") }
+                val start = if (range == "all") timelineDay(from) else timeAgo(duration)
+                val halfway = if (range == "all") timelineDay(from + duration / 2) else timeAgo(duration / 2)
+                Text(start, style = MaterialTheme.typography.labelSmall, color = muted)
+                if (range != "all" && duration.isFinite() && duration < 172800) {
+                    Text(halfway, style = MaterialTheme.typography.labelSmall, color = muted)
                 }
+                Text("Now", Modifier.clickable(enabled = !live || index != null, role = Role.Button) {
+                    playing = false
+                    onIndex(null)
+                }.padding(3.dp), style = MaterialTheme.typography.labelSmall,
+                    color = if (live) muted else MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -233,7 +269,7 @@ private fun TimelineBars(
     val commit by rememberUpdatedState(onCommit)
     val cancel by rememberUpdatedState(onCancel)
     fun at(x: Float, width: Int) = (x / width.coerceAtLeast(1) * last).coerceIn(0f, last)
-    Canvas(Modifier.fillMaxWidth().height(48.dp)
+    Canvas(Modifier.fillMaxWidth().height(38.dp)
         .semantics {
             contentDescription = "Floor plan history time"
             progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..last, steps = (last.toInt() - 1).coerceAtLeast(0))
@@ -312,3 +348,18 @@ private val timelineDate = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 
 internal fun timeText(seconds: Double): String = if (seconds.isFinite() && seconds > 0)
     Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()).format(timelineDate) else "–"
+
+private val axisDay = DateTimeFormatter.ofPattern("MMM d")
+private val axisClock = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun timelineDay(seconds: Double): String = if (seconds.isFinite() && seconds > 0)
+    Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()).format(axisDay) else "–"
+
+private fun timelineClock(seconds: Double): String = if (seconds.isFinite() && seconds > 0)
+    Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()).format(axisClock) else "–"
+
+private fun timeAgo(seconds: Double): String = when {
+    !seconds.isFinite() -> "–"
+    seconds >= 172800 -> "${(seconds / 86400).roundToInt()} days ago"
+    else -> "${(seconds / 3600).roundToInt()} h ago"
+}

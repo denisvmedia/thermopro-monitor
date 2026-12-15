@@ -22,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 private val webWarm = Color(0xffff8a4c)
@@ -52,7 +55,7 @@ internal fun DashboardStats(tiles: List<JSONObject>) {
                     row.forEach { tile ->
                         Row(
                             Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface).padding(10.dp),
+                                .background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -64,15 +67,15 @@ internal fun DashboardStats(tiles: List<JSONObject>) {
                                 "var(--bad)" -> Color(0xffff5d6c)
                                 else -> Color(0xff8ea3bd)
                             }
-                            Box(Modifier.size(33.dp).clip(RoundedCornerShape(9.dp))
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
                                 .background(sceneColor(tile.optString("background"))), contentAlignment = Alignment.Center) {
                                 Icon(painterResource(statIcon(tile.optString("icon"))), contentDescription = null,
                                     tint = color, modifier = Modifier.size(18.dp))
                             }
                             Column {
-                                Text(tile.optString("value"), style = MaterialTheme.typography.titleMedium,
+                                Text(tile.optString("value"), fontSize = 20.sp, lineHeight = 22.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(tile.optString("label"), style = MaterialTheme.typography.labelSmall,
+                                Text(tile.optString("label"), fontSize = 12.sp, lineHeight = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -134,7 +137,7 @@ internal fun SensorHeading(panel: JSONObject, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(panel.optString("name", "Thermometer"), Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!panel.isNull("sensor")) {
             val offline = panel.optBoolean("silent")
@@ -158,13 +161,18 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
     val percent = panel.optString("humidity", "–")
     val humidity = percent.removeSuffix("%").toIntOrNull()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetricCard("Temperature", R.drawable.ic_dashboard_temperature, Modifier.weight(1f).fillMaxHeight()) {
+        MetricCard("Temperature", R.drawable.ic_dashboard_temperature, Modifier.weight(1.25f).fillMaxHeight()) {
             val reading = panel.optString("temperature", "–")
             val unit = if (fahrenheit) "°F" else "°C"
-            Text(if (reading == "–") reading else "$reading$unit", style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(reading, fontSize = 34.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (reading != "–") Text(unit, Modifier.padding(bottom = 2.dp), fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             panel.optJSONObject("delta")?.optString("text")?.takeIf(String::isNotBlank)?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val direction = if (panel.optJSONObject("delta")?.optBoolean("up") == true) "↗" else "↘"
+                Text("$direction $it", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         MetricCard("Humidity", R.drawable.ic_dashboard_humidity, Modifier.weight(1f).fillMaxHeight()) {
@@ -182,8 +190,21 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
     metrics.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { (label, icon, value) ->
-                MetricCard(label, icon, Modifier.weight(1f)) {
-                    Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val colors = MaterialTheme.colorScheme
+                val ink = when (label) {
+                    "Battery" -> if (panel.optDouble("battery") <= 1) colors.error else colors.secondary
+                    "Signal" -> colors.primary
+                    "Water in air" -> colors.secondary
+                    else -> colors.onSurface
+                }
+                MetricCard(label, null, Modifier.weight(1f)) {
+                    CompositionLocalProvider(LocalContentColor provides ink) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -194,7 +215,7 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
 private fun HumidityGauge(percent: String, humidity: Int?, feel: String) {
     val theme = MaterialTheme.colorScheme
     val progress = if (humidity != null && humidity in 40..60) theme.secondary else Color(0xffffcf5a)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
                 val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
@@ -217,13 +238,13 @@ private fun HumidityGauge(percent: String, humidity: Int?, feel: String) {
 
 @Composable
 private fun MetricCard(
-    label: String, @DrawableRes icon: Int, modifier: Modifier, content: @Composable () -> Unit,
+    label: String, @DrawableRes icon: Int?, modifier: Modifier, content: @Composable () -> Unit,
 ) {
     Column(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ink = MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(14.dp), tint = ink)
+            icon?.let { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(14.dp), tint = ink) }
             Text(label, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         content()

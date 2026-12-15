@@ -1,6 +1,7 @@
 package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -14,19 +15,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,13 +50,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -65,9 +77,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-private val warm = Color(0xffe7793d)
-private val humid = Color(0xff429fdd)
-private val water = Color(0xff05a886)
+private val shortRanges = linkedMapOf(
+    "21600" to "6h", "43200" to "12h", "86400" to "1d", "604800" to "7d",
+    "2592000" to "30d", "7776000" to "3m", "15552000" to "6m", "31536000" to "1y", "all" to "All",
+)
+
+private data class ChartColors(val temperature: Color, val humidity: Color, val water: Color)
+
+@Composable
+private fun chartColors(): ChartColors = if (MaterialTheme.colorScheme.background == dashboardNight.background)
+    ChartColors(Color(0xffff8a4c), Color(0xff5cc8ff), Color(0xff6fe0b0))
+else ChartColors(Color(0xffa64a1a), Color(0xff176181), Color(0xff22694f))
+
 private class HistoryPlot(private val data: JSONObject) {
     val span = HistorySpan(data.getLong("from"), data.getLong("to"))
     val temperature = data.optJSONArray("temperature").numbers()
@@ -147,32 +168,68 @@ internal fun HistoryChart(
         zoomStart = it.from
         zoomEnd = it.to
     }
+    val colors = chartColors()
+    fun changePeriod(seconds: String) {
+        menu = false
+        dateStart = null
+        dateEnd = null
+        cursor = null
+        resetZoom()
+        onRange(seconds)
+    }
     val content: @Composable (Dp) -> Unit = { height ->
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box {
-                OutlinedButton(onClick = { menu = true }) { Text(if (dates != null) "Custom dates" else (historyRanges[range] ?: "1 day")) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    historyRanges.forEach { (seconds, label) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val presets = shortRanges.entries.take(if (maxWidth >= 580.dp) shortRanges.size else 4)
+            val scheme = MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(scheme.background)
+                    .padding(2.dp).selectableGroup()) {
+                    presets.forEach { (seconds, label) ->
+                        val active = dates == null && seconds == range
+                        Box(Modifier.weight(1f).heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) scheme.surfaceContainer else Color.Transparent)
+                            .selectable(active, role = Role.Tab, onClick = { changePeriod(seconds) })
+                            .semantics { contentDescription = historyRanges.getValue(seconds) },
+                            contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                color = if (active) scheme.onSurface else scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Box {
+                    val outsidePresets = dates == null && presets.none { it.key == range }
+                    TextButton(onClick = { menu = true },
+                        modifier = Modifier.semantics { contentDescription = "History period" }) {
+                        Text(if (dates != null) "Dates" else if (outsidePresets) shortRanges[range] ?: "More" else "More",
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        historyRanges.forEach { (seconds, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { changePeriod(seconds) })
+                        }
+                        DropdownMenuItem(text = { Text("Choose dates…") }, onClick = {
                             menu = false
-                            dateStart = null
-                            dateEnd = null
-                            cursor = null
-                            resetZoom()
-                            onRange(seconds)
+                            datePicker = true
                         })
                     }
-                    DropdownMenuItem(text = { Text("Choose dates…") }, onClick = {
-                        menu = false
-                        datePicker = true
-                    })
+                }
+                if (!expanded) IconButton(onClick = { menu = false; expanded = true },
+                    modifier = Modifier.background(scheme.background, RoundedCornerShape(9.dp))) {
+                    Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
+                        tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
-            if (!expanded) TextButton(onClick = { menu = false; expanded = true }) { Text("Open chart") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChartLegend("Temperature", colors.temperature)
+            ChartLegend("Humidity", colors.humidity)
+            ChartLegend("Water in air", colors.water)
         }
         if (visible != null && (!loading || data != null)) {
-            Plot(data, visible, cursor, height, fahrenheit, { preview = it }, changeWindow) { cursor = it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Plot(data, visible, cursor, height, fahrenheit, colors, { preview = it }, changeWindow) { cursor = it }
+            if (expanded || zoom != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { changeWindow(visible.transform(.5, 0.0, 2.0, historyBounds())) },
                     enabled = visible.length > 600) { Text("Zoom in") }
                 TextButton(onClick = { changeWindow(visible.transform(.5, 0.0, .5, historyBounds())) },
@@ -188,7 +245,6 @@ internal fun HistoryChart(
         }
     }
 
-    Text("History", style = MaterialTheme.typography.titleMedium)
     if (expanded) {
         Dialog(
             onDismissRequest = { menu = false; expanded = false },
@@ -210,7 +266,10 @@ internal fun HistoryChart(
             }
         }
     } else {
-        content(170.dp)
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(14.dp))
+            .padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            content(138.dp)
+        }
     }
 
     if (datePicker) {
@@ -235,6 +294,14 @@ internal fun HistoryChart(
     }
 }
 
+@Composable
+private fun ChartLegend(label: String, ink: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).background(ink, CircleShape))
+        Text(label, color = ink, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
 private fun span(from: Long?, to: Long?): HistorySpan? =
     if (from != null && to != null && from < to) HistorySpan(from, to) else null
 
@@ -246,7 +313,7 @@ private fun historyBounds() = HistorySpan(0, nowSeconds())
 @Composable
 private fun Plot(
     data: HistoryPlot?, visible: HistorySpan, cursor: Long?, height: Dp, fahrenheit: Boolean,
-    preview: (HistorySpan) -> Unit, commit: (HistorySpan) -> Unit, inspect: (Long) -> Unit,
+    colors: ChartColors, preview: (HistorySpan) -> Unit, commit: (HistorySpan) -> Unit, inspect: (Long) -> Unit,
 ) {
     val state by rememberUpdatedState(visible)
     val onPreview by rememberUpdatedState(preview)
@@ -254,39 +321,49 @@ private fun Plot(
     val onInspect by rememberUpdatedState(inspect)
     val guide = MaterialTheme.colorScheme.outlineVariant
     val cursorColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(
-        Modifier.fillMaxWidth().height(height)
-            .semantics {
-                contentDescription = "Temperature and humidity history"
-                stateDescription = "${timeText(visible.from.toDouble())} to ${timeText(visible.to.toDouble())}"
-                customActions = listOf(-1 to "Earlier on chart", 1 to "Later on chart").map { (direction, label) ->
-                    CustomAccessibilityAction(label) {
-                        val current = cursor ?: visible.from
-                        val step = (visible.length / 20).coerceAtLeast(1)
-                        inspect((current + direction * step).coerceIn(visible.from, visible.to))
-                        true
+    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (data != null) {
+            val high = if (fahrenheit) data.temperatureHigh * 1.8 + 32 else data.temperatureHigh
+            val low = if (fahrenheit) data.temperatureLow * 1.8 + 32 else data.temperatureLow
+            ChartAxis(high, low, "°", colors.temperature)
+        }
+        Canvas(
+            Modifier.weight(1f).height(height).padding(vertical = 7.dp)
+                .semantics {
+                    contentDescription = "Temperature and humidity history"
+                    stateDescription = "${timeText(visible.from.toDouble())} to ${timeText(visible.to.toDouble())}"
+                    customActions = listOf(-1 to "Earlier on chart", 1 to "Later on chart").map { (direction, label) ->
+                        CustomAccessibilityAction(label) {
+                            val current = cursor ?: visible.from
+                            val step = (visible.length / 20).coerceAtLeast(1)
+                            inspect((current + direction * step).coerceIn(visible.from, visible.to))
+                            true
+                        }
                     }
                 }
+                .pointerInput(Unit) { chartGestures({ state }, { onPreview(it) }, { onCommit(it) }, { onInspect(it) }) },
+        ) {
+            repeat(5) { line ->
+                val y = line * size.height / 4
+                drawLine(guide, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                val x = line * size.width / 4
+                drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
             }
-            .pointerInput(Unit) { chartGestures({ state }, { onPreview(it) }, { onCommit(it) }, { onInspect(it) }) },
-    ) {
-        repeat(5) { line ->
-            val y = line * size.height / 4
-            drawLine(guide, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            clipRect {
+                if (data != null) {
+                    val left = (visible.fraction(data.span.from.toDouble()) * size.width).toFloat()
+                    val right = (visible.fraction(data.span.to.toDouble()) * size.width).toFloat()
+                    drawSeries(data.temperatureLine, data.temperatureLow, data.temperatureHigh, colors.temperature, left = left, right = right)
+                    drawSeries(data.humidityLine, data.humidityLow, data.humidityHigh, colors.humidity, left = left, right = right)
+                    drawSeries(data.waterLine, data.humidityLow, data.humidityHigh, colors.water, dashed = true, left = left, right = right)
+                }
+                if (cursor != null && cursor in visible.from..visible.to) {
+                    val x = (visible.fraction(cursor.toDouble()) * size.width).toFloat()
+                    drawLine(cursorColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                }
+            }
         }
-        clipRect {
-            if (data != null) {
-                val left = (visible.fraction(data.span.from.toDouble()) * size.width).toFloat()
-                val right = (visible.fraction(data.span.to.toDouble()) * size.width).toFloat()
-                drawSeries(data.temperatureLine, data.temperatureLow, data.temperatureHigh, warm, left = left, right = right)
-                drawSeries(data.humidityLine, data.humidityLow, data.humidityHigh, humid, left = left, right = right)
-                drawSeries(data.waterLine, data.humidityLow, data.humidityHigh, water, dashed = true, left = left, right = right)
-            }
-            if (cursor != null && cursor in visible.from..visible.to) {
-                val x = (visible.fraction(cursor.toDouble()) * size.width).toFloat()
-                drawLine(cursorColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
-            }
-        }
+        if (data != null) ChartAxis(data.humidityHigh, data.humidityLow, "%", colors.humidity)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(timeText(visible.from.toDouble()), style = MaterialTheme.typography.labelSmall)
@@ -296,24 +373,33 @@ private fun Plot(
         Text(timeText(cursor.toDouble()), style = MaterialTheme.typography.labelMedium)
     }
     val slot = cursor?.takeIf { it in visible.from..visible.to }?.let { data?.slot(it) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (cursor != null && cursor in visible.from..visible.to) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val temperature = slot?.let { data?.temperature?.getOrNull(it) }?.let { celsius ->
             if (fahrenheit) reading(celsius * 1.8 + 32, "°F") else reading(celsius, "°C")
         }
         val humidity = slot?.let { data?.humidity?.getOrNull(it) }?.let { reading(it, "%") }
         val grams = slot?.let { data?.grams?.getOrNull(it) }?.let { reading(it, " g/m³") }
-        val showingValue = cursor != null && cursor in visible.from..visible.to
-        Text(legend("Temperature", temperature, showingValue), color = warm, style = MaterialTheme.typography.labelSmall)
-        Text(legend("Humidity", humidity, showingValue), color = humid, style = MaterialTheme.typography.labelSmall)
-        Text(legend("Water in air", grams, showingValue), color = water, style = MaterialTheme.typography.labelSmall)
+        Text("Temperature ${temperature ?: "–"}", color = colors.temperature, style = MaterialTheme.typography.labelSmall)
+        Text("Humidity ${humidity ?: "–"}", color = colors.humidity, style = MaterialTheme.typography.labelSmall)
+        Text("Water in air ${grams ?: "–"}", color = colors.water, style = MaterialTheme.typography.labelSmall)
     }
     data?.waterRange?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
 }
 
 private fun reading(value: Double, unit: String) = String.format(Locale.getDefault(), "%.1f%s", value, unit)
 
-private fun legend(label: String, value: String?, showingValue: Boolean) =
-    if (showingValue) "$label ${value ?: "–"}" else label
+@Composable
+private fun ChartAxis(high: Double, low: Double, unit: String, ink: Color) {
+    if (!high.isFinite() || !low.isFinite()) return
+    Column(Modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        repeat(5) { tick ->
+            val value = high - (high - low) * tick / 4
+            Text(if (unit == "%") "${value.roundToInt()}%" else reading(value, unit),
+                color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
 
 private suspend fun PointerInputScope.chartGestures(
     visible: () -> HistorySpan, preview: (HistorySpan) -> Unit, commit: (HistorySpan) -> Unit,

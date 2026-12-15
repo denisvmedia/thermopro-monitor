@@ -63,6 +63,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
@@ -426,15 +427,21 @@ private fun Plot(
         }
         val humidity = slot?.let { data?.humidity?.getOrNull(it) }?.let { reading(it, "%") }
         val grams = slot?.let { data?.grams?.getOrNull(it) }?.let { reading(it, " g/m³") }
-        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-            Text(timeText(selectedTime.toDouble()), style = MaterialTheme.typography.labelMedium)
+        val timestamp = timeText(selectedTime.toDouble())
+        val values = listOf(
+            "Temperature ${temperature ?: "–"}" to colors.temperature,
+            "Humidity ${humidity ?: "–"}" to colors.humidity,
+            "Water in air ${grams ?: "–"}" to colors.water,
+        )
+        Column(Modifier.clearAndSetSemantics {
+            contentDescription = (listOf(timestamp) + values.map { it.first }).joinToString(", ")
+            liveRegion = LiveRegionMode.Polite
+        }) {
+            Text(timestamp, style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Temperature ${temperature ?: "–"}", color = colors.temperature,
-                    style = MaterialTheme.typography.labelSmall)
-                Text("Humidity ${humidity ?: "–"}", color = colors.humidity,
-                    style = MaterialTheme.typography.labelSmall)
-                Text("Water in air ${grams ?: "–"}", color = colors.water,
-                    style = MaterialTheme.typography.labelSmall)
+                values.forEach { (text, color) ->
+                    Text(text, color = color, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }

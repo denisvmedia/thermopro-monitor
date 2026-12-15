@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check 16 KB ELF alignment and the required native libraries in an APK or AAB."""
+"""Check the app license, required native libraries, and ELF alignment in an APK or AAB."""
 
 import struct
 import sys
 import zipfile
+from pathlib import Path
 
 
 PAGE = 16 * 1024
@@ -32,8 +33,14 @@ def verify_library(data, machine):
 
 def main():
     filename = sys.argv[1]
-    root = "base/lib/" if filename.endswith(".aab") else "lib/"
+    prefix = "base/" if filename.endswith(".aab") else ""
+    root = f"{prefix}lib/"
     with zipfile.ZipFile(filename) as archive:
+        license_asset = f"{prefix}assets/heatplan-license.txt"
+        license_text = (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes()
+        if license_asset not in archive.namelist() or archive.read(license_asset) != license_text:
+            sys.exit(f"{license_asset}: expected the exact text of android/LICENSE")
+        print(f"{license_asset}: PolyForm Strict license verified")
         libraries = {path for path in archive.namelist() if path.startswith(root) and path.endswith(".so")}
         required = {f"{root}{abi}/{name}" for abi in MACHINES for name in ("libthermopro_ffi.so", "libjnidispatch.so")}
         if not required.issubset(libraries):

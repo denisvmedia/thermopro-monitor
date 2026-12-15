@@ -5,6 +5,11 @@ the same Rust scene, Bluetooth frame parser, SQLite history, and server
 protocol as the other HeatPlan apps. The first release is a sideloadable test
 APK. It does not need a Google Play account.
 
+The code in this directory is distributed under the
+[PolyForm Strict License 1.0.0](LICENSE) (`PolyForm-Strict-1.0.0`). The
+license text is bundled with HeatPlan and available under **Settings →
+About and licenses**.
+
 ## Install a test APK
 
 1. Open a successful [Android APK workflow run](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml).

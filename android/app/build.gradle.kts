@@ -55,7 +55,10 @@ kotlin { jvmToolchain(17) }
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 val buildRust = tasks.register<Exec>("buildRust") {
     workingDir(repository)
-    inputs.files(repository.resolve("Cargo.toml"), lockFile, rootDir.resolve("scripts/build-rust.sh"))
+    inputs.files(
+        repository.resolve("Cargo.toml"), lockFile,
+        rootDir.resolve("scripts/build-rust.sh"), rootDir.resolve("LICENSE"),
+    )
     inputs.dir(repository.resolve("core"))
     inputs.dir(repository.resolve("ffi"))
     inputs.property("ndkVersion", android.ndkVersion)

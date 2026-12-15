@@ -118,11 +118,11 @@ moved points, and **Undo** or **Redo** to revisit geometry and thermometer
 changes. The thermometer list also lets you edit names, place an unmounted
 thermometer, and ignore unwanted readings.
 
-**Choose image** adds a trace reference through the document picker. The local
-reference stays in private app storage and is separate from the shared layout
-JSON. Edits to the example plan last for the current example session. To edit a
-server-owned plan, use that server's web layout editor.
-A server's configuration is managed on that server.
+**Choose image** adds a trace reference through the document picker. Choose
+**Save** to keep changes to the reference, or **Discard** to keep the previous
+image. The local reference stays in private app storage and is separate from
+the shared layout JSON. **Apply** keeps edits for the current example session. To edit a
+server-owned plan, use its web layout editor.
 
 ## Export or reset local data
 

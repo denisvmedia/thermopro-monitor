@@ -57,11 +57,10 @@ internal fun PlanEditorScreen(
 ) {
     val snapshot = editor.snapshot
     val enabled = snapshot != null && !editor.busy
-    val dirty = snapshot?.optBoolean("dirty") == true
     var pendingShape by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val requestClose = {
-        if (dirty || pendingShape) discard = true else model.closePlanEditor()
+        if (editor.dirty || pendingShape) discard = true else model.closePlanEditor()
     }
     BackHandler { if (!editor.busy) requestClose() }
     Scaffold(topBar = {
@@ -69,7 +68,7 @@ internal fun PlanEditorScreen(
             title = { Text(if (editor.example) "Example plan" else "Edit floor plan") },
             navigationIcon = { TextButton(onClick = requestClose, enabled = !editor.busy) { Text("Close") } },
             actions = {
-                TextButton(onClick = model::savePlanEditor, enabled = enabled && dirty && !pendingShape) {
+                TextButton(onClick = model::savePlanEditor, enabled = enabled && editor.dirty && !pendingShape) {
                     Text(if (editor.example) "Apply" else "Save")
                 }
             },

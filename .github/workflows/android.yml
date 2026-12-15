@@ -29,7 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  # A manual signing run must not cancel the checks attached to a push.
+  group: android-apk-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

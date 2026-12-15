@@ -45,7 +45,7 @@ run_tests() {
   local screen=$1
   local app=uk.vojt.denis.thermopro.monitor
   local result=0
-  adb shell am instrument -w -e heatplanBleBeacon true "$app.test/androidx.test.runner.AndroidJUnitRunner" |
+  adb shell am instrument -w -e heatplanBleBeacon true -e heatplanDisposableDeviceData true "$app.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1
   for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png server-air-conditioner.png background-collection.png; do

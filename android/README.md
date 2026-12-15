@@ -63,9 +63,9 @@ Choose its period, then tap the line or move the slider to select a time.
 
 ## Bring your floor plan
 
-In Settings, choose **Import JSON** and select an existing HeatPlan floor plan.
+In Settings, choose **Import plan** and select an existing HeatPlan JSON floor plan.
 The shared Rust parser validates the file before Bluetooth mode opens it.
-**Export JSON** saves your local plan through Android's document picker.
+**Export plan** saves your local plan through Android's document picker.
 
 On a phone, the selected thermometer's readings and history are below the
 floor plan. Tap a room or sensor on the plan, or choose **Thermometers** to
@@ -83,6 +83,18 @@ reference stays in private app storage and is separate from the shared layout
 JSON. Edits to the example plan last for the current example session. To edit a
 server-owned plan, use that server's web layout editor.
 A server's configuration is managed on that server.
+
+## Export or reset local data
+
+In Settings, **Export local history as CSV** saves recorded readings from this
+device using the current Celsius or Fahrenheit setting. Readings stored on a
+server can be managed on that server.
+
+**Reset HeatPlan** returns to the welcome screen and clears the local floor
+plan, trace image, preferences, and saved server sign-ins. Recorded readings
+and their sensor names stay unless you select **Also delete local history**
+before confirming. A reset also stops background collection. Export any files
+you want to keep before deleting their local copies.
 
 ## Air conditioners on a server
 

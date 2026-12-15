@@ -11,11 +11,13 @@ import androidx.lifecycle.viewModelScope
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
 import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,10 @@ import uniffi.thermopro_ffi.checkServer
 internal enum class DataSource { Bluetooth, Server, Demo }
 internal enum class Appearance { System, Light, Dark }
 internal enum class AirOperation { Command, SignIn, SignOut }
+internal enum class DeviceOperation { Exporting, Resetting }
+
+internal const val PENDING_RESET = "pending_reset_delete_history"
+private const val HISTORY_EXPORT_PREFIX = "heatplan-export-"
 
 internal data class Dashboard(
     val source: DataSource? = null,
@@ -43,9 +49,13 @@ internal data class Dashboard(
     val connectionError: String? = null,
     val fileMessage: String? = null,
     val connecting: Boolean = false,
+    val deviceOperation: DeviceOperation? = null,
+    val resetPending: Boolean = false,
     val airOperation: AirOperation? = null,
     val airError: String? = null,
-)
+) {
+    val dataBusy get() = connecting || deviceOperation != null || resetPending
+}
 
 internal data class PlanView(
     val layer: String = "t",
@@ -103,7 +113,9 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     val view = viewUpdates.asStateFlow()
 
     init {
-        when (preferences.getString("source", null)) {
+        if (preferences.contains(PENDING_RESET)) {
+            resetDevice()
+        } else when (preferences.getString("source", null)) {
             DataSource.Bluetooth.name -> useBluetooth()
             DataSource.Server.name -> {
                 val url = preferences.getString("server", "").orEmpty()
@@ -153,22 +165,90 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
 
     fun exportPlan(uri: Uri) {
         if (state.value.source == DataSource.Server) return
-        viewModelScope.launch {
-            nativeLock.withLock {
-                val message = try {
-                    withContext(Dispatchers.IO) {
-                        val bytes = readPlan() ?: "{}".toByteArray()
-                        val resolver = getApplication<Application>().contentResolver
-                        requireNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the destination." }
-                            .use { it.write(bytes) }
-                    }
-                    "Plan exported."
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    e.message ?: "Could not export the plan."
+        exportFile("Could not export the plan.") {
+            val bytes = nativeLock.withLock { readPlan() ?: "{}".toByteArray() }
+            writeExport(uri) { it.write(bytes) }
+            "Plan exported."
+        }
+    }
+
+    fun exportHistory(uri: Uri) {
+        val fahrenheit = view.value.fahrenheit
+        exportFile("Could not export local history.") {
+            val temporary = File.createTempFile(HISTORY_EXPORT_PREFIX, ".csv", getApplication<Application>().cacheDir)
+            try {
+                // Use a separate SQLite connection while the dashboard keeps receiving readings.
+                val rows = nativeLock.withLock { bluetooth.openMonitor(reload = true) }.use {
+                    it.exportCsv(temporary.absolutePath, fahrenheit)
                 }
+                writeExport(uri) { output -> temporary.inputStream().use { it.copyTo(output) } }
+                if (rows == 1uL) "Exported 1 reading." else "Exported $rows readings."
+            } finally {
+                temporary.delete()
+            }
+        }
+    }
+
+    private fun exportFile(fallback: String, export: suspend () -> String) {
+        if (state.value.dataBusy) return
+        updates.update { it.copy(deviceOperation = DeviceOperation.Exporting, fileMessage = null) }
+        viewModelScope.launch {
+            try {
+                val message = withContext(Dispatchers.IO) { export() }
                 updates.update { it.copy(fileMessage = message) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updates.update { it.copy(fileMessage = e.message ?: fallback) }
+            } finally {
+                updates.update { it.copy(deviceOperation = null) }
+            }
+        }
+    }
+
+    private fun writeExport(uri: Uri, write: (OutputStream) -> Unit) {
+        val resolver = getApplication<Application>().contentResolver
+        requireNotNull(resolver.openOutputStream(uri, "wt")) { "Could not open the destination." }.use(write)
+    }
+
+    fun resetDevice(deleteHistory: Boolean = false) {
+        val current = state.value
+        if (current.connecting || current.deviceOperation != null || current.airOperation != null || editor.value != null) return
+        updates.value = Dashboard(deviceOperation = DeviceOperation.Resetting)
+        bluetooth.selectLocal(false)
+        viewRefresh?.cancel()
+        viewModelScope.launch {
+            try {
+                withContext(NonCancellable) {
+                    nativeLock.withLock {
+                        withContext(Dispatchers.IO) {
+                            val erase = deleteHistory || preferences.getBoolean(PENDING_RESET, false)
+                            check(preferences.edit().putBoolean(PENDING_RESET, erase).commit()) {
+                                "Could not save the reset choice."
+                            }
+                            usesLocalMonitor = false
+                            remoteMonitor?.close()
+                            remoteMonitor = null
+                            serverCookies = null
+                            bluetooth.resetLocalFiles(erase)
+                            traceFile.removePrivateFile()
+                            getApplication<Application>().cacheDir.listFiles().orEmpty()
+                                .filter { it.name.startsWith(HISTORY_EXPORT_PREFIX) }
+                                .forEach { check(it.delete() || !it.exists()) { "Could not remove a temporary export." } }
+                            sessions.clearAll()
+                            check(preferences.edit().clear().commit()) { "Could not reset settings." }
+                        }
+                        listOf("layer", "selection", "timelineIndex", "timelineRange", "chartRange").forEach {
+                            saved.remove<Any>(it)
+                        }
+                        viewUpdates.value = PlanView()
+                        updates.value = Dashboard()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updates.value = Dashboard(resetPending = true, connectionError = e.message ?: "Could not finish the reset.")
             }
         }
     }
@@ -191,7 +271,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun openPlanEditor() {
-        if (state.value.source == DataSource.Server || state.value.connecting || editor.value != null) return
+        if (state.value.source == DataSource.Server || state.value.dataBusy || editor.value != null) return
         val example = state.value.source == DataSource.Demo
         editorUpdates.value = PlanEditorView(example, busy = false)
         editOnWorker { view ->
@@ -258,7 +338,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
 
     fun savePlanEditor() {
         val view = editor.value ?: return
-        if (view.busy || state.value.connecting || state.value.source == DataSource.Server) return
+        if (view.busy || state.value.dataBusy || state.value.source == DataSource.Server) return
         editorUpdates.value = view.copy(busy = true, error = null)
         viewModelScope.launch {
             val json = try {
@@ -293,7 +373,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     private fun changeSource(
         source: DataSource, onResult: (String?) -> Unit = {}, create: () -> Pair<Monitor, String>,
     ) {
-        if (state.value.connecting) return
+        if (state.value.dataBusy) return
         updates.update { it.copy(connecting = true, connectionError = null) }
         viewModelScope.launch {
             var error: String? = null

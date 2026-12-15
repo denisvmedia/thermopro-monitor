@@ -54,24 +54,28 @@ internal class ServerSessions(private val context: Context) {
         }
     }
 
-    fun clear(address: String) {
-        val file = file(address)
-        file.delete()
-        check(!file.baseFile.exists()) { "Could not remove the saved session." }
+    fun clear(address: String) = file(address).removePrivateFile()
+
+    fun clearAll() {
+        val files = checkNotNull(context.noBackupFilesDir.listFiles()) { "Could not find saved server sessions." }
+        files.filter { it.name.startsWith(PREFIX) }.forEach {
+            check(it.delete() || !it.exists()) { "Could not remove saved server sessions." }
+        }
+        keyStore().deleteEntry(ALIAS)
     }
 
     private fun file(address: String): AtomicFile {
         val digest = MessageDigest.getInstance("SHA-256").digest(address.toByteArray())
         val name = digest.joinToString("") { "%02x".format(it) }
-        return AtomicFile(File(context.noBackupFilesDir, "heatplan-session-$name"))
+        return AtomicFile(File(context.noBackupFilesDir, "$PREFIX$name"))
     }
 
-    private fun existingKey(): SecretKey? = KeyStore.getInstance(STORE).run {
-        load(null)
-        getKey(ALIAS, null) as? SecretKey
-    }
+    private fun keyStore(): KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
+
+    private fun existingKey(): SecretKey? = keyStore().getKey(ALIAS, null) as? SecretKey
 
     private companion object {
+        const val PREFIX = "heatplan-session-"
         const val STORE = "AndroidKeyStore"
         const val ALIAS = "heatplan-server-session"
         const val CIPHER = "AES/GCM/NoPadding"

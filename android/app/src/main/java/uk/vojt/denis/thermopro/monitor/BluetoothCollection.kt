@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.sqlite.SQLiteDatabase
 import android.location.LocationManager
 import android.os.Build
 import android.util.AtomicFile
@@ -90,6 +91,23 @@ internal class BluetoothCollection(private val context: Context) {
             // An install with no saved floor plan.
         }
         return Monitor.localWithAppScanner(config.baseFile.absolutePath, database.absolutePath)
+    }
+
+    /** Caller holds monitorLock and has stopped discovery. */
+    fun resetLocalFiles(deleteHistory: Boolean) {
+        if (!deleteHistory) monitor?.pause()
+        monitor?.close()
+        monitor = null
+        nativeScanning = false
+        while (packets.tryReceive().isSuccess) Unit
+        config.removePrivateFile()
+        if (deleteHistory) {
+            SQLiteDatabase.deleteDatabase(database)
+            check(context.filesDir.list()?.none {
+                it == database.name || it.startsWith("${database.name}-")
+            } == true) { "Could not delete the local history." }
+        }
+        updates.value = CollectionStatus(mode = status.value.mode)
     }
 
     /** Caller holds monitorLock. A rejected config leaves its current monitor in place. */
@@ -206,5 +224,12 @@ internal class BluetoothCollection(private val context: Context) {
         } catch (e: Exception) {
             updates.update { it.copy(storageError = e.message ?: "Could not save local history.") }
         }
+    }
+}
+
+internal fun AtomicFile.removePrivateFile() {
+    delete()
+    check(listOf("", ".new", ".bak").none { File(baseFile.path + it).exists() }) {
+        "Could not remove ${baseFile.name}."
     }
 }

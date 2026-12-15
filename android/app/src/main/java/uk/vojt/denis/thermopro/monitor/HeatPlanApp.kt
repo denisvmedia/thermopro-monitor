@@ -122,20 +122,31 @@ internal fun HeatPlanApp(
                         }
                     },
                     actions = {
-                        TextButton(onClick = { settings = true }) { Text("Settings") }
+                        TextButton(onClick = { settings = true },
+                            enabled = state.deviceOperation != DeviceOperation.Resetting && !state.resetPending) {
+                            Text("Settings")
+                        }
                     },
                 )
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                if (state.source == null) {
+                if (state.deviceOperation == DeviceOperation.Resetting) {
+                    Section(Modifier.padding(16.dp)) { Text("Resetting HeatPlan…") }
+                } else if (state.resetPending) {
+                    Section(Modifier.padding(16.dp)) {
+                        Text("HeatPlan could not finish resetting.")
+                        state.connectionError?.let { Problem(it) }
+                        Button(onClick = { model.resetDevice() }) { Text("Retry reset") }
+                    }
+                } else if (state.source == null) {
                     Section(Modifier.padding(16.dp)) {
                         Text("Temperature on your floor plan", style = MaterialTheme.typography.headlineSmall)
                         Text("Read nearby ThermoPro thermometers, connect to your own server, or explore the example home.")
-                        Button(onClick = model::useBluetooth, enabled = !state.connecting) { Text("Use this device’s Bluetooth") }
+                        Button(onClick = model::useBluetooth, enabled = !state.dataBusy) { Text("Use this device’s Bluetooth") }
                         TextButton(onClick = { settings = true }) { Text("Connect to a server") }
-                        TextButton(onClick = model::showDemo, enabled = !state.connecting) { Text("Explore the example home") }
-                        TextButton(onClick = model::openPlanEditor, enabled = !state.connecting) { Text("Draw a floor plan") }
+                        TextButton(onClick = model::showDemo, enabled = !state.dataBusy) { Text("Explore the example home") }
+                        TextButton(onClick = model::openPlanEditor, enabled = !state.dataBusy) { Text("Draw a floor plan") }
                         state.connectionError?.let { Problem(it) }
                     }
                 } else {
@@ -155,7 +166,7 @@ internal fun HeatPlanApp(
                                 air = air, openAir = openAir,
                                 example = state.source == DataSource.Demo,
                                 editPlan = if (state.source == DataSource.Server) null else model::openPlanEditor,
-                                editEnabled = !state.connecting,
+                                editEnabled = !state.dataBusy,
                             )
                         }
                     } ?: if (state.error == null) {
@@ -164,8 +175,10 @@ internal fun HeatPlanApp(
                 }
             }
         }
-        if (settings) SettingsDialog(state, view, model, collection, backgroundCollection, notificationSettings,
-            onDismiss = { settings = false })
+        if (settings && state.deviceOperation != DeviceOperation.Resetting && !state.resetPending) {
+            SettingsDialog(state, view, model, collection, backgroundCollection, notificationSettings,
+                onDismiss = { settings = false })
+        }
         val unit = air?.units?.firstOrNull { it.name == activeAir }
         if (air != null && unit != null) {
             val page = air.signInPage
@@ -429,11 +442,16 @@ private fun SettingsDialog(
     var address by rememberSaveable { mutableStateOf(state.address) }
     var localHttp by rememberSaveable { mutableStateOf(state.allowLocalHttp) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    var eraseHistory by rememberSaveable { mutableStateOf(false) }
     val importPlan = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let(model::importPlan)
     }
     val exportPlan = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         it?.let(model::exportPlan)
+    }
+    val exportHistory = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
+        it?.let(model::exportHistory)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -441,7 +459,7 @@ private fun SettingsDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Readings from", style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { model.useBluetooth(); onDismiss() }, enabled = !state.connecting) {
+                TextButton(onClick = { model.useBluetooth(); onDismiss() }, enabled = !state.dataBusy) {
                     Text("This device’s Bluetooth")
                 }
                 OutlinedTextField(
@@ -450,22 +468,12 @@ private fun SettingsDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 Toggle("Allow HTTP for a local server", localHttp, { localHttp = it })
-                Button(onClick = { model.connect(address, localHttp) }, enabled = !state.connecting && address.isNotBlank()) {
+                Button(onClick = { model.connect(address, localHttp) }, enabled = !state.dataBusy && address.isNotBlank()) {
                     Text(if (state.connecting) "Checking server…" else "Connect")
                 }
                 state.connectionError?.let { Problem(it) }
                 if (state.source == DataSource.Server && state.address.isNotBlank()) {
                     Text("Connected to ${state.address}", style = MaterialTheme.typography.bodySmall)
-                }
-                if (state.source != DataSource.Server) {
-                    Text("Floor plan", style = MaterialTheme.typography.titleSmall)
-                    Row {
-                        TextButton(onClick = { importPlan.launch(arrayOf("application/json", "text/plain")) },
-                            enabled = !state.connecting) { Text("Import JSON") }
-                        TextButton(onClick = { exportPlan.launch("HeatPlan.json") },
-                            enabled = !state.connecting) { Text("Export JSON") }
-                    }
-                    state.fileMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
                 Text("Appearance", style = MaterialTheme.typography.titleSmall)
                 Appearance.entries.forEach { choice ->
@@ -479,7 +487,7 @@ private fun SettingsDialog(
                 if (state.source == DataSource.Bluetooth) {
                     if (model.supportsBackgroundCollection) {
                         Toggle("Collect in background", collection.mode == CollectionMode.Running ||
-                            collection.mode == CollectionMode.Starting, backgroundCollection, canChange = !state.connecting &&
+                            collection.mode == CollectionMode.Starting, backgroundCollection, canChange = !state.dataBusy &&
                             (collection.mode == CollectionMode.Running ||
                                 collection.mode == CollectionMode.Off && collection.scan == ScanState.Scanning))
                         Text("HeatPlan posts a notification while it collects. You can stop collection from that notification.",
@@ -494,7 +502,24 @@ private fun SettingsDialog(
                     }
                     Text("Connect to an always-on server for continuous history.", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { model.showDemo(); onDismiss() }, enabled = !state.connecting) {
+                Text("Local data", style = MaterialTheme.typography.titleSmall)
+                if (state.source != DataSource.Server) {
+                    Row {
+                        TextButton(onClick = { importPlan.launch(arrayOf("application/json", "text/plain")) },
+                            enabled = !state.dataBusy) { Text("Import plan") }
+                        TextButton(onClick = { exportPlan.launch("HeatPlan.json") },
+                            enabled = !state.dataBusy) { Text("Export plan") }
+                    }
+                }
+                TextButton(onClick = { exportHistory.launch("HeatPlan history.csv") }, enabled = !state.dataBusy) {
+                    Text(if (state.deviceOperation == DeviceOperation.Exporting) "Exporting…" else "Export local history as CSV")
+                }
+                state.fileMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                TextButton(
+                    onClick = { eraseHistory = false; confirmReset = true },
+                    enabled = !state.dataBusy && state.airOperation == null,
+                ) { Text("Reset HeatPlan…", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { model.showDemo(); onDismiss() }, enabled = !state.dataBusy) {
                     Text("Explore the example home")
                 }
                 TextButton(onClick = { showLicenses = true }) { Text("About and licenses") }
@@ -503,6 +528,30 @@ private fun SettingsDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
     if (showLicenses) Licenses { showLicenses = false }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset HeatPlan?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("This clears the saved plan, trace image, preferences, and server sign-ins on this device.")
+                    Toggle("Also delete local history", eraseHistory, { eraseHistory = it })
+                    if (eraseHistory) Text("Deleting local readings cannot be undone.")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    model.resetDevice(eraseHistory)
+                    onDismiss()
+                }) {
+                    Text(if (eraseHistory) "Reset and delete history" else "Reset",
+                        color = MaterialTheme.colorScheme.error)
+                }
+            },
+        )
+    }
 }
 
 @Composable

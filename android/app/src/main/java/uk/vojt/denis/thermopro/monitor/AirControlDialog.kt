@@ -57,10 +57,10 @@ internal fun AirUnitLink(unit: AirConditioner, fahrenheit: Boolean, open: (Strin
 @Composable
 internal fun AirControlDialog(
     unit: AirConditioner, controls: AirControls, address: String, fahrenheit: Boolean,
-    ready: Boolean, busy: AirOperation?, error: String?, change: (String, Any) -> Unit,
+    ready: Boolean, busy: AirOperation?, error: String?, serverUnavailable: Boolean, change: (String, Any) -> Unit,
     signIn: () -> Unit, signOut: () -> Unit, close: () -> Unit,
 ) {
-    val enabled = controls.canChange && ready && busy == null
+    val enabled = controls.canChange && ready && busy == null && !serverUnavailable
     val target = unit.temperature ?: 22.0
     val signInAvailable = httpsEndpoint(address) != null && controls.signInPage?.let(::httpsEndpoint) != null
     AlertDialog(
@@ -68,11 +68,14 @@ internal fun AirControlDialog(
         title = { Text("${unit.name} air conditioner") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!controls.connected) Text("The air conditioner service is offline.")
+                if (serverUnavailable) Text("Server readings unavailable. Showing the last received settings.")
+                else if (!controls.connected) Text("The air conditioner service is offline.")
                 when {
                     controls.requiresSignIn && !controls.signedIn -> {
                         if (signInAvailable) {
-                            TextButton(onClick = signIn, enabled = ready && busy == null) { Text("Sign in to change") }
+                            TextButton(onClick = signIn, enabled = ready && busy == null && !serverUnavailable) {
+                                Text("Sign in to change")
+                            }
                         } else {
                             Text("An HTTPS server and sign-in page are required to sign in.")
                         }

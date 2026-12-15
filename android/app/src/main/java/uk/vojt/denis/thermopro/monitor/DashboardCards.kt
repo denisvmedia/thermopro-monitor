@@ -47,7 +47,7 @@ private val webCool = Color(0xff5cc8ff)
 private val webGood = Color(0xff6fe0b0)
 
 @Composable
-internal fun DashboardStats(tiles: List<JSONObject>) {
+internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 630.dp) 4 else 2
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,7 +60,9 @@ internal fun DashboardStats(tiles: List<JSONObject>) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val color = when (tile.optString("color")) {
+                            val icon = tile.optString("icon")
+                            val unavailable = serverUnavailable && (icon == "i-signal" || icon == "i-ac")
+                            val color = when (if (unavailable) "" else tile.optString("color")) {
                                 "var(--warm)" -> webWarm
                                 "var(--cool)" -> webCool
                                 "var(--ok)" -> webGood
@@ -70,13 +72,18 @@ internal fun DashboardStats(tiles: List<JSONObject>) {
                             }
                             Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
                                 .background(sceneColor(tile.optString("background"))), contentAlignment = Alignment.Center) {
-                                Icon(painterResource(statIcon(tile.optString("icon"))), contentDescription = null,
+                                Icon(painterResource(statIcon(icon)), contentDescription = null,
                                     tint = color, modifier = Modifier.size(18.dp))
                             }
                             Column {
-                                Text(tile.optString("value"), fontSize = 20.sp, lineHeight = 22.sp,
+                                Text(if (unavailable) "–" else tile.optString("value"), fontSize = 20.sp, lineHeight = 22.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(tile.optString("label"), fontSize = 12.sp, lineHeight = 15.sp,
+                                val label = when {
+                                    !unavailable -> tile.optString("label")
+                                    icon == "i-ac" -> "Air conditioners"
+                                    else -> "Live sensors"
+                                }
+                                Text(label, fontSize = 12.sp, lineHeight = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -134,7 +141,7 @@ internal fun MapLayerControl(layer: String, onSelected: (String) -> Unit, modifi
 }
 
 @Composable
-internal fun SensorHeading(panel: JSONObject, modifier: Modifier) {
+internal fun SensorHeading(panel: JSONObject, modifier: Modifier, serverUnavailable: Boolean) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(panel.optString("name", "Thermometer"), Modifier.weight(1f),
@@ -144,8 +151,10 @@ internal fun SensorHeading(panel: JSONObject, modifier: Modifier) {
             val offline = panel.optBoolean("silent")
             val seen = panel.optString("seen")
             val scheme = MaterialTheme.colorScheme
-            Box(Modifier.size(8.dp).background(if (offline) scheme.outline else scheme.secondary, CircleShape))
+            val dot = if (offline || serverUnavailable) scheme.outline else scheme.secondary
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
             val status = when {
+                serverUnavailable -> "Last received"
                 offline -> "Offline"
                 seen.isNotBlank() -> seen
                 else -> ""

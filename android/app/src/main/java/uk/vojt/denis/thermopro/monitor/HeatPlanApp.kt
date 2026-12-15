@@ -60,7 +60,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -88,6 +91,7 @@ internal fun HeatPlanApp(
     val view by model.view.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
     val collection by model.collection.collectAsStateWithLifecycle()
+    val serverUnavailable = state.serverUnavailable
     var settings by rememberSaveable { mutableStateOf(false) }
     var activeAir by rememberSaveable(state.address) { mutableStateOf<String?>(null) }
     var signingIn by rememberSaveable(state.address) { mutableStateOf(false) }
@@ -169,7 +173,19 @@ internal fun HeatPlanApp(
                     if (state.source == DataSource.Bluetooth) collection.storageError?.let {
                         Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                     }
-                    state.error?.let { Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                    if (serverUnavailable) {
+                        Section(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }, spacing = 4.dp) {
+                            Problem("Server readings unavailable")
+                            Text(
+                                if (state.scene == null) "HeatPlan will try again automatically."
+                                else "Showing the last received readings. HeatPlan will try again automatically.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    } else {
+                        state.error?.let { Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                    }
                     state.scene?.let { scene ->
                         key(state.source, state.address) {
                             DashboardLayout(
@@ -178,6 +194,7 @@ internal fun HeatPlanApp(
                                 timelineRange = model::timelineRange, loadHistory = model::readHistory,
                                 air = air, openAir = openAir,
                                 example = state.source == DataSource.Demo,
+                                serverUnavailable = serverUnavailable,
                                 editPlan = if (state.source == DataSource.Server) null else model::openPlanEditor,
                                 editEnabled = !state.dataBusy,
                             )
@@ -201,6 +218,7 @@ internal fun HeatPlanApp(
                     close = { signingIn = false; model.clearAirError() })
             } else {
                 AirControlDialog(unit, air, state.address, view.fahrenheit, !state.connecting, state.airOperation, state.airError,
+                    serverUnavailable = serverUnavailable,
                     change = { field, value -> model.changeAirConditioner(unit.name, field, value) },
                     signIn = { model.clearAirError(); signingIn = true },
                     signOut = model::signOutAir,
@@ -216,7 +234,7 @@ private fun DashboardLayout(
     timeline: (Int?) -> Unit, range: (String) -> Unit,
     timelineRange: (String) -> Unit, loadHistory: suspend (String, HistorySpan) -> JSONObject?,
     air: AirControls?, openAir: (String) -> Unit,
-    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
+    example: Boolean, serverUnavailable: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
 ) {
     val paneState = rememberSaveableStateHolder()
     // Keep the active panes composed when resizing moves them between columns.
@@ -252,7 +270,7 @@ private fun DashboardLayout(
             movePlan {
                 paneState.SaveableStateProvider("plan") {
                     PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                        example, editPlan, editEnabled, stageHeight, fillStage,
+                        example, serverUnavailable, editPlan, editEnabled, stageHeight, fillStage,
                         openThermometers = if (showSensorList) null else ({ showThermometers = true }))
                 }
             }
@@ -260,14 +278,14 @@ private fun DashboardLayout(
         val tiles = scene.optJSONArray("top")?.objects().orEmpty()
         if (twoPanes) {
             Column(outer.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                DashboardStats(tiles)
+                DashboardStats(tiles, serverUnavailable)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (showSensorList) {
                         Section(Modifier.width(208.dp), radius = 22.dp, inset = 10.dp) {
                             Text("Thermometers", Modifier.padding(horizontal = 5.dp),
                                 style = MaterialTheme.typography.titleSmall)
                             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                                SensorRows(scene, view.selection, showReading)
+                                SensorRows(scene, view.selection, serverUnavailable, showReading)
                             }
                         }
                     }
@@ -281,7 +299,7 @@ private fun DashboardLayout(
                         }
                     }
                     Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
-                        Details(scene, view, history, air, openAir, compactMetrics = compactMetrics)
+                        Details(scene, view, history, air, openAir, serverUnavailable, compactMetrics = compactMetrics)
                     }
                 }
             }
@@ -290,9 +308,9 @@ private fun DashboardLayout(
                 outer.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                DashboardStats(tiles)
+                DashboardStats(tiles, serverUnavailable)
                 plan(380.dp, false)
-                Details(scene, view, history, air, openAir, Modifier.bringIntoViewRequester(detailHeader))
+                Details(scene, view, history, air, openAir, serverUnavailable, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
             }
         }
@@ -302,7 +320,7 @@ private fun DashboardLayout(
                 title = { Text("Thermometers") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SensorRows(scene, view.selection) { id ->
+                            SensorRows(scene, view.selection, serverUnavailable) { id ->
                             showThermometers = false
                             showReading(id)
                         }
@@ -321,12 +339,17 @@ private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
-    example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean, stageHeight: Dp, fillStage: Boolean,
+    example: Boolean, serverUnavailable: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
+    stageHeight: Dp, fillStage: Boolean,
     openThermometers: (() -> Unit)?,
 ) {
     Section(radius = 22.dp, spacing = 6.dp) {
         val title: @Composable (Modifier) -> Unit = { modifier ->
-            val status = if (example) "Example" else scene.optString("status")
+            val status = when {
+                serverUnavailable -> "Last received"
+                example -> "Example"
+                else -> scene.optString("status")
+            }
             Row(modifier, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(scene.optString("title").ifBlank { "Floor plan" },
@@ -367,7 +390,8 @@ private fun PlanContent(
             }
         }
         if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
-            FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, fillStage = fillStage, openAir = openAir)
+            FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, fillStage = fillStage,
+                openAir = openAir, serverUnavailable = serverUnavailable)
         } else {
             Text("The floor plan appears when readings are available.")
         }
@@ -389,7 +413,7 @@ private fun AirUnitList(air: AirControls?, fahrenheit: Boolean, openAir: (String
 }
 
 @Composable
-private fun SensorRows(scene: JSONObject, selected: String?, select: (String) -> Unit) {
+private fun SensorRows(scene: JSONObject, selected: String?, serverUnavailable: Boolean, select: (String) -> Unit) {
     val pins = scene.optJSONArray("pins")?.objects().orEmpty().associateBy { it.optString("sensor") }
     val names = scene.optJSONArray("thermometers")?.objects().orEmpty()
     val entries = if (names.isEmpty()) pins.mapValues { (_, pin) -> pin.optString("title") }
@@ -409,7 +433,11 @@ private fun SensorRows(scene: JSONObject, selected: String?, select: (String) ->
                 Column(Modifier.weight(1f)) {
                     Text(name.ifBlank { id }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (pin?.optBoolean("stale") == true) "$id · Offline" else id,
+                        when {
+                            serverUnavailable && pin != null -> "$id · Last received"
+                            pin?.optBoolean("stale") == true -> "$id · Offline"
+                            else -> id
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -426,7 +454,7 @@ private fun SensorRows(scene: JSONObject, selected: String?, select: (String) ->
 @Composable
 private fun Details(
     scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit,
-    air: AirControls?, openAir: (String) -> Unit, headerModifier: Modifier = Modifier,
+    air: AirControls?, openAir: (String) -> Unit, serverUnavailable: Boolean, headerModifier: Modifier = Modifier,
     compactMetrics: Boolean = false,
 ) {
     val panel = scene.optJSONObject("panel")
@@ -435,7 +463,7 @@ private fun Details(
         return
     }
     Section(radius = 22.dp, inset = 16.dp, spacing = 10.dp) {
-        SensorHeading(panel, headerModifier)
+        SensorHeading(panel, headerModifier, serverUnavailable)
         if (panel.isNull("sensor")) {
             Text("This room has no assigned thermometer.")
         } else {
@@ -525,7 +553,11 @@ private fun SettingsDialog(
                 }
                 state.connectionError?.let { Problem(it) }
                 if (state.source == DataSource.Server && state.address.isNotBlank()) {
-                    Text("Connected to ${state.address}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (state.serverUnavailable) "Server unavailable at ${state.address}"
+                        else "Connected to ${state.address}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 Text("Appearance", style = MaterialTheme.typography.titleSmall)
                 Appearance.entries.forEach { choice ->

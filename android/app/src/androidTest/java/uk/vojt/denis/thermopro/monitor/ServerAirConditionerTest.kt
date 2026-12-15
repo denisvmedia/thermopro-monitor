@@ -60,9 +60,7 @@ class ServerAirConditionerTest {
             app.waitUntil(20_000) {
                 app.onAllNodesWithText("Waiting for the unit to confirm").fetchSemanticsNodes().isEmpty()
             }
-            app.waitUntil(20_000) {
-                app.onAllNodes(hasText("Turn off") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-            }
+            awaitTurnOffEnabled()
             app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "server-air-conditioner.png")
             fixture.control.set("off")
             waitForText("This server allows viewing only.")
@@ -70,6 +68,20 @@ class ServerAirConditionerTest {
             fixture.control.set("sign-in")
             waitForText("An HTTPS server and sign-in page are required to sign in.")
             app.onNodeWithText("Turn off").assertIsNotEnabled()
+
+            fixture.control.set("open")
+            awaitTurnOffEnabled()
+            fixture.available.set(false)
+            waitForText("Server readings unavailable. Showing the last received settings.")
+            app.onNodeWithText("Turn off").assertIsNotEnabled()
+            fixture.available.set(true)
+            awaitTurnOffEnabled()
+        }
+    }
+
+    private fun awaitTurnOffEnabled() {
+        app.waitUntil(20_000) {
+            app.onAllNodes(hasText("Turn off") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -112,6 +124,7 @@ private class AirFixture : AutoCloseable {
     val command = AtomicReference<String>()
     val origin = AtomicReference<String>()
     val pending = AtomicBoolean()
+    val available = AtomicBoolean(true)
 
     init {
         thread(isDaemon = true) {
@@ -122,6 +135,7 @@ private class AirFixture : AutoCloseable {
                     val path = input.readLine().orEmpty().split(' ').getOrElse(1) { "" }.substringBefore('?')
                     val headers = generateSequence { input.readLine()?.takeUnless(String::isBlank) }
                         .associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+                    if (!available.get()) return@use
                     if (path == "/api/ac/Study") {
                         val size = headers.getValue("content-length").toInt()
                         command.set(CharArray(size) { input.read().toChar() }.concatToString())

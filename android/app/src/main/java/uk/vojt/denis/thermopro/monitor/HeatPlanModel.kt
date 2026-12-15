@@ -55,6 +55,7 @@ internal data class Dashboard(
     val airError: String? = null,
 ) {
     val dataBusy get() = connecting || deviceOperation != null || resetPending
+    val serverUnavailable get() = source == DataSource.Server && error != null
 }
 
 internal data class PlanView(

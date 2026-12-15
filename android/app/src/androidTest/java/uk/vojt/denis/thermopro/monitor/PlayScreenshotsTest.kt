@@ -4,6 +4,7 @@ import android.app.UiAutomation
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -62,6 +63,7 @@ class PlayScreenshotsTest {
         app.waitUntil(20_000) {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
+        bedroomRow.performClick().assertIsSelected()
         capture("tablet-humidity.png")
 
         kitchenRow.performClick().assertIsSelected()
@@ -69,10 +71,13 @@ class PlayScreenshotsTest {
         app.onNodeWithText("Kitchen history").assertIsDisplayed()
         waitFor(history)
         capture("tablet-history.png", app.onNode(isDialog()))
-        app.onNodeWithContentDescription("6 hours").performClick().assertIsSelected()
-        app.onNodeWithText("Zoom in").performClick()
         val chart = app.onNodeWithContentDescription(history)
-        val zoomedPeriod = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        fun period() = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        val initialPeriod = period()
+        app.onNodeWithContentDescription("6 hours").performClick().assertIsSelected()
+        app.waitUntil(20_000) { period() != initialPeriod }
+        app.onNodeWithText("Zoom in").performClick()
+        val zoomedPeriod = period()
         app.onNodeWithText("Done").performClick()
 
         rotate(UiAutomation.ROTATION_FREEZE_0, Configuration.ORIENTATION_PORTRAIT)
@@ -80,7 +85,7 @@ class PlayScreenshotsTest {
         app.onNode(hasText("Kitchen") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsSelected()
         app.onNodeWithText("Done").performClick()
         waitFor(history)
-        assertEquals(zoomedPeriod, chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals(zoomedPeriod, period())
         app.onNode(hasText("Humidity") and hasClickAction()).assertIsSelected()
 
         // A picker opened in the narrow layout should close when the persistent list returns.
@@ -89,7 +94,18 @@ class PlayScreenshotsTest {
         app.onNode(isDialog()).assertDoesNotExist()
         kitchenRow.assertIsDisplayed().assertIsSelected()
         waitFor(history)
-        assertEquals(zoomedPeriod, chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals(zoomedPeriod, period())
+
+        withSplitScreen {
+            kitchenRow.assertDoesNotExist()
+            picker.assertIsDisplayed().performClick()
+            app.onNode(hasText("Kitchen") and hasClickAction() and hasAnyAncestor(isDialog())).assertIsSelected()
+            app.onNodeWithText("Done").performClick()
+            waitFor(history)
+            chart.performScrollTo().assertIsDisplayed()
+            assertEquals(zoomedPeriod, period())
+        }
+        kitchenRow.assertIsDisplayed().assertIsSelected()
 
         app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
         waitFor("Plan drawing")
@@ -102,6 +118,33 @@ class PlayScreenshotsTest {
             app.activity.resources.configuration.orientation == orientation
         }
     }
+
+    private fun withSplitScreen(verify: () -> Unit) {
+        val task = app.activity.taskId
+        val fullWidth = app.activity.resources.configuration.screenWidthDp
+        val split = "dumpsys activity service SystemUIService WMShell splitscreen"
+        val settings = shell("am start -W -a android.settings.SETTINGS")
+        check(settings.contains("Status: ok")) { settings }
+        try {
+            // Move HeatPlan next to Settings on the Android 16 emulator.
+            shell("$split moveToSideStage $task 0")
+            app.waitUntil(20_000) {
+                app.activity.isInMultiWindowMode &&
+                    app.activity.resources.configuration.screenWidthDp < fullWidth
+            }
+            verify()
+        } finally {
+            shell("$split exitSplitScreen $task")
+        }
+        app.waitUntil(20_000) {
+            !app.activity.isInMultiWindowMode &&
+                app.activity.resources.configuration.screenWidthDp == fullWidth
+        }
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(device.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
 
     private fun waitFor(description: String) {
         app.waitUntil(20_000) {

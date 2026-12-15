@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -157,7 +158,7 @@ internal fun SensorHeading(panel: JSONObject, modifier: Modifier) {
 }
 
 @Composable
-internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
+internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean, compact: Boolean) {
     val percent = panel.optString("humidity", "–")
     val humidity = percent.removeSuffix("%").toIntOrNull()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,22 +188,27 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean) {
         Triple("Dew point", R.drawable.ic_dashboard_humidity, panel.optString("dew_point", "–")),
         Triple("Water in air", R.drawable.ic_dashboard_humidity, panel.optString("water", "–")),
     )
-    metrics.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (label, icon, value) ->
-                val colors = MaterialTheme.colorScheme
-                val ink = when (label) {
-                    "Battery" -> if (panel.optDouble("battery") <= 1) colors.error else colors.secondary
-                    "Signal" -> colors.primary
-                    "Water in air" -> colors.secondary
-                    else -> colors.onSurface
-                }
-                MetricCard(label, null, Modifier.weight(1f)) {
-                    CompositionLocalProvider(LocalContentColor provides ink) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val inline = compact && maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.15f
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            metrics.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, icon, value) ->
+                        val colors = MaterialTheme.colorScheme
+                        val ink = when (label) {
+                            "Battery" -> if (panel.optDouble("battery") <= 1) colors.error else colors.secondary
+                            "Signal" -> colors.primary
+                            "Water in air" -> colors.secondary
+                            else -> colors.onSurface
+                        }
+                        MetricCard(label, null, Modifier.weight(1f), inline = inline) {
+                            CompositionLocalProvider(LocalContentColor provides ink) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -238,15 +244,30 @@ private fun HumidityGauge(percent: String, humidity: Int?, feel: String) {
 
 @Composable
 private fun MetricCard(
-    label: String, @DrawableRes icon: Int?, modifier: Modifier, content: @Composable () -> Unit,
+    label: String, @DrawableRes icon: Int?, modifier: Modifier, inline: Boolean = false,
+    content: @Composable () -> Unit,
 ) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(9.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    val card = modifier.clip(RoundedCornerShape(14.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(9.dp)
+    val caption: @Composable (Modifier) -> Unit = { labelModifier ->
+        Row(labelModifier, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ink = MaterialTheme.colorScheme.onSurfaceVariant
             icon?.let { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(14.dp), tint = ink) }
-            Text(label, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
-        content()
+    }
+    if (inline) {
+        Row(card, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            caption(Modifier.weight(1f))
+            content()
+        }
+    } else {
+        Column(card, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            caption(Modifier)
+            content()
+        }
     }
 }

@@ -33,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -128,7 +126,6 @@ internal fun HistoryChart(
     plotHeight: Dp, load: suspend (String, HistorySpan) -> JSONObject?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     var showTemperature by rememberSaveable { mutableStateOf(true) }
     var showHumidity by rememberSaveable { mutableStateOf(true) }
     var showWater by rememberSaveable { mutableStateOf(true) }
@@ -185,7 +182,6 @@ internal fun HistoryChart(
     }
     val colors = chartColors()
     fun changePeriod(seconds: String) {
-        menu = false
         dateStart = null
         dateEnd = null
         cursor = null
@@ -200,20 +196,12 @@ internal fun HistoryChart(
             ChartLegend("Humidity", colors.humidity, showHumidity) { showHumidity = it }
             ChartLegend("Water in air", colors.water, showWater) { showWater = it }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        val ink = if (dates != null) scheme.primary else scheme.onSurfaceVariant
-                        Icon(painterResource(R.drawable.ic_dashboard_calendar), contentDescription = "History period",
-                            tint = ink, modifier = Modifier.size(18.dp))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Choose dates…") }, onClick = {
-                            menu = false
-                            datePicker = true
-                        })
-                    }
+                IconButton(onClick = { datePicker = true }) {
+                    val ink = if (dates != null) scheme.primary else scheme.onSurfaceVariant
+                    Icon(painterResource(R.drawable.ic_dashboard_calendar), contentDescription = "Choose history dates",
+                        tint = ink, modifier = Modifier.size(18.dp))
                 }
-                if (!expanded) IconButton(onClick = { menu = false; expanded = true }) {
+                if (!expanded) IconButton(onClick = { expanded = true }) {
                     Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
                         tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
@@ -240,7 +228,7 @@ internal fun HistoryChart(
 
     if (expanded) {
         Dialog(
-            onDismissRequest = { menu = false; expanded = false },
+            onDismissRequest = { expanded = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(Modifier.fillMaxSize()) {
@@ -251,7 +239,7 @@ internal fun HistoryChart(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("$name history", style = MaterialTheme.typography.titleLarge)
-                            TextButton(onClick = { menu = false; expanded = false }) { Text("Done") }
+                            TextButton(onClick = { expanded = false }) { Text("Done") }
                         }
                         content(height)
                     }

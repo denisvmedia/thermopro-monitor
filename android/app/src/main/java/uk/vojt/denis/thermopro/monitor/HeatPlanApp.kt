@@ -280,7 +280,7 @@ private fun DashboardLayout(
                         }
                     }
                     Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
-                        Details(scene, view, history, air, openAir)
+                        Details(scene, view, history, air, openAir, compactMetrics = maxHeight < 760.dp)
                     }
                 }
             }
@@ -426,6 +426,7 @@ private fun SensorRows(scene: JSONObject, selected: String?, select: (String) ->
 private fun Details(
     scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit,
     air: AirControls?, openAir: (String) -> Unit, headerModifier: Modifier = Modifier,
+    compactMetrics: Boolean = false,
 ) {
     val panel = scene.optJSONObject("panel")
     if (panel == null) {
@@ -437,7 +438,7 @@ private fun Details(
         if (panel.isNull("sensor")) {
             Text("This room has no assigned thermometer.")
         } else {
-            SensorMetrics(panel, view.fahrenheit)
+            SensorMetrics(panel, view.fahrenheit, compactMetrics)
             history(panel.getString("sensor"), panel.optString("name", "Thermometer"))
         }
         val names = panel.optJSONArray("air_conditioners")

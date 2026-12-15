@@ -73,8 +73,7 @@ class HistoryChartTest {
         app.onNodeWithText("Done").performClick()
         assertEquals(selectedPeriod, period())
         app.onNodeWithText("Temperature ", substring = true).performScrollTo().assertIsDisplayed()
-        app.onNodeWithContentDescription("History period").performScrollTo().performClick()
-        app.onNodeWithText("Choose dates…").performClick()
+        app.onNodeWithContentDescription("Choose history dates").performScrollTo().performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()
 

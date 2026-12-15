@@ -7,7 +7,7 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 beacon_port=12345
 beacon_pid=
 "$ANDROID_HOME/emulator/emulator" -avd heatplan-smoke -no-window -no-snapshot \
-  -no-audio -no-boot-anim -gpu swiftshader_indirect -netsim-args="--hci-port $beacon_port" >"$logs/emulator.log" 2>&1 &
+  -no-audio -no-boot-anim -gpu swiftshader_indirect -netsim-args "--hci-port $beacon_port" >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
 trap '
   if [[ -n "$beacon_pid" ]]; then kill "$beacon_pid" 2>/dev/null || true; fi

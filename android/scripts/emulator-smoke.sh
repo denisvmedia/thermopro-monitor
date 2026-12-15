@@ -63,6 +63,10 @@ run_tests() {
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1
   timeout 10 adb logcat -d -s HeatPlanHistoryTest:I >"$logs/history-$screen.log" 2>&1 || true
+  timeout 10 adb logcat -d -s HeatPlanPowerTest:I >"$logs/power-$screen.log" 2>&1 || result=1
+  for phase in collecting doze stopped; do
+    grep -Fq "phase=$phase cpu_ms=" "$logs/power-$screen.log" || result=1
+  done
   for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png server-air-conditioner.png background-collection.png; do
     if ! adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$screen-$image" ||
       [[ "$(file -b --mime-type "$logs/screenshots/$screen-$image")" != image/png ]]; then

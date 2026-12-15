@@ -183,7 +183,15 @@ battery settings, Doze, radio availability, and vendor policies can interrupt
 collection. On Android 8–12, keep the dashboard open for Bluetooth readings.
 Use an always-on server when you need continuous history.
 
+Android 16 CI checks that the background scanner receives a fresh reading
+after forced Doze while the display stays off. The phone and tablet smoke
+logs report 30-second samples of app process CPU time during collection,
+Doze, and after stopping. These emulator samples include instrumentation
+in the app process. Battery drain and radio behavior need measurements
+on the physical device.
+
 [Bluetooth background behavior](https://developer.android.com/develop/connectivity/bluetooth/ble/background) ·
+[Test Doze](https://developer.android.com/training/monitoring-device-state/doze-standby#testing_doze) ·
 [Foreground service controls](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping)
 
 Home data stays local or comes from the server you select. HeatPlan is an

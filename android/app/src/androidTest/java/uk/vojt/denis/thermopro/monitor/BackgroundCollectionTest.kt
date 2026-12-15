@@ -6,7 +6,9 @@ import android.content.Context
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
@@ -31,7 +33,7 @@ class BackgroundCollectionTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun aVirtualThermometerIsReadAfterClosingTheDashboardAndTurningOffTheScreen() {
+    fun backgroundCollectionReadsWithTheScreenOffAndRecoversAfterDoze() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         assumeTrue(Build.VERSION.SDK_INT >= 33)
         assumeTrue(InstrumentationRegistry.getArguments().getString("heatplanBleBeacon") == "true")
@@ -57,17 +59,18 @@ class BackgroundCollectionTest {
                     collector.status.value.scan == ScanState.Scanning &&
                     notifications.activeNotifications.any { it.id == BluetoothCollectionService.NOTIFICATION_ID }
             }
+            awaitReadingAfter(collector, now(), "a reading from the filtered scan before turning off the screen")
             app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "background-collection.png")
 
             app.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
             shell("input keyevent KEYCODE_SLEEP")
             await("the display to turn off") { !power.isInteractive }
-            val screenOffAt = System.currentTimeMillis() / 1000.0
-            await("a new Bluetooth reading with the display off", timeoutMs = 45_000) {
-                val last = readingTime(collector)
-                last != null && last > screenOffAt + 1
-            }
+            awaitReadingAfter(collector, now() + 1, "a new Bluetooth reading with the display off")
             assertTrue(!power.isInteractive)
+            assertSame(dashboardMonitor, runBlocking { collector.monitorLock.withLock { collector.monitor } })
+            measureCpu("collecting", collector, power)
+
+            exerciseDoze(collector, power)
             assertSame(dashboardMonitor, runBlocking { collector.monitorLock.withLock { collector.monitor } })
 
             val notification = notifications.activeNotifications.single { it.id == BluetoothCollectionService.NOTIFICATION_ID }
@@ -78,7 +81,8 @@ class BackgroundCollectionTest {
                     notifications.activeNotifications.none { it.id == BluetoothCollectionService.NOTIFICATION_ID }
             }
             val stoppedAt = readingTime(collector)
-            SystemClock.sleep(2_000)
+            measureCpu("stopped", collector, power)
+            assertTrue(!power.isInteractive)
             assertEquals(stoppedAt, readingTime(collector))
         } finally {
             shell("input keyevent KEYCODE_WAKEUP")
@@ -94,6 +98,51 @@ class BackgroundCollectionTest {
                 }
             }
             preferences.edit().remove("source").remove("server").commit()
+        }
+    }
+
+    private fun exerciseDoze(collector: BluetoothCollection, power: PowerManager) {
+        try {
+            shell("dumpsys battery unplug")
+            shell("dumpsys deviceidle force-idle")
+            await("Android to enter Doze") { power.isDeviceIdleMode }
+            assertTrue(!power.isInteractive)
+            measureCpu("doze", collector, power)
+            assertTrue(power.isDeviceIdleMode)
+        } finally {
+            shell("dumpsys deviceidle unforce")
+            shell("dumpsys battery reset")
+        }
+        await("Android to leave Doze") { !power.isDeviceIdleMode }
+        awaitReadingAfter(collector, now(), "a new Bluetooth reading after leaving Doze")
+        assertTrue(!power.isInteractive)
+        Log.i("HeatPlanPowerTest", "Collection received a fresh reading after Doze with the display still off")
+    }
+
+    private fun measureCpu(phase: String, collector: BluetoothCollection, power: PowerManager) {
+        val readingBefore = readingTime(collector)
+        val idleBefore = power.isDeviceIdleMode
+        val screenBefore = power.isInteractive
+        val startedAt = SystemClock.elapsedRealtime()
+        val cpuBefore = Process.getElapsedCpuTime()
+        SystemClock.sleep(30_000)
+        val cpuMs = Process.getElapsedCpuTime() - cpuBefore
+        val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+        val readingAfter = readingTime(collector)
+        assertEquals(idleBefore, power.isDeviceIdleMode)
+        assertEquals(screenBefore, power.isInteractive)
+        Log.i(
+            "HeatPlanPowerTest",
+            "phase=$phase cpu_ms=$cpuMs elapsed_ms=$elapsedMs doze=$idleBefore display_on=$screenBefore " +
+                "reading_advanced=${readingAfter != null && (readingBefore == null || readingAfter > readingBefore)}",
+        )
+    }
+
+    private fun now(): Double = System.currentTimeMillis() / 1000.0
+
+    private fun awaitReadingAfter(collector: BluetoothCollection, after: Double, what: String) {
+        await(what, timeoutMs = 45_000) {
+            readingTime(collector)?.let { it > after } == true
         }
     }
 

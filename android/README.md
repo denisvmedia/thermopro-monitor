@@ -188,16 +188,45 @@ battery settings, Doze, radio availability, and vendor policies can interrupt
 collection. On Android 8–12, keep the dashboard open for Bluetooth readings.
 Use an always-on server when you need continuous history.
 
-In an Android 16 [phone and tablet emulator run](https://github.com/denisvmedia/thermopro-monitor/actions/runs/49499961785),
-both layouts received new simulated readings with the display off before
-forced Doze. Reads stopped in Doze and did not resume in the 45 seconds after
-exiting it while the display stayed off, even with an experimental scan
-restart. The instrumented process used 28–35 ms of CPU time in 30 seconds
-before Doze and 20–21 ms during Doze. A physical phone is needed to evaluate
-recovery and battery drain under an OEM's power management.
+The signed APK 87 stored new simulated readings with the screen off on
+Android 13 and 16. After forced Doze, collection resumed on wake while the
+dashboard was still closed. During one minute of screen-off collection the
+app used 510–760 ms of CPU time across the emulator runs. Actual battery use
+and recovery on physical phones depend on the device's power management.
+[Android 13 and 16 test runs](https://github.com/denisvmedia/thermopro-monitor/actions/runs/49595956563) ·
+[ARM64 results](https://github.com/denisvmedia/thermopro-monitor/issues/54#verification-of-the-merged-android-implementation)
 
 [Bluetooth background behavior](https://developer.android.com/develop/connectivity/bluetooth/ble/background) ·
 [Foreground service controls](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping)
+
+### Test with a physical Android phone
+
+Install a [test-signed APK](#sign-apks-for-repeated-sideload-testing). Keep a
+known supported thermometer near the phone for the duration of the test.
+
+1. Select **Use this device’s Bluetooth**, grant the requested permission,
+   and confirm the thermometer's last-seen time updates. Open its chart and
+   rotate the phone. Once the chart has several minutes of readings, use
+   **Force stop** in Android's app info screen, reopen HeatPlan, and confirm
+   the readings are still there. If you have a server, connect to it from
+   Settings and confirm its plan and history load, then switch back to
+   Bluetooth.
+2. On Android 13 or later, enable **Collect in background** and allow
+   notifications. Confirm the collection notification appears. Go to the home
+   screen and lock the phone for 15 minutes. Unlock it, wait two minutes on
+   the home screen, then open HeatPlan. Export the local history as CSV and
+   check for samples during the locked interval and after wake, before you
+   opened the app. Use **Stop collection** in the notification and check that
+   the notification goes away.
+3. To measure overnight gaps and battery use, repeat the locked-screen test
+   with the phone stationary and unplugged. Use the same location and power
+   settings for a second night with collection off. Compare the CSV timestamps
+   against the locked interval. Record the start and end battery levels and
+   check HeatPlan's entry in Android's battery usage screen.
+
+Report the APK build, phone model, Android version, thermometer model, power
+settings, sample gaps, and battery use. A short CSV excerpt with sensor names
+removed is enough to show a gap.
 
 Home data stays local or comes from the server you select. HeatPlan is an
 independent app. ThermoPro is a trademark of its owner.

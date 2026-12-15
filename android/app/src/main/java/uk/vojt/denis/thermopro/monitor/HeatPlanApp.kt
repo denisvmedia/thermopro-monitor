@@ -75,6 +75,15 @@ internal fun HeatPlanApp(
     val view by model.view.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
     var settings by rememberSaveable { mutableStateOf(false) }
+    var activeAir by rememberSaveable(state.address) { mutableStateOf<String?>(null) }
+    var signingIn by rememberSaveable(state.address) { mutableStateOf(false) }
+    val air = remember(state.scene) {
+        state.scene?.optJSONObject("ac_controls")?.let(AirControls::read)
+    }
+    val openAir: (String) -> Unit = {
+        model.clearAirError()
+        activeAir = it
+    }
     var page by rememberSaveable { mutableStateOf(DashboardPage.Plan) }
     val dark = when (view.appearance) {
         Appearance.System -> isSystemInDarkTheme()
@@ -139,6 +148,7 @@ internal fun HeatPlanApp(
                                 scene, view, page, setPage = { page = it }, select = model::select,
                                 layer = model::layer, timeline = model::timeline, range = model::range,
                                 timelineRange = model::timelineRange, loadHistory = model::readHistory,
+                                air = air, openAir = openAir,
                             )
                         }
                     } ?: if (state.error == null) {
@@ -148,6 +158,21 @@ internal fun HeatPlanApp(
             }
         }
         if (settings) SettingsDialog(state, view, model, onDismiss = { settings = false })
+        val unit = air?.units?.firstOrNull { it.name == activeAir }
+        if (air != null && unit != null) {
+            val page = air.signInPage
+            if (signingIn && page != null) {
+                ProxySignIn(state.address, page, state.airOperation == AirOperation.SignIn, state.airError,
+                    verify = { cookies -> model.verifyAirSignIn(cookies) { signingIn = false } },
+                    close = { signingIn = false; model.clearAirError() })
+            } else {
+                AirControlDialog(unit, air, state.address, view.fahrenheit, state.airOperation, state.airError,
+                    change = { field, value -> model.changeAirConditioner(unit.name, field, value) },
+                    signIn = { model.clearAirError(); signingIn = true },
+                    signOut = model::signOutAir,
+                    close = { activeAir = null; model.clearAirError() })
+            }
+        }
     }
 }
 
@@ -157,6 +182,7 @@ private fun DashboardLayout(
     scene: JSONObject, view: PlanView, page: DashboardPage, setPage: (DashboardPage) -> Unit,
     select: (String) -> Unit, layer: (String) -> Unit, timeline: (Int?) -> Unit, range: (String) -> Unit,
     timelineRange: (String) -> Unit, loadHistory: suspend (String, HistorySpan) -> JSONObject?,
+    air: AirControls?, openAir: (String) -> Unit,
 ) {
     val detailsState = rememberSaveableStateHolder()
     val history: @Composable (String, String) -> Unit = { sensor, name ->
@@ -173,10 +199,10 @@ private fun DashboardLayout(
                     SensorList(scene, view.selection, select)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange, air, openAir)
                 }
                 Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-                    Details(scene, view, history)
+                    Details(scene, view, history, air, openAir)
                 }
             }
         } else if (maxWidth >= 650.dp) {
@@ -184,12 +210,12 @@ private fun DashboardLayout(
                 Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PlanContent(scene, view, select, layer, timeline, timelineRange)
+                    PlanContent(scene, view, select, layer, timeline, timelineRange, air, openAir)
                 }
                 Column(Modifier.width(250.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SensorList(scene, view.selection, select)
-                    Details(scene, view, history)
+                    Details(scene, view, history, air, openAir)
                 }
             }
         } else {
@@ -208,12 +234,12 @@ private fun DashboardLayout(
                         DashboardPage.Plan -> PlanContent(scene, view, { id ->
                             select(id)
                             setPage(DashboardPage.Details)
-                        }, layer, timeline, timelineRange)
+                        }, layer, timeline, timelineRange, air, openAir)
                         DashboardPage.Thermometers -> SensorList(scene, view.selection) { id ->
                             select(id)
                             setPage(DashboardPage.Details)
                         }
-                        DashboardPage.Details -> Details(scene, view, history)
+                        DashboardPage.Details -> Details(scene, view, history, air, openAir)
                     }
                 }
             }
@@ -225,13 +251,14 @@ private fun DashboardLayout(
 private fun PlanContent(
     scene: JSONObject, view: PlanView, select: (String) -> Unit,
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
+    air: AirControls?, openAir: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DashboardStats(scene.optJSONArray("top")?.objects().orEmpty())
         Section {
             MapLayerControl(view.layer, layer)
             if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
-                FloorPlan(scene, view.selection, select)
+                FloorPlan(scene, view.selection, select, openAir = openAir)
             } else {
                 Text("The floor plan appears when readings are available.")
             }
@@ -239,6 +266,13 @@ private fun PlanContent(
                 Timeline(item, scene.optJSONObject("legend"), view.timelineIndex, view.timelineRange, timeline, timelineRange)
             }
             PlanLegend(scene)
+        }
+        air?.let {
+            Section {
+                Text("Air conditioners", style = MaterialTheme.typography.titleMedium)
+                if (!it.connected) Text("The air conditioner service is offline.")
+                it.units.forEach { unit -> AirUnitLink(unit, view.fahrenheit, openAir) }
+            }
         }
     }
 }
@@ -278,7 +312,10 @@ private fun SensorList(scene: JSONObject, selected: String?, select: (String) ->
 }
 
 @Composable
-private fun Details(scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit) {
+private fun Details(
+    scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit,
+    air: AirControls?, openAir: (String) -> Unit,
+) {
     val panel = scene.optJSONObject("panel")
     if (panel == null) {
         Section { Text("Select a room or thermometer.") }
@@ -286,6 +323,10 @@ private fun Details(scene: JSONObject, view: PlanView, history: @Composable (Str
     }
     Section {
         Text(panel.optString("name", "Thermometer"), style = MaterialTheme.typography.titleLarge)
+        val names = panel.optJSONArray("air_conditioners")
+        air?.units?.filter { unit ->
+            names != null && (0 until names.length()).any { names.optString(it) == unit.name }
+        }?.forEach { AirUnitLink(it, view.fahrenheit, openAir) }
         if (panel.isNull("sensor")) {
             Text("This room has no assigned thermometer.")
             return@Section

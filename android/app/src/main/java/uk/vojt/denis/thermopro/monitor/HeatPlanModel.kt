@@ -34,6 +34,7 @@ import uniffi.thermopro_ffi.checkServer
 
 internal enum class DataSource { Bluetooth, Server, Demo }
 internal enum class Appearance { System, Light, Dark }
+internal enum class AirOperation { Command, SignIn, SignOut }
 
 internal data class Dashboard(
     val source: DataSource? = null,
@@ -45,6 +46,8 @@ internal data class Dashboard(
     val fileMessage: String? = null,
     val connecting: Boolean = false,
     val scan: ScanState = ScanState.Stopped,
+    val airOperation: AirOperation? = null,
+    val airError: String? = null,
 )
 
 internal data class PlanView(
@@ -77,6 +80,9 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     private var draft: PlanEditor? = null
     private val traceFile = AtomicFile(File(application.filesDir, "trace-plan.png"))
     private var monitor: Monitor? = null
+    private val sessions = ServerSessions(application)
+    // Accessed only while holding nativeLock.
+    private var serverCookies: String? = null
     private var foreground = false
     private var poll: Job? = null
 
@@ -321,6 +327,10 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                 nativeLock.withLock {
                     val address = withContext(Dispatchers.IO) {
                         val (next, address) = create()
+                        serverCookies = if (source == DataSource.Server && httpsEndpoint(address) != null)
+                            runCatching { sessions.read(address) }.getOrNull()
+                        else null
+                        serverCookies?.let(next::setSession)
                         val previous = monitor
                         monitor = next
                         runCatching { previous?.pause() }
@@ -410,6 +420,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                         .put("idx", choice.timelineIndex)
                         .put("span", choice.timelineRange)
                         .put("chart", false)
+                        .put("ac_controls", state.value.source == DataSource.Server)
                         .put("heat_cols", 100)
                         .put("limit", 65535)
                         .put("fahrenheit", choice.fahrenheit)
@@ -420,6 +431,72 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                 throw e
             } catch (e: Exception) {
                 if (view.value == choice) updates.update { it.copy(error = e.message ?: "Could not load readings.") }
+            }
+        }
+    }
+
+    fun changeAirConditioner(name: String, field: String, value: Any) =
+        runAirOperation(AirOperation.Command) { monitor, dashboard ->
+            val controls = dashboard.scene?.optJSONObject("ac_controls")?.let(AirControls::read)
+            check(controls?.canChange == true && controls.units.any { it.name == name }) {
+                "This air conditioner is not available for changes."
+            }
+            monitor.changeAirConditioner(name, JSONObject().put(field, value).toString())
+        }
+
+    fun verifyAirSignIn(cookies: String, accepted: () -> Unit) =
+        runAirOperation(AirOperation.SignIn, onSuccess = accepted) { monitor, dashboard ->
+            check(httpsEndpoint(dashboard.address) != null) { "Use HTTPS to sign in to this server." }
+            monitor.setSession(cookies)
+            try {
+                val control = AirControls.read(JSONObject(monitor.airConditioners()))
+                check(control.requiresSignIn && control.signedIn) { "Finish signing in on the server’s page." }
+                sessions.save(dashboard.address, cookies)
+                serverCookies = cookies
+            } catch (e: Exception) {
+                monitor.setSession(serverCookies)
+                throw e
+            }
+        }
+
+    fun clearAirError() {
+        updates.update { it.copy(airError = null) }
+    }
+
+    fun signOutAir() = runAirOperation(AirOperation.SignOut) { monitor, dashboard ->
+        sessions.clear(dashboard.address)
+        serverCookies = null
+        monitor.setSession(null)
+    }
+
+    private fun runAirOperation(
+        kind: AirOperation, onSuccess: () -> Unit = {}, change: (Monitor, Dashboard) -> Unit,
+    ) {
+        val starting = state.value
+        if (starting.source != DataSource.Server || starting.connecting || starting.airOperation != null) return
+        updates.update { it.copy(airOperation = kind, airError = null) }
+        viewModelScope.launch {
+            var error: String? = null
+            var applied = false
+            try {
+                nativeLock.withLock {
+                    val current = state.value
+                    val active = monitor
+                    if (current.source == DataSource.Server && current.address == starting.address &&
+                        !current.connecting && active != null) {
+                        withContext(Dispatchers.IO) { change(active, current) }
+                        applied = true
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Could not update the air conditioner."
+            }
+            refresh()
+            if (state.value.source == DataSource.Server && state.value.address == starting.address) {
+                updates.update { it.copy(airOperation = null, airError = error) }
+                if (applied) onSuccess()
             }
         }
     }

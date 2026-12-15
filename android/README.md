@@ -80,6 +80,22 @@ JSON. Edits to the example plan last for the current example session. To edit a
 server-owned plan, use that server's web layout editor.
 A server's configuration is managed on that server.
 
+## Air conditioners on a server
+
+If the connected server exposes air conditioners, tap a unit’s marker on the
+floor plan or choose it below the plan. The dialog shows the current state,
+the target temperature, and the modes and fan speeds the unit reports. A
+pending change stays visible while the server waits for confirmation from the
+unit.
+
+Servers can allow changes, require sign-in, or offer viewing only. Sign-in
+opens the server’s proxy page over HTTPS. HeatPlan checks the session at the
+configured server and encrypts the saved session on the Android device.
+**Sign out of HeatPlan** clears the app’s session for that server. A proxy
+that requires an external browser or a passkey association for its sign-in
+page may require using the server’s dashboard in a browser. Local HTTP
+servers still support viewing and open controls when explicitly enabled.
+
 ## Data sources and permissions
 
 - **Bluetooth** uses passive advertisements. No pairing or GATT connections

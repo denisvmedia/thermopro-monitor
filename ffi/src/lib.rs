@@ -54,6 +54,7 @@ enum Source {
     Server {
         base: String,
         client: reqwest::Client,
+        controls: reqwest::Client,
     },
 }
 
@@ -103,6 +104,9 @@ struct Extra {
     /// any, those on the plan go first.
     #[serde(default)]
     chosen: Vec<String>,
+    /// Include controls and current access alongside the floor plan's AC marks.
+    #[serde(default)]
+    ac_controls: bool,
 }
 
 /// A thermometer with readings, and whether a limit leaves it in the scene.
@@ -326,12 +330,17 @@ impl Monitor {
         let raw: Value = serde_json::from_str(&view_json).map_err(failed)?;
         let view: ViewIn = serde_json::from_value(raw.clone()).map_err(failed)?;
         let extra: Extra = serde_json::from_value(raw).unwrap_or_default();
-        let (scene, all) = self.rt.block_on(self.build(view, extra))?;
-        let Some(all) = all else {
+        let (scene, all, controls) = self.rt.block_on(self.build(view, extra))?;
+        if all.is_none() && controls.is_none() {
             return serde_json::to_string(&scene).map_err(failed);
-        };
+        }
         let mut scene = serde_json::to_value(&scene).map_err(failed)?;
-        scene["thermometers"] = serde_json::to_value(&all).map_err(failed)?;
+        if let Some(all) = all {
+            scene["thermometers"] = serde_json::to_value(&all).map_err(failed)?;
+        }
+        if let Some(controls) = controls {
+            scene["ac_controls"] = controls;
+        }
         serde_json::to_string(&scene).map_err(failed)
     }
 
@@ -406,7 +415,7 @@ impl Monitor {
         self.rt.block_on(async {
             match &self.source {
                 Source::Local(svc) => svc.retry_history(&view, revision, &sensor).await.map_err(failed),
-                Source::Server { base, client } => {
+                Source::Server { base, client, .. } => {
                     let res = self.with_session(client.post(format!("{base}/api/history/retry")))
                         .header("origin", origin_of(base))
                         .json(&serde_json::json!({ "view": view, "revision": revision, "sensor": sensor }))
@@ -427,7 +436,7 @@ impl Monitor {
             Source::Local(svc) => {
                 let _ = svc.close_history_view(&view, revision);
             }
-            Source::Server { base, client } => {
+            Source::Server { base, client, .. } => {
                 let _ = self.rt.block_on(async {
                     self.with_session(client.get(format!(
                         "{base}/api/history/view?view={}&revision={revision}",
@@ -471,9 +480,18 @@ impl Monitor {
     pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
         let base = server_address(&url)?;
         let client = server_client(Duration::from_secs(15))?;
+        let controls = reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(failed)?;
         Ok(Arc::new(Monitor {
             rt: runtime()?,
-            source: Source::Server { base, client },
+            source: Source::Server {
+                base,
+                client,
+                controls,
+            },
             app_scanner: false,
             session: Mutex::new(None),
         }))
@@ -486,27 +504,9 @@ impl Monitor {
     /// conditioner service, `enabled` is false.
     pub fn air_conditioners(&self) -> Result<String, MonitorError> {
         self.rt.block_on(async {
-            let mut ac = self.get("/api/ac").await?;
+            let ac = self.get("/api/ac").await?;
             let config = self.get("/api/config").await?;
-            let control = config
-                .get("control")
-                .and_then(Value::as_str)
-                .unwrap_or("off");
-            ac["control"] = control.into();
-            if control == "sign-in"
-                && let Source::Server { base, .. } = &self.source
-            {
-                let page = config
-                    .get("sign_in")
-                    .and_then(Value::as_str)
-                    .unwrap_or("/oauth2/start");
-                ac["sign_in"] = absolute(base, page).into();
-                let check = config
-                    .get("user_info")
-                    .and_then(Value::as_str)
-                    .unwrap_or("/oauth2/userinfo");
-                ac["signed_in"] = self.answers(&absolute(base, check)).await.into();
-            }
+            let ac = self.with_ac_controls(ac, &config).await;
             serde_json::to_string(&ac).map_err(failed)
         })
     }
@@ -527,7 +527,7 @@ impl Monitor {
         name: String,
         command_json: String,
     ) -> Result<(), MonitorError> {
-        let Source::Server { base, client } = &self.source else {
+        let Source::Server { base, controls, .. } = &self.source else {
             return Err(failed("this computer has no air conditioner service"));
         };
         // The server takes a change only from its own origin, as a guard
@@ -536,7 +536,7 @@ impl Monitor {
         let origin = origin_of(base);
         self.rt.block_on(async {
             let res = self
-                .with_session(client.post(format!("{base}/api/ac/{}", encode_segment(&name))))
+                .with_session(controls.post(format!("{base}/api/ac/{}", encode_segment(&name))))
                 .header("content-type", "application/json")
                 .header("origin", origin)
                 .body(command_json)
@@ -547,6 +547,9 @@ impl Monitor {
                 return Ok(());
             }
             let status = res.status();
+            if status.is_redirection() || status.as_u16() == 401 {
+                return Err(failed("Sign in to change the air conditioners."));
+            }
             let body: Value = res.json().await.unwrap_or_default();
             Err(failed(
                 body.get("error")
@@ -845,22 +848,50 @@ impl Monitor {
         }
     }
 
-    /// Whether a page of the server answers with success, with the session:
-    /// the proxy's user page does for a signed-in session only.
+    async fn with_ac_controls(&self, mut ac: Value, config: &Value) -> Value {
+        let control = config
+            .get("control")
+            .and_then(Value::as_str)
+            .unwrap_or("off");
+        ac["control"] = control.into();
+        if ac["enabled"] == true
+            && control == "sign-in"
+            && let Source::Server { base, .. } = &self.source
+        {
+            let page = config
+                .get("sign_in")
+                .and_then(Value::as_str)
+                .unwrap_or("/oauth2/start");
+            ac["sign_in"] = absolute(base, page).into();
+            let check = config
+                .get("user_info")
+                .and_then(Value::as_str)
+                .unwrap_or("/oauth2/userinfo");
+            ac["signed_in"] = self.answers(&absolute(base, check)).await.into();
+        }
+        ac
+    }
+
+    /// The proxy's user page must accept this session at the configured origin.
     async fn answers(&self, url: &str) -> bool {
-        let Source::Server { client, .. } = &self.source else {
+        let Source::Server { base, controls, .. } = &self.source else {
             return false;
         };
         if self.session.lock().unwrap().is_none() {
             return false;
         }
-        // A redirect to the sign-in page is no answer.
-        matches!(self.with_session(client.get(url)).send().await, Ok(r) if r.status().is_success() && r.url().as_str() == url)
+        let (Ok(base), Ok(url)) = (reqwest::Url::parse(base), reqwest::Url::parse(url)) else {
+            return false;
+        };
+        if base.origin() != url.origin() || !url.username().is_empty() || url.password().is_some() {
+            return false;
+        }
+        matches!(self.with_session(controls.get(url).timeout(Duration::from_secs(3))).send().await, Ok(r) if r.status().is_success())
     }
 
     async fn get(&self, path: &str) -> Result<Value, MonitorError> {
         match &self.source {
-            Source::Server { base, client } => {
+            Source::Server { base, client, .. } => {
                 let res = self
                     .with_session(client.get(format!("{base}{path}")))
                     .send()
@@ -945,27 +976,26 @@ impl Monitor {
         &self,
         view: ViewIn,
         extra: Extra,
-    ) -> Result<(view::Scene, Option<Vec<Listed>>), MonitorError> {
+    ) -> Result<(view::Scene, Option<Vec<Listed>>, Option<Value>), MonitorError> {
         let config = self.get("/api/config").await?;
+        let sensors = from(self.get("/api/sensors").await?)?;
+        let timeline = self
+            .get(&format!(
+                "/api/timeline?range={}&points=96",
+                span_param(extra.span.as_deref())
+            ))
+            .await
+            .ok()
+            .map(from)
+            .transpose()?;
+        let ac = self.get("/api/ac").await.ok();
         let mut input = Input {
             config: from(config.clone())?,
-            sensors: from(self.get("/api/sensors").await?)?,
-            timeline: self
-                .get(&format!(
-                    "/api/timeline?range={}&points=96",
-                    span_param(extra.span.as_deref())
-                ))
-                .await
-                .ok()
-                .map(from)
-                .transpose()?,
-            // Without an air conditioner service there is nothing of it in
-            // the scene, whatever else the answer has.
-            ac: self
-                .get("/api/ac")
-                .await
-                .ok()
-                .map(from::<AcAnswer>)
+            sensors,
+            timeline,
+            ac: ac
+                .as_ref()
+                .map(|v| from::<AcAnswer>(v.clone()))
                 .transpose()?
                 .filter(|a| a.enabled),
             history: None,
@@ -989,7 +1019,17 @@ impl Monitor {
                 .map(from)
                 .transpose()?;
         }
-        Ok((view::scene(&input), all))
+        let controls = match ac {
+            Some(ac)
+                if extra.ac_controls
+                    && matches!(self.source, Source::Server { .. })
+                    && input.ac.is_some() =>
+            {
+                Some(self.with_ac_controls(ac, &config).await)
+            }
+            _ => None,
+        };
+        Ok((view::scene(&input), all, controls))
     }
 }
 

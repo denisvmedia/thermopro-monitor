@@ -33,7 +33,7 @@ run_tests() {
   adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$logs/$screen.log" || result=1
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "$logs/$screen.log" || result=1
-  for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png; do
+  for image in temperature-portrait.png history-portrait.png humidity-landscape.png history-expanded.png plan-editor.png server-air-conditioner.png; do
     if ! adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$screen-$image" ||
       [[ "$(file -b --mime-type "$logs/screenshots/$screen-$image")" != image/png ]]; then
       rm -f "$logs/screenshots/$screen-$image"

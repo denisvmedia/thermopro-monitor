@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +85,10 @@ internal fun sceneColor(value: String): Color {
 }
 
 @Composable
-internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun FloorPlan(
+    scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier,
+    openAir: (String) -> Unit,
+) {
     val box = scene.optJSONArray("view_box") ?: return
     val planWidth = max(1f, box.optDouble(2, 1.0).toFloat())
     val planHeight = max(1f, box.optDouble(3, 1.0).toFloat())
@@ -176,10 +181,6 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
                 }
                 if (outline.size >= 3) drawPath(polygon(outline), wall,
                     style = Stroke((6f * planUnit * scale).coerceAtLeast(2.dp.toPx())))
-                scene.optJSONArray("air_conditioners")?.objects().orEmpty().forEach { unit ->
-                    val marker = unit.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
-                    drawCircle(if (unit.optBoolean("on")) Color(0xff32a7de) else wall, 4.dp.toPx(), marker)
-                }
             }
 
             val labels = rooms.filter { it.optString("name").isNotBlank() && it.optJSONArray("label") != null }
@@ -213,6 +214,32 @@ internal fun FloorPlan(scene: JSONObject, selection: String?, select: (String) -
                     }
                 }
             }
+            scene.optJSONArray("air_conditioners")?.objects().orEmpty().forEach { unit ->
+                val marker = unit.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
+                val name = unit.optString("name")
+                val active = unit.optBoolean("on")
+                val past = unit.optBoolean("past")
+                val tint = when {
+                    past -> MaterialTheme.colorScheme.onSurfaceVariant
+                    active && unit.optBoolean("cool") -> MaterialTheme.colorScheme.primary
+                    active -> Color(0xfffd995a)
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                val size = 28.dp
+                Box(Modifier.absoluteOffset {
+                    val half = size.toPx() / 2
+                    IntOffset((marker.x - half).roundToInt(), (marker.y - half).roundToInt())
+                }.size(size).clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable(enabled = !past && name.isNotBlank()) { openAir(name) },
+                    contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_dashboard_air_conditioner),
+                        contentDescription = if (past) "$name air conditioner" else unit.optString("title"),
+                        modifier = Modifier.size(19.dp).rotate(unit.optDouble("angle", 0.0).toFloat()),
+                        tint = tint)
+                }
+            }
+
             pins.forEach { pin ->
                 val anchor = pin.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
                 val id = pin.optString("sensor")

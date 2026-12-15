@@ -306,3 +306,65 @@ fn the_chart_receives_the_servers_recovery_status() {
     let status: Value = serde_json::from_str(&monitor.thermometer_status("AA22".into())).unwrap();
     assert!(status["historySupported"].is_null());
 }
+
+#[test]
+fn the_scene_can_include_server_controls_and_pending_fields() {
+    let paths = [
+        (
+            "/api/config",
+            r#"{"control":"sign-in","sign_in":"/login","user_info":"/whoami"}"#,
+        ),
+        ("/api/sensors", r#"{"now":1000,"sensors":[]}"#),
+        (
+            "/api/timeline",
+            r#"{"from":0,"to":960,"step":10,"sensors":{}}"#,
+        ),
+        (
+            "/api/ac",
+            r#"{"enabled":true,"connected":true,"units":[{"name":"Study","pending":["status"],"supported":{"mode":["HEAT"],"fan_mode":["AUTO"]}}]}"#,
+        ),
+    ];
+    let url = answer("200 OK", "application/json", "{}", &paths);
+    let monitor = Monitor::server(url.clone()).unwrap();
+    let scene = |flags: &str| -> Value {
+        serde_json::from_str(&monitor.scene(flags.into()).unwrap()).unwrap()
+    };
+    assert!(scene(r#"{"chart":false}"#).get("ac_controls").is_none());
+    let flags = r#"{"chart":false,"ac_controls":true}"#;
+    let controls = &scene(flags)["ac_controls"];
+    assert_eq!(controls["control"], "sign-in");
+    assert_eq!(controls["sign_in"], format!("{url}/login"));
+    assert_eq!(controls["signed_in"], false);
+    assert_eq!(controls["units"][0]["pending"][0], "status");
+    assert_eq!(controls["units"][0]["supported"]["fan_mode"][0], "AUTO");
+    monitor.set_session(Some("test-session=abc".into()));
+    assert_eq!(scene(flags)["ac_controls"]["signed_in"], true);
+    monitor.set_session(None);
+    assert_eq!(scene(flags)["ac_controls"]["signed_in"], false);
+}
+
+#[test]
+fn auth_probes_do_not_accept_a_different_origin_or_login_redirects() {
+    let other_server = answer("200 OK", "application/json", "{}", &[]);
+    let config =
+        serde_json::json!({"control":"sign-in","user_info":format!("{other_server}/whoami")})
+            .to_string();
+    let local_server = answer(
+        "200 OK",
+        "application/json",
+        r#"{"enabled":true}"#,
+        &[("/api/config", &config)],
+    );
+    let monitor = Monitor::server(local_server).unwrap();
+    monitor.set_session(Some("test-session=abc".into()));
+    let response: Value = serde_json::from_str(&monitor.air_conditioners().unwrap()).unwrap();
+    assert_eq!(response["signed_in"], false);
+
+    let redirect = answer("302 Found /sign-in", "text/html", "<form>", &[]);
+    let monitor = Monitor::server(redirect).unwrap();
+    let error = monitor
+        .change_air_conditioner("Study".into(), r#"{"status":"ON"}"#.into())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Sign in"), "{error}");
+}

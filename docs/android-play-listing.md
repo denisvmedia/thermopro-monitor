@@ -35,13 +35,18 @@ HeatPlan is an independent app. ThermoPro is a trademark of its owner.
 
 The [phone plan](android-play-assets/phone-plan.png) and
 [phone history](android-play-assets/phone-history.png) are 1080 × 1920
-crops of native Android smoke-test screenshots. The
+crops of native Android smoke-test screenshots. Upload the
+[tablet temperature plan](android-play-assets/tablet-plan.png),
+[humidity plan](android-play-assets/tablet-humidity.png),
+[expanded history](android-play-assets/tablet-history.png), and
+[plan editor](android-play-assets/tablet-editor.png) as the 3200 × 1800
+tablet views. All readings in the screenshots are synthetic. The
 [Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
-also captures four 3200 × 1800 tablet views in the
-`heatplan-google-play-tablet` artifact. All screenshot readings are synthetic.
+reproduces the tablet images in the `heatplan-google-play-tablet` artifact.
+
 The [512 × 512 icon](android-play-assets/icon.png) and
-[1024 × 500 feature graphic](android-play-assets/feature-graphic.png) are
-formatted for the store.
+[1024 × 500 feature graphic](android-play-assets/feature-graphic.png)
+are formatted for the store.
 [Google Play preview asset requirements](https://support.google.com/googleplay/android-developer/answer/9866151).
 
 App access can be demonstrated with **Explore the example home**. Real

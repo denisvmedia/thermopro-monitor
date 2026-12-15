@@ -40,6 +40,12 @@ run_tests() {
       result=1
     fi
   done
+  if [[ $result != 0 ]]; then
+    if ! adb exec-out run-as "$app" cat files/plan-editor-failure.png > "$logs/screenshots/$screen-plan-editor-failure.png" ||
+      [[ "$(file -b --mime-type "$logs/screenshots/$screen-plan-editor-failure.png")" != image/png ]]; then
+      rm -f "$logs/screenshots/$screen-plan-editor-failure.png"
+    fi
+  fi
   return "$result"
 }
 

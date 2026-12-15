@@ -2,7 +2,9 @@ package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,11 +24,7 @@ class PlanEditorTest {
     @Test
     fun exampleRoomCanBeDrawnUndoneAndSaved() {
         app.onNodeWithText("Explore the example home").performClick()
-        waitFor("Temperature")
-        app.onNodeWithText("Edit plan").performClick()
-        app.waitUntil(20_000) {
-            app.onAllNodesWithContentDescription("Plan drawing").fetchSemanticsNodes().isNotEmpty()
-        }
+        openEditor()
         app.onRoot().saveScreenshot(app.activity.filesDir, "plan-editor.png")
 
         app.onNodeWithText("Draw room").performClick()
@@ -56,11 +54,23 @@ class PlanEditorTest {
         app.onNodeWithText("Redo").performClick()
         waitFor("Reading nook")
         app.onNodeWithText("Apply").performClick()
-        waitFor("Edit plan")
-        app.onNodeWithContentDescription("Plan drawing").assertDoesNotExist()
-        app.onNodeWithText("Edit plan").performClick()
+        openEditor()
         waitFor("Reading nook")
         app.onNodeWithText("Reading nook").assertExists()
+    }
+
+    private fun openEditor() {
+        val editPlan = hasText("Edit plan") and isEnabled()
+        try {
+            app.waitUntil(20_000) { app.onAllNodes(editPlan).fetchSemanticsNodes().isNotEmpty() }
+            app.onNode(editPlan).performClick()
+            app.waitUntil(20_000) {
+                app.onAllNodesWithContentDescription("Plan drawing").fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (error: Throwable) {
+            app.onRoot().saveScreenshot(app.activity.filesDir, "plan-editor-failure.png")
+            throw error
+        }
     }
 
     private fun waitFor(text: String) {

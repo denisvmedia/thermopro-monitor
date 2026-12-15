@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -218,14 +219,19 @@ private fun DashboardLayout(
     example: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
 ) {
     val paneState = rememberSaveableStateHolder()
+    // Keep the active panes composed when resizing moves them between columns.
+    val movePlan = remember { movableContentOf<@Composable () -> Unit> { it() } }
+    val moveHistory = remember { movableContentOf<@Composable () -> Unit> { it() } }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val twoPanes = maxWidth >= 720.dp
         val showSensorList = maxWidth >= 1120.dp
         val shortTwoPanes = twoPanes && maxHeight < 650.dp
         val history: @Composable (String, String) -> Unit = { sensor, name ->
-            paneState.SaveableStateProvider("history:$sensor") {
-                val plotHeight = if (shortTwoPanes) 104.dp else 138.dp
-                HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, plotHeight, loadHistory)
+            moveHistory {
+                paneState.SaveableStateProvider("history:$sensor") {
+                    val plotHeight = if (shortTwoPanes) 104.dp else 138.dp
+                    HistoryChart(sensor, name, view.fahrenheit, view.chartRange, range, plotHeight, loadHistory)
+                }
             }
         }
         val dashboardWidth = maxWidth.coerceAtMost(1360.dp)
@@ -242,10 +248,12 @@ private fun DashboardLayout(
             if (!twoPanes) scope.launch { detailHeader.bringIntoView() }
         }
         val plan: @Composable (Dp) -> Unit = { stageHeight ->
-            paneState.SaveableStateProvider("plan") {
-                PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                    example, editPlan, editEnabled, stageHeight,
-                    openThermometers = if (showSensorList) null else ({ showThermometers = true }))
+            movePlan {
+                paneState.SaveableStateProvider("plan") {
+                    PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
+                        example, editPlan, editEnabled, stageHeight,
+                        openThermometers = if (showSensorList) null else ({ showThermometers = true }))
+                }
             }
         }
         val tiles = scene.optJSONArray("top")?.objects().orEmpty()

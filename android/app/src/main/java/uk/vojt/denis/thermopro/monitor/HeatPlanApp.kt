@@ -73,6 +73,7 @@ internal fun HeatPlanApp(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val view by model.view.collectAsStateWithLifecycle()
+    val editor by model.editor.collectAsStateWithLifecycle()
     var settings by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(DashboardPage.Plan) }
     val dark = when (view.appearance) {
@@ -82,6 +83,10 @@ internal fun HeatPlanApp(
     }
     SideEffect { updateSystemBars(dark) }
     MaterialTheme(colorScheme = if (dark) dashboardNight else dashboardDay) {
+        editor?.let {
+            PlanEditorScreen(it, state.scene, state.source == DataSource.Bluetooth, model)
+            return@MaterialTheme
+        }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -101,7 +106,14 @@ internal fun HeatPlanApp(
                             }
                         }
                     },
-                    actions = { TextButton(onClick = { settings = true }) { Text("Settings") } },
+                    actions = {
+                        if (state.source != null && state.source != DataSource.Server) {
+                            TextButton(onClick = model::openPlanEditor, enabled = !state.connecting) {
+                                Text("Edit plan")
+                            }
+                        }
+                        TextButton(onClick = { settings = true }) { Text("Settings") }
+                    },
                 )
             },
         ) { padding ->
@@ -113,6 +125,7 @@ internal fun HeatPlanApp(
                         Button(onClick = model::useBluetooth, enabled = !state.connecting) { Text("Use this device’s Bluetooth") }
                         TextButton(onClick = { settings = true }) { Text("Connect to a server") }
                         TextButton(onClick = model::showDemo, enabled = !state.connecting) { Text("Explore the example home") }
+                        TextButton(onClick = model::openPlanEditor, enabled = !state.connecting) { Text("Draw a floor plan") }
                         state.connectionError?.let { Problem(it) }
                     }
                 } else {

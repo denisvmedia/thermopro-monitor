@@ -284,7 +284,7 @@ internal fun legendStops(legend: JSONObject?): List<Pair<Float, Color>> {
     }
 }
 
-private fun inside(point: Offset, corners: List<Offset>): Boolean {
+internal fun inside(point: Offset, corners: List<Offset>): Boolean {
     if (corners.size < 3) return false
     var found = false
     var previous = corners.last()

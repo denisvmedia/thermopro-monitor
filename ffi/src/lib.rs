@@ -21,6 +21,9 @@ use thermopro_core::view::{
     self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
 };
 
+mod plan_editor;
+pub use plan_editor::PlanEditor;
+
 #[cfg(target_os = "android")]
 mod android;
 
@@ -226,16 +229,22 @@ impl Monitor {
     /// local time's, in seconds.
     #[uniffi::constructor]
     pub fn demo(utc_offset: i64) -> Result<Arc<Self>, MonitorError> {
-        let rt = runtime()?;
-        let svc = rt.block_on(Service::demo(utc_offset)).map_err(failed)?;
-        Ok(Arc::new(Monitor {
-            rt,
-            source: Source::Local(svc),
-            app_scanner: false,
-            session: Mutex::new(None),
-        }))
+        Self::start_demo(utc_offset, thermopro_core::demo::config().map_err(failed)?)
     }
 
+    /// Apply a plan to the in-memory example without changing the saved plan.
+    #[uniffi::constructor]
+    pub fn demo_with_plan(utc_offset: i64, json: String) -> Result<Arc<Self>, MonitorError> {
+        Self::start_demo(utc_offset, Config::parse(&json).map_err(failed)?)
+    }
+
+    /// Copy the native service's local config for editing.
+    pub fn local_plan_config(&self) -> Result<String, MonitorError> {
+        match &self.source {
+            Source::Local(svc) => serde_json::to_string(&*svc.config).map_err(failed),
+            Source::Server { .. } => Err(failed("Edit this plan on its server.")),
+        }
+    }
     /// Allows the local scanner to set thermometer clocks for history recovery.
     pub fn set_thermometer_clock_updates(&self, enabled: bool) {
         if let Source::Local(svc) = &self.source {
@@ -778,6 +787,19 @@ fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
 }
 
 impl Monitor {
+    fn start_demo(utc_offset: i64, config: Config) -> Result<Arc<Self>, MonitorError> {
+        let rt = runtime()?;
+        let svc = rt
+            .block_on(Service::demo_with_config(utc_offset, config))
+            .map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt,
+            source: Source::Local(svc),
+            app_scanner: false,
+            session: Mutex::new(None),
+        }))
+    }
+
     fn start_local(
         config_path: Option<String>,
         database_path: String,

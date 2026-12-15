@@ -284,12 +284,16 @@ impl Service {
     /// The example flat with made-up readings, all in memory. `offset` is
     /// the local time's, in seconds east of UTC.
     pub async fn demo(offset: i64) -> anyhow::Result<Arc<Self>> {
-        let config = crate::demo::config()?;
+        Self::demo_with_config(offset, crate::demo::config()?).await
+    }
+
+    /// Run the example readings on an edited example plan in memory.
+    pub async fn demo_with_config(offset: i64, config: Config) -> anyhow::Result<Arc<Self>> {
         let store = Arc::new(Store::open("sqlite::memory:").await?);
         store
             .put_samples(&crate::demo::samples(now() as i64, offset))
             .await?;
-        let live = Live::new(config.names(), false);
+        let live = Live::ignoring(config.names(), false, config.ignored.clone());
         tokio::spawn(crate::demo::run(live.clone(), offset));
         Ok(Service::new(live, store, config, Aircon::new(None), 60))
     }

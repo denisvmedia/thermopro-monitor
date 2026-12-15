@@ -66,6 +66,18 @@ Choose its period, then tap the line or move the slider to select a time.
 In Settings, choose **Import JSON** and select an existing HeatPlan floor plan.
 The shared Rust parser validates the file before Bluetooth mode opens it.
 **Export JSON** saves your local plan through Android's document picker.
+
+Choose **Edit plan** from a local or example dashboard. Use **Draw room** or
+**Draw walls**, tap the corners in order, and finish the shape. **Select** lets
+you drag rooms, corners, and thermometer pins. Use **Snap** to align new and
+moved points, and **Undo** or **Redo** to revisit geometry and thermometer
+changes. The thermometer list also lets you edit names, place an unmounted
+thermometer, and ignore unwanted readings.
+
+**Choose image** adds a trace reference through the document picker. The local
+reference stays in private app storage and is separate from the shared layout
+JSON. Edits to the example plan last for the current example session. To edit a
+server-owned plan, use that server's web layout editor.
 A server's configuration is managed on that server.
 
 ## Data sources and permissions

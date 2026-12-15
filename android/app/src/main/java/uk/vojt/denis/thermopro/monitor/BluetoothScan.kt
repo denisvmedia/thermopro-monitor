@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 
 internal enum class ScanState {
@@ -83,10 +84,8 @@ internal class BluetoothScan(
             }
             stopActive()
             active = Active(scanner, callback, filtered)
-            // The manufacturer ID contains part of the reading, so an ID filter
-            // would drop readings when the temperature changes.
             val filters = if (filtered && Build.VERSION.SDK_INT >= 33) listOf(
-                ScanFilter.Builder().setAdvertisingDataType(ScanRecord.DATA_TYPE_MANUFACTURER_SPECIFIC_DATA).build(),
+                backgroundScanFilter(),
             ) else emptyList()
             scanner.startScan(
                 filters,
@@ -144,6 +143,16 @@ internal class BluetoothScan(
     }
 
     companion object {
+        @RequiresApi(33)
+        internal fun backgroundScanFilter(): ScanFilter =
+            // Android's Bluetooth service drops a type-only filter when unpacking it.
+            // A zero mask accepts manufacturer data without pinning its changing ID.
+            ScanFilter.Builder().setAdvertisingDataTypeWithData(
+                ScanRecord.DATA_TYPE_MANUFACTURER_SPECIFIC_DATA,
+                byteArrayOf(0),
+                byteArrayOf(0),
+            ).build()
+
         val permissions: Array<String>
             get() = if (Build.VERSION.SDK_INT >= 31) {
                 arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)

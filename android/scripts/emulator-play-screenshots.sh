@@ -3,8 +3,8 @@ set -euo pipefail
 
 layout=$1
 case "$layout" in
-    phone) width=1080; height=1920; density=360; images=(phone-plan.png phone-history.png) ;;
-    tablet) width=1800; height=3200; density=400; images=(tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png) ;;
+    phone) width=1080; height=1920; density=360; renderer=swiftshader_indirect; images=(phone-plan.png phone-history.png) ;;
+    tablet) width=1800; height=3200; density=400; renderer=swiftshader; images=(tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png) ;;
     *) printf 'Choose phone or tablet.\n' >&2; exit 2 ;;
 esac
 
@@ -34,9 +34,12 @@ config.write_text("\n".join(lines) + "\n")
 PY
 
 "$ANDROID_HOME/emulator/emulator" -avd heatplan-play -no-window -no-snapshot \
-    -no-audio -no-boot-anim -gpu swiftshader >"$logs/emulator.log" 2>&1 &
+    -no-audio -no-boot-anim -memory 4096 -gpu "$renderer" >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
-trap 'adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true' EXIT
+trap '
+  timeout 12 adb logcat -d -t 450 >"$logs/logcat.log" 2>&1 || true
+  adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
+' EXIT
 adb start-server
 for _ in $(seq 1 90); do
     if ! kill -0 "$emulator_pid" 2>/dev/null; then

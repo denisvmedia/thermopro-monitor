@@ -84,22 +84,24 @@ class PlayScreenshotsTest {
         val image = node.captureToImage().asAndroidBitmap()
         val width = if (phone) 1080 else 3200
         val height = if (phone) 1920 else 1800
-        check(image.width == width && image.height in (height * 9 / 10)..height) {
-            "Expected a full-width capture at ${width}×${height}, got ${image.width}×${image.height}."
+        check(image.width in (width * 9 / 10)..width && image.height in (height * 9 / 10)..height) {
+            "Expected a capture matching the ${width}×${height} display, got ${image.width}×${image.height}."
         }
-        val framed = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        try {
-            // A dialog starts inside the system bars. Keep its pixels at native size.
-            Canvas(framed).apply {
+        val framed = if (image.width == width && image.height == height) image
+        else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            // A dialog includes window margins. Keep its pixels at native size.
+            Canvas(bitmap).apply {
                 drawColor(image.getPixel(0, 0) or 0xff000000.toInt())
-                drawBitmap(image, 0f, (height - image.height) / 2f, null)
+                drawBitmap(image, (width - image.width) / 2f, (height - image.height) / 2f, null)
             }
+        }
+        try {
             framed.setHasAlpha(false)
             File(app.activity.filesDir, name).outputStream().use {
                 check(framed.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally {
-            framed.recycle()
+            if (framed !== image) framed.recycle()
         }
     }
 }

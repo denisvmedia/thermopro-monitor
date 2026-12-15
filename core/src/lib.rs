@@ -20,6 +20,7 @@ pub mod ingestion;
 pub mod live;
 pub mod memory;
 pub mod model;
+pub mod plan_editor;
 pub mod remote;
 pub mod scanner;
 pub mod service;

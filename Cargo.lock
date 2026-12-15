@@ -3198,9 +3198,12 @@ dependencies = [
 name = "thermopro-ffi"
 version = "0.1.0"
 dependencies = [
+ "jni",
  "reqwest",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "tempfile",
  "thermopro-core",
  "tokio",
  "tracing",

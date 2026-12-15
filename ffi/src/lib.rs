@@ -11,7 +11,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -21,17 +21,23 @@ use thermopro_core::view::{
     self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
 };
 
+mod plan_editor;
+pub use plan_editor::PlanEditor;
+
+#[cfg(target_os = "android")]
+mod android;
+
 uniffi::setup_scaffolding!();
 
 #[derive(Debug, uniffi::Error)]
 pub enum MonitorError {
-    Failed { message: String },
+    Failed { reason: String },
 }
 
 impl std::fmt::Display for MonitorError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let MonitorError::Failed { message } = self;
-        f.write_str(message)
+        let MonitorError::Failed { reason } = self;
+        f.write_str(reason)
     }
 }
 
@@ -39,7 +45,7 @@ impl std::error::Error for MonitorError {}
 
 fn failed(e: impl std::fmt::Display) -> MonitorError {
     MonitorError::Failed {
-        message: format!("{e:#}"),
+        reason: format!("{e:#}"),
     }
 }
 
@@ -48,16 +54,25 @@ enum Source {
     Server {
         base: String,
         client: reqwest::Client,
+        controls: reqwest::Client,
     },
+}
+
+struct CachedTimeline {
+    span: String,
+    fetched_at: Instant,
+    answer: TimelineAnswer,
 }
 
 #[derive(uniffi::Object)]
 pub struct Monitor {
     rt: tokio::runtime::Runtime,
     source: Source,
+    app_scanner: bool,
     /// The cookies of a sign-in to the server (see `set_session`), sent
     /// with every request.
     session: Mutex<Option<String>>,
+    timeline_cache: tokio::sync::Mutex<Option<CachedTimeline>>,
 }
 
 #[derive(uniffi::Record)]
@@ -96,6 +111,9 @@ struct Extra {
     /// any, those on the plan go first.
     #[serde(default)]
     chosen: Vec<String>,
+    /// Include controls and current access alongside the floor plan's AC marks.
+    #[serde(default)]
+    ac_controls: bool,
 }
 
 /// A thermometer with readings, and whether a limit leaves it in the scene.
@@ -158,29 +176,63 @@ impl Monitor {
         config_path: Option<String>,
         database_path: String,
     ) -> Result<Arc<Self>, MonitorError> {
-        let config = match config_path.map(PathBuf::from) {
-            Some(p) if p.exists() => Config::load(&p).map_err(failed)?,
-            _ => Config::default(),
+        Self::start_local(config_path, database_path, false)
+    }
+
+    /// The same local history and scenes, with passive BLE advertisements
+    /// delivered by the application's platform scanner.
+    #[uniffi::constructor]
+    pub fn local_with_app_scanner(
+        config_path: Option<String>,
+        database_path: String,
+    ) -> Result<Arc<Self>, MonitorError> {
+        Self::start_local(config_path, database_path, true)
+    }
+
+    /// Updates the discovery status when the OS starts or stops the scan.
+    pub fn set_app_scanning(&self, scanning: bool) {
+        if let Some(svc) = self.app_scanner_service() {
+            svc.live
+                .scanning
+                .store(scanning, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Receives manufacturer data from one advertisement at its reception time.
+    /// The platform supplies an epoch timestamp in milliseconds and the signed
+    /// RSSI in dBm. Pairing and connections are outside this interface.
+    pub fn receive_advertisement(
+        &self,
+        name: String,
+        address: String,
+        manufacturer: u16,
+        data: Vec<u8>,
+        rssi: i16,
+        received_ms: i64,
+    ) -> bool {
+        let Some(svc) = self.app_scanner_service() else {
+            return false;
         };
-        let rt = runtime()?;
-        let svc = rt
-            .block_on(Service::start(Options {
-                database_url: format!("sqlite://{database_path}"),
-                config,
-                known_only: false,
-                scanner: "local".into(),
-                adapter: None,
-                no_thermometer_history: false,
-                sync_thermometer_clocks: false,
-                aircon_url: None,
-                interval: 60,
-            }))
-            .map_err(failed)?;
-        Ok(Arc::new(Monitor {
-            rt,
-            source: Source::Local(svc),
-            session: Mutex::new(None),
-        }))
+        let seen = received_ms as f64 / 1000.0;
+        let age = thermopro_core::live::now() - seen;
+        if !svc.scanning() || !(-2.0..svc.interval as f64).contains(&age) {
+            return false;
+        }
+        let Some((sensor, frame)) =
+            thermopro_core::frame::decode_advertisement(&name, &address, manufacturer, &data)
+        else {
+            return false;
+        };
+        svc.live.merge(thermopro_core::model::Reading {
+            name: sensor.clone(),
+            sensor,
+            temperature: frame.temperature,
+            humidity: frame.humidity,
+            battery: frame.battery,
+            rssi: Some(rssi),
+            seen,
+        });
+        true
     }
 
     /// The example flat with made-up readings, to look at the app without
@@ -188,15 +240,22 @@ impl Monitor {
     /// local time's, in seconds.
     #[uniffi::constructor]
     pub fn demo(utc_offset: i64) -> Result<Arc<Self>, MonitorError> {
-        let rt = runtime()?;
-        let svc = rt.block_on(Service::demo(utc_offset)).map_err(failed)?;
-        Ok(Arc::new(Monitor {
-            rt,
-            source: Source::Local(svc),
-            session: Mutex::new(None),
-        }))
+        Self::start_demo(utc_offset, thermopro_core::demo::config().map_err(failed)?)
     }
 
+    /// Apply a plan to the in-memory example without changing the saved plan.
+    #[uniffi::constructor]
+    pub fn demo_with_plan(utc_offset: i64, json: String) -> Result<Arc<Self>, MonitorError> {
+        Self::start_demo(utc_offset, Config::parse(&json).map_err(failed)?)
+    }
+
+    /// Copy the native service's local config for editing.
+    pub fn local_plan_config(&self) -> Result<String, MonitorError> {
+        match &self.source {
+            Source::Local(svc) => serde_json::to_string(&*svc.config).map_err(failed),
+            Source::Server { .. } => Err(failed("Edit this plan on its server.")),
+        }
+    }
     /// Allows the local scanner to set thermometer clocks for history recovery.
     pub fn set_thermometer_clock_updates(&self, enabled: bool) {
         if let Source::Local(svc) = &self.source {
@@ -255,6 +314,7 @@ impl Monitor {
     pub fn pause(&self) -> Result<(), MonitorError> {
         match &self.source {
             Source::Local(svc) => {
+                self.set_app_scanning(false);
                 svc.live.away.send_replace(true);
                 self.rt.block_on(svc.save()).map_err(failed)
             }
@@ -277,12 +337,17 @@ impl Monitor {
         let raw: Value = serde_json::from_str(&view_json).map_err(failed)?;
         let view: ViewIn = serde_json::from_value(raw.clone()).map_err(failed)?;
         let extra: Extra = serde_json::from_value(raw).unwrap_or_default();
-        let (scene, all) = self.rt.block_on(self.build(view, extra))?;
-        let Some(all) = all else {
+        let (scene, all, controls) = self.rt.block_on(self.build(view, extra))?;
+        if all.is_none() && controls.is_none() {
             return serde_json::to_string(&scene).map_err(failed);
-        };
+        }
         let mut scene = serde_json::to_value(&scene).map_err(failed)?;
-        scene["thermometers"] = serde_json::to_value(&all).map_err(failed)?;
+        if let Some(all) = all {
+            scene["thermometers"] = serde_json::to_value(&all).map_err(failed)?;
+        }
+        if let Some(controls) = controls {
+            scene["ac_controls"] = controls;
+        }
         serde_json::to_string(&scene).map_err(failed)
     }
 
@@ -306,7 +371,12 @@ impl Monitor {
     /// the config. A server's history is not this app's to delete.
     pub fn forget_sensor(&self, sensor: String) -> Result<(), MonitorError> {
         match &self.source {
-            Source::Local(svc) => self.rt.block_on(svc.forget(&sensor)).map_err(failed),
+            Source::Local(svc) => self.rt.block_on(async {
+                let mut cache = self.timeline_cache.lock().await;
+                svc.forget(&sensor).await.map_err(failed)?;
+                *cache = None;
+                Ok(())
+            }),
             Source::Server { .. } => Err(failed("only this computer's history can be deleted")),
         }
     }
@@ -357,7 +427,7 @@ impl Monitor {
         self.rt.block_on(async {
             match &self.source {
                 Source::Local(svc) => svc.retry_history(&view, revision, &sensor).await.map_err(failed),
-                Source::Server { base, client } => {
+                Source::Server { base, client, .. } => {
                     let res = self.with_session(client.post(format!("{base}/api/history/retry")))
                         .header("origin", origin_of(base))
                         .json(&serde_json::json!({ "view": view, "revision": revision, "sensor": sensor }))
@@ -378,7 +448,7 @@ impl Monitor {
             Source::Local(svc) => {
                 let _ = svc.close_history_view(&view, revision);
             }
-            Source::Server { base, client } => {
+            Source::Server { base, client, .. } => {
                 let _ = self.rt.block_on(async {
                     self.with_session(client.get(format!(
                         "{base}/api/history/view?view={}&revision={revision}",
@@ -421,14 +491,22 @@ impl Monitor {
     #[uniffi::constructor]
     pub fn server(url: String) -> Result<Arc<Self>, MonitorError> {
         let base = server_address(&url)?;
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
+        let client = server_client(Duration::from_secs(15))?;
+        let controls = reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(failed)?;
         Ok(Arc::new(Monitor {
             rt: runtime()?,
-            source: Source::Server { base, client },
+            source: Source::Server {
+                base,
+                client,
+                controls,
+            },
+            app_scanner: false,
             session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
         }))
     }
 
@@ -439,27 +517,9 @@ impl Monitor {
     /// conditioner service, `enabled` is false.
     pub fn air_conditioners(&self) -> Result<String, MonitorError> {
         self.rt.block_on(async {
-            let mut ac = self.get("/api/ac").await?;
+            let ac = self.get("/api/ac").await?;
             let config = self.get("/api/config").await?;
-            let control = config
-                .get("control")
-                .and_then(Value::as_str)
-                .unwrap_or("off");
-            ac["control"] = control.into();
-            if control == "sign-in"
-                && let Source::Server { base, .. } = &self.source
-            {
-                let page = config
-                    .get("sign_in")
-                    .and_then(Value::as_str)
-                    .unwrap_or("/oauth2/start");
-                ac["sign_in"] = absolute(base, page).into();
-                let check = config
-                    .get("user_info")
-                    .and_then(Value::as_str)
-                    .unwrap_or("/oauth2/userinfo");
-                ac["signed_in"] = self.answers(&absolute(base, check)).await.into();
-            }
+            let ac = self.with_ac_controls(ac, &config).await;
             serde_json::to_string(&ac).map_err(failed)
         })
     }
@@ -480,7 +540,7 @@ impl Monitor {
         name: String,
         command_json: String,
     ) -> Result<(), MonitorError> {
-        let Source::Server { base, client } = &self.source else {
+        let Source::Server { base, controls, .. } = &self.source else {
             return Err(failed("this computer has no air conditioner service"));
         };
         // The server takes a change only from its own origin, as a guard
@@ -489,7 +549,7 @@ impl Monitor {
         let origin = origin_of(base);
         self.rt.block_on(async {
             let res = self
-                .with_session(client.post(format!("{base}/api/ac/{}", encode_segment(&name))))
+                .with_session(controls.post(format!("{base}/api/ac/{}", encode_segment(&name))))
                 .header("content-type", "application/json")
                 .header("origin", origin)
                 .body(command_json)
@@ -500,6 +560,9 @@ impl Monitor {
                 return Ok(());
             }
             let status = res.status();
+            if status.is_redirection() || status.as_u16() == 401 {
+                return Err(failed("Sign in to change the air conditioners."));
+            }
             let body: Value = res.json().await.unwrap_or_default();
             Err(failed(
                 body.get("error")
@@ -529,10 +592,7 @@ pub struct ServerInfo {
 #[uniffi::export]
 pub fn check_server(url: String) -> Result<ServerInfo, MonitorError> {
     let base = server_address(&url)?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(failed)?;
+    let client = server_client(Duration::from_secs(8))?;
     runtime()?.block_on(async {
         let config: ConfigAnswer = checked(&client, &base, "/api/config").await?;
         let sensors: SensorsAnswer = checked(&client, &base, "/api/sensors").await?;
@@ -555,6 +615,25 @@ pub fn check_server(url: String) -> Result<ServerInfo, MonitorError> {
             air_conditioners: ac.enabled.then_some(ac.units.len() as u32),
         })
     })
+}
+
+fn server_client(timeout: Duration) -> Result<reqwest::Client, MonitorError> {
+    let builder = reqwest::Client::builder().timeout(timeout);
+    #[cfg(target_os = "android")]
+    let builder = builder.redirect(reqwest::redirect::Policy::custom(|redirect| {
+        // Only a server explicitly configured with HTTP may use cleartext.
+        // Never follow a redirect from HTTPS or to another cleartext origin.
+        if redirect.url().scheme() == "http"
+            && redirect
+                .previous()
+                .iter()
+                .any(|url| url.origin() != redirect.url().origin())
+        {
+            return redirect.error("Server redirect would use an unapproved HTTP origin");
+        }
+        reqwest::redirect::Policy::default().redirect(redirect)
+    }));
+    builder.build().map_err(failed)
 }
 
 const NOT_OURS: &str =
@@ -724,6 +803,59 @@ fn from<T: DeserializeOwned>(v: Value) -> Result<T, MonitorError> {
 }
 
 impl Monitor {
+    fn start_demo(utc_offset: i64, config: Config) -> Result<Arc<Self>, MonitorError> {
+        let rt = runtime()?;
+        let svc = rt
+            .block_on(Service::demo_with_config(utc_offset, config))
+            .map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt,
+            source: Source::Local(svc),
+            app_scanner: false,
+            session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
+        }))
+    }
+
+    fn start_local(
+        config_path: Option<String>,
+        database_path: String,
+        app_scanner: bool,
+    ) -> Result<Arc<Self>, MonitorError> {
+        let config = match config_path.map(PathBuf::from) {
+            Some(p) if p.exists() => Config::load(&p).map_err(failed)?,
+            _ => Config::default(),
+        };
+        let rt = runtime()?;
+        let svc = rt
+            .block_on(Service::start(Options {
+                database_url: format!("sqlite://{database_path}"),
+                config,
+                known_only: false,
+                scanner: if app_scanner { "external" } else { "local" }.into(),
+                adapter: None,
+                no_thermometer_history: app_scanner,
+                sync_thermometer_clocks: false,
+                aircon_url: None,
+                interval: 60,
+            }))
+            .map_err(failed)?;
+        Ok(Arc::new(Monitor {
+            rt,
+            source: Source::Local(svc),
+            app_scanner,
+            session: Mutex::new(None),
+            timeline_cache: tokio::sync::Mutex::new(None),
+        }))
+    }
+
+    fn app_scanner_service(&self) -> Option<&Service> {
+        match &self.source {
+            Source::Local(svc) if self.app_scanner => Some(svc),
+            _ => None,
+        }
+    }
+
     fn with_session(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.session.lock().unwrap().as_deref() {
             Some(c) => req.header("cookie", c),
@@ -731,22 +863,50 @@ impl Monitor {
         }
     }
 
-    /// Whether a page of the server answers with success, with the session:
-    /// the proxy's user page does for a signed-in session only.
+    async fn with_ac_controls(&self, mut ac: Value, config: &Value) -> Value {
+        let control = config
+            .get("control")
+            .and_then(Value::as_str)
+            .unwrap_or("off");
+        ac["control"] = control.into();
+        if ac["enabled"] == true
+            && control == "sign-in"
+            && let Source::Server { base, .. } = &self.source
+        {
+            let page = config
+                .get("sign_in")
+                .and_then(Value::as_str)
+                .unwrap_or("/oauth2/start");
+            ac["sign_in"] = absolute(base, page).into();
+            let check = config
+                .get("user_info")
+                .and_then(Value::as_str)
+                .unwrap_or("/oauth2/userinfo");
+            ac["signed_in"] = self.answers(&absolute(base, check)).await.into();
+        }
+        ac
+    }
+
+    /// The proxy's user page must accept this session at the configured origin.
     async fn answers(&self, url: &str) -> bool {
-        let Source::Server { client, .. } = &self.source else {
+        let Source::Server { base, controls, .. } = &self.source else {
             return false;
         };
         if self.session.lock().unwrap().is_none() {
             return false;
         }
-        // A redirect to the sign-in page is no answer.
-        matches!(self.with_session(client.get(url)).send().await, Ok(r) if r.status().is_success() && r.url().as_str() == url)
+        let (Ok(base), Ok(url)) = (reqwest::Url::parse(base), reqwest::Url::parse(url)) else {
+            return false;
+        };
+        if base.origin() != url.origin() || !url.username().is_empty() || url.password().is_some() {
+            return false;
+        }
+        matches!(self.with_session(controls.get(url).timeout(Duration::from_secs(3))).send().await, Ok(r) if r.status().is_success())
     }
 
     async fn get(&self, path: &str) -> Result<Value, MonitorError> {
         match &self.source {
-            Source::Server { base, client } => {
+            Source::Server { base, client, .. } => {
                 let res = self
                     .with_session(client.get(format!("{base}{path}")))
                     .send()
@@ -827,31 +987,57 @@ impl Monitor {
         }
     }
 
+    async fn scene_timeline(
+        &self,
+        span: Option<&str>,
+    ) -> Result<Option<TimelineAnswer>, MonitorError> {
+        let span = span_param(span);
+        let path = format!("/api/timeline?range={span}&points=96");
+        let fetch = async {
+            self.get(&path)
+                .await
+                .ok()
+                .map(from::<TimelineAnswer>)
+                .transpose()
+        };
+        let Some(service) = self.app_scanner_service() else {
+            return fetch.await;
+        };
+
+        // Local readings are saved each sample interval. A faster live-scene refresh can
+        // use the same timeline without aggregating the archive again.
+        let mut cache = self.timeline_cache.lock().await;
+        if let Some(cached) = cache.as_ref()
+            && cached.span == span
+            && cached.fetched_at.elapsed() < Duration::from_secs(service.interval as u64)
+        {
+            return Ok(Some(cached.answer.clone()));
+        }
+        let timeline = fetch.await?;
+        *cache = timeline.clone().map(|answer| CachedTimeline {
+            span,
+            fetched_at: Instant::now(),
+            answer,
+        });
+        Ok(timeline)
+    }
+
     async fn build(
         &self,
         view: ViewIn,
         extra: Extra,
-    ) -> Result<(view::Scene, Option<Vec<Listed>>), MonitorError> {
+    ) -> Result<(view::Scene, Option<Vec<Listed>>, Option<Value>), MonitorError> {
         let config = self.get("/api/config").await?;
+        let sensors = from(self.get("/api/sensors").await?)?;
+        let timeline = self.scene_timeline(extra.span.as_deref()).await?;
+        let ac = self.get("/api/ac").await.ok();
         let mut input = Input {
             config: from(config.clone())?,
-            sensors: from(self.get("/api/sensors").await?)?,
-            timeline: self
-                .get(&format!(
-                    "/api/timeline?range={}&points=96",
-                    span_param(extra.span.as_deref())
-                ))
-                .await
-                .ok()
-                .map(from)
-                .transpose()?,
-            // Without an air conditioner service there is nothing of it in
-            // the scene, whatever else the answer has.
-            ac: self
-                .get("/api/ac")
-                .await
-                .ok()
-                .map(from::<AcAnswer>)
+            sensors,
+            timeline,
+            ac: ac
+                .as_ref()
+                .map(|v| from::<AcAnswer>(v.clone()))
                 .transpose()?
                 .filter(|a| a.enabled),
             history: None,
@@ -875,13 +1061,77 @@ impl Monitor {
                 .map(from)
                 .transpose()?;
         }
-        Ok((view::scene(&input), all))
+        let controls = match ac {
+            Some(ac)
+                if extra.ac_controls
+                    && matches!(self.source, Source::Server { .. })
+                    && input.ac.is_some() =>
+            {
+                Some(self.with_ac_controls(ac, &config).await)
+            }
+            _ => None,
+        };
+        Ok((view::scene(&input), all, controls))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_app_timeline_reuses_the_range_until_it_changes_or_a_sensor_is_forgotten() {
+        use thermopro_core::model::Sample;
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("timeline.db");
+        let monitor = Monitor::local_with_app_scanner(None, db.to_str().unwrap().into()).unwrap();
+        let service = monitor.app_scanner_service().unwrap();
+        let mut reading = Sample {
+            sensor: "A1B2".into(),
+            ts: 60 * (thermopro_core::live::now() as i64 / 60 - 1),
+            temperature: 12.0,
+            humidity: 45.0,
+            battery: None,
+            rssi: None,
+        };
+        let first =
+            |answer: TimelineAnswer| answer.sensors["A1B2"][0]["temperature"].as_f64().unwrap();
+        monitor.rt.block_on(async {
+            service
+                .store
+                .put_samples(std::slice::from_ref(&reading))
+                .await
+                .unwrap();
+            assert_eq!(
+                first(monitor.scene_timeline(Some("all")).await.unwrap().unwrap()),
+                12.0
+            );
+
+            reading.temperature = 24.0;
+            service
+                .store
+                .put_samples(std::slice::from_ref(&reading))
+                .await
+                .unwrap();
+            assert_eq!(
+                first(monitor.scene_timeline(Some("all")).await.unwrap().unwrap()),
+                12.0
+            );
+            assert_eq!(
+                first(monitor.scene_timeline(Some("3600")).await.unwrap().unwrap()),
+                24.0
+            );
+        });
+
+        monitor.forget_sensor("A1B2".into()).unwrap();
+        let timeline = monitor
+            .rt
+            .block_on(monitor.scene_timeline(Some("3600")))
+            .unwrap()
+            .unwrap();
+        assert!(!timeline.sensors.contains_key("A1B2"));
+    }
 
     #[test]
     fn a_limit_keeps_the_chosen_and_the_placed() {

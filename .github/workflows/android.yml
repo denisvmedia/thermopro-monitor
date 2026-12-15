@@ -1,0 +1,342 @@
+name: Android APK
+
+on:
+  pull_request:
+    paths:
+      - android/**
+      - ffi/**
+      - core/**
+      - macos/scripts/licenses.py
+      - Cargo.*
+      - .github/workflows/android.yml
+  push:
+    branches: [main]
+    paths:
+      - android/**
+      - ffi/**
+      - core/**
+      - macos/scripts/licenses.py
+      - Cargo.*
+      - .github/workflows/android.yml
+  workflow_dispatch:
+    inputs:
+      sign_for_test:
+        description: Sign with the protected sideload test key from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # Shared runners can be rate-limited by the Maven Central CDN.
+      HEATPLAN_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> android/app/build/cargo
+          cache-on-failure: true
+      - name: Install host dependencies for UniFFI
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - name: Install pinned Android build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+      - name: Build and verify the debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
+      - name: Check APK signatures and 16 KB native library alignment
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          python3 android/scripts/check-apk.py "$apk"
+          mkdir -p android/app/build/outputs/artifact
+          cp "$apk" "android/app/build/outputs/artifact/HeatPlan-0.1.0-${HEATPLAN_ANDROID_VERSION_CODE}-debug.apk"
+      - name: Upload the sideloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: android/app/build/outputs/artifact/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the instrumented tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: android/app/build/outputs/apk/androidTest/debug/*-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Build a second APK with a higher version code
+        working-directory: android
+        run: |
+          HEATPLAN_ANDROID_VERSION_CODE="$((HEATPLAN_ANDROID_VERSION_CODE + 1))" \
+            ./gradlew --no-daemon :app:assembleDebug
+      - name: Upload the higher-version APK for the upgrade check
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-upgrade-input
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    name: Android ${{ matrix.layout }} smoke test
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [phone, tablet]
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-avd
+      HEATPLAN_EMULATOR_LAYOUT: ${{ matrix.layout }}
+      HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: /tmp/heatplan-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: /tmp/heatplan-tests
+      - uses: actions/download-artifact@v4
+        if: matrix.layout == 'phone'
+        with:
+          name: heatplan-android-upgrade-input
+          path: /tmp/heatplan-upgrade-input
+      - name: Install pinned APK signing tools
+        if: matrix.layout == 'phone'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign both upgrade test builds with a disposable key
+        if: matrix.layout == 'phone'
+        env:
+          TEST_APK_KEYSTORE_PASSWORD: disposable-test
+          TEST_APK_KEY_ALIAS: emulator
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 30 -storetype PKCS12 \
+            -keystore "$scratch/test.p12" -storepass:env TEST_APK_KEYSTORE_PASSWORD \
+            -alias "$TEST_APK_KEY_ALIAS" -dname 'CN=HeatPlan Emulator Upgrade Test'
+          keytool -exportcert -storetype PKCS12 -keystore "$scratch/test.p12" \
+            -storepass:env TEST_APK_KEYSTORE_PASSWORD -alias "$TEST_APK_KEY_ALIAS" -file "$scratch/test.der"
+          TEST_APK_CERT_SHA256=$(sha256sum "$scratch/test.der" | cut -d ' ' -f 1)
+          export TEST_APK_CERT_SHA256
+          mkdir /tmp/heatplan-upgrade
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-app/*.apk "$scratch/test.p12" /tmp/heatplan-upgrade/older.apk
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-upgrade-input/app-debug.apk "$scratch/test.p12" /tmp/heatplan-upgrade/newer.apk
+          bash android/scripts/sign-test-apk.sh /tmp/heatplan-tests/*.apk "$scratch/test.p12" /tmp/heatplan-upgrade/tests.apk
+          python3 android/scripts/check-apk.py /tmp/heatplan-upgrade/newer.apk
+      - name: Set up Android 16 emulator
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6 \
+            -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
+          if [[ "$HEATPLAN_EMULATOR_LAYOUT" == tablet ]]; then
+            config="$ANDROID_AVD_HOME/heatplan-smoke.avd/config.ini"
+            sed -i -E '/^(hw[.]lcd[.](width|height|density)|skin[.](name|path))=/d' "$config"
+            cat >> "$config" <<'EOF'
+          hw.lcd.width=1200
+          hw.lcd.height=1600
+          hw.lcd.density=160
+          skin.name=1200x1600
+          skin.path=_no_skin
+          EOF
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx heatplan-smoke
+      - name: Exercise the dashboard, Bluetooth collection, and local history
+        run: bash android/scripts/emulator-smoke.sh
+      - name: Upload smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-smoke-logs-${{ matrix.layout }}
+          path: /tmp/heatplan-smoke/*.log
+          if-no-files-found: ignore
+
+      - name: Upload screenshots of the example home
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-screenshots-${{ matrix.layout }}
+          path: /tmp/heatplan-smoke/screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+  bluetooth-permissions:
+    name: Android API ${{ matrix.api }} Bluetooth permissions
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 36]
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-avd
+      HEATPLAN_ANDROID_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: /tmp/heatplan-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: /tmp/heatplan-tests
+      - name: Set up Android emulator
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image="system-images;android-${HEATPLAN_ANDROID_API};google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$image"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            -n heatplan-smoke -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
+      - name: Exercise denial, grant, and relaunch after system revocation
+        run: bash android/scripts/emulator-smoke.sh --permissions
+      - name: Upload Bluetooth recovery logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-bluetooth-api-${{ matrix.api }}
+          path: /tmp/heatplan-smoke/*.log
+          if-no-files-found: ignore
+
+  play-screenshots:
+    name: Google Play tablet screenshots
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANDROID_AVD_HOME: /tmp/heatplan-play-avd
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: /tmp/heatplan-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-tests
+          path: /tmp/heatplan-tests
+      - name: Install Android 16 emulator
+        run: |
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Capture the example home
+        run: bash android/scripts/emulator-play-screenshots.sh
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-google-play-tablet-logs
+          path: /tmp/heatplan-play/*.log
+          if-no-files-found: ignore
+      - name: Upload Google Play screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-google-play-tablet
+          path: /tmp/heatplan-play/screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+  test-sign:
+    name: Sign a sideload APK with the test key
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_for_test
+    needs: [apk, emulator, bluetooth-permissions]
+    environment: android-test-apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install pinned APK signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: heatplan-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/heatplan-debug
+      - name: Sign and verify the test APK
+        env:
+          TEST_APK_KEYSTORE_BASE64: ${{ secrets.TEST_APK_KEYSTORE_BASE64 }}
+          TEST_APK_KEYSTORE_PASSWORD: ${{ secrets.TEST_APK_KEYSTORE_PASSWORD }}
+          TEST_APK_KEY_ALIAS: ${{ vars.TEST_APK_KEY_ALIAS }}
+          TEST_APK_CERT_SHA256: ${{ vars.TEST_APK_CERT_SHA256 }}
+        run: |
+          : "${TEST_APK_KEYSTORE_BASE64:?Missing test keystore}"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          printf '%s' "$TEST_APK_KEYSTORE_BASE64" | base64 --decode > "$scratch/test.p12"
+          unset TEST_APK_KEYSTORE_BASE64
+
+          inputs=("$RUNNER_TEMP/heatplan-debug/"*-debug.apk)
+          [[ "${#inputs[@]}" -eq 1 && -f "${inputs[0]}" ]]
+          name=$(basename "${inputs[0]}" -debug.apk)
+          mkdir -p "$RUNNER_TEMP/heatplan-test"
+          output="$RUNNER_TEMP/heatplan-test/$name-test.apk"
+          bash android/scripts/sign-test-apk.sh "${inputs[0]}" "$scratch/test.p12" "$output"
+          python3 android/scripts/check-apk.py "$output"
+      - name: Upload the APK for in-place test updates
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-android-test-${{ github.run_number }}
+          path: ${{ runner.temp }}/heatplan-test/*.apk
+          if-no-files-found: error
+          retention-days: 30

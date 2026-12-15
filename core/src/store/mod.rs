@@ -321,16 +321,43 @@ pub(crate) fn history_sql(dollar: bool) -> String {
     )
 }
 
-pub(crate) const LATEST_SQL: &str =
-    "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi,
-     CASE WHEN s.source = 'live' THEN s.observed_at
-          WHEN s.source = 'device_history' THEN
-              (SELECT COALESCE(p.observed_at, CAST(p.ts AS DOUBLE PRECISION)) FROM samples p
-               WHERE p.sensor = s.sensor AND (p.source = 'live' OR p.source IS NULL)
-               ORDER BY p.ts DESC LIMIT 1)
-          ELSE CAST(s.ts AS DOUBLE PRECISION) END
-     FROM samples s JOIN (SELECT sensor, max(ts) AS ts FROM samples GROUP BY sensor) l
-     ON s.sensor = l.sensor AND s.ts = l.ts ORDER BY s.sensor";
+macro_rules! select_latest {
+    ($prefix:literal, $source:literal) => {
+        concat!(
+            $prefix,
+            "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi,
+             CASE WHEN s.source = 'live' THEN s.observed_at
+                  WHEN s.source = 'device_history' THEN
+                      (SELECT COALESCE(p.observed_at, CAST(p.ts AS DOUBLE PRECISION)) FROM samples p
+                       WHERE p.sensor = s.sensor AND (p.source = 'live' OR p.source IS NULL)
+                       ORDER BY p.ts DESC LIMIT 1)
+                  ELSE CAST(s.ts AS DOUBLE PRECISION) END ",
+            $source,
+            " ORDER BY s.sensor",
+        )
+    };
+}
+
+#[cfg(any(feature = "postgres", feature = "duckdb"))]
+pub(crate) const LATEST_SQL: &str = select_latest!(
+    "",
+    "FROM samples s JOIN (SELECT sensor, max(ts) AS ts FROM samples GROUP BY sensor) l
+     ON s.sensor = l.sensor AND s.ts = l.ts"
+);
+
+// Walk the (sensor, ts) index by sensor, then seek to each sensor's last timestamp.
+// Archived samples can exist without a corresponding row in the sensors table.
+const SQLITE_LATEST_SQL: &str = select_latest!(
+    "WITH RECURSIVE sensor_ids(sensor) AS (
+         SELECT min(sensor) FROM samples
+         UNION ALL
+         SELECT (SELECT min(next.sensor) FROM samples next WHERE next.sensor > sensor_ids.sensor)
+         FROM sensor_ids WHERE sensor_ids.sensor IS NOT NULL
+     ) ",
+    "FROM sensor_ids JOIN samples s ON s.sensor = sensor_ids.sensor
+         AND s.ts = (SELECT max(newest.ts) FROM samples newest WHERE newest.sensor = sensor_ids.sensor)
+     WHERE sensor_ids.sensor IS NOT NULL"
+);
 
 #[cfg(test)]
 pub(crate) mod tests {

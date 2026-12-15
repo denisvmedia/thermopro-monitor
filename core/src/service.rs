@@ -32,7 +32,7 @@ pub struct Options {
     pub config: Config,
     /// Record only the sensors in the config.
     pub known_only: bool,
-    /// "local", "none", or the URL of another instance's metrics port.
+    /// "local", "external" for app-owned scanning, "none", or a metrics URL.
     pub scanner: String,
     pub adapter: Option<String>,
     /// Skip automatic history reads from thermometers on the local radio.
@@ -268,11 +268,11 @@ impl Service {
                 }
                 tokio::spawn(scanner::run(svc.live.clone(), o.adapter, recovery));
             }
-            "none" => {}
+            "external" | "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {
                 tokio::spawn(remote::run(svc.live.clone(), url.to_string()));
             }
-            other => bail!("--scanner must be local, none or a URL, not {other:?}"),
+            other => bail!("--scanner must be local, external, none or a URL, not {other:?}"),
         }
         tokio::spawn(crate::aircon::run(svc.aircon.clone()));
         if o.database_url != "none" {
@@ -284,12 +284,16 @@ impl Service {
     /// The example flat with made-up readings, all in memory. `offset` is
     /// the local time's, in seconds east of UTC.
     pub async fn demo(offset: i64) -> anyhow::Result<Arc<Self>> {
-        let config = crate::demo::config()?;
+        Self::demo_with_config(offset, crate::demo::config()?).await
+    }
+
+    /// Run the example readings on an edited example plan in memory.
+    pub async fn demo_with_config(offset: i64, config: Config) -> anyhow::Result<Arc<Self>> {
         let store = Arc::new(Store::open("sqlite::memory:").await?);
         store
             .put_samples(&crate::demo::samples(now() as i64, offset))
             .await?;
-        let live = Live::new(config.names(), false);
+        let live = Live::ignoring(config.names(), false, config.ignored.clone());
         tokio::spawn(crate::demo::run(live.clone(), offset));
         Ok(Service::new(live, store, config, Aircon::new(None), 60))
     }

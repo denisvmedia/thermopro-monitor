@@ -45,10 +45,15 @@ done
 adb shell input keyevent 82
 adb install /tmp/heatplan-app/*.apk
 adb install /tmp/heatplan-tests/*.apk
+result=0
 adb shell am instrument -w -e class "$app.PlayScreenshotsTest" -e heatplanPlayTablet true \
-    "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$logs/instrumentation.log"
-grep -Eq '^OK \(1 test\)' "$logs/instrumentation.log"
+    "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$logs/instrumentation.log" || result=1
+grep -Eq '^OK \(1 test\)' "$logs/instrumentation.log" || result=1
 for image in tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png; do
-    adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$image"
-    [[ "$(file -b --mime-type "$logs/screenshots/$image")" == image/png ]]
+    if ! adb exec-out run-as "$app" cat "files/$image" > "$logs/screenshots/$image" ||
+        [[ "$(file -b --mime-type "$logs/screenshots/$image")" != image/png ]]; then
+        rm -f "$logs/screenshots/$image"
+        result=1
+    fi
 done
+exit "$result"

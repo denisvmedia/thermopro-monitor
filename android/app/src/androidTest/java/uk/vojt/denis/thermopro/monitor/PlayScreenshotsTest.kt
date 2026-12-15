@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -65,9 +66,11 @@ class PlayScreenshotsTest {
             app.onAllNodes(hasText("80%")).fetchSemanticsNodes().isNotEmpty()
         }
         bedroomRow.performClick().assertIsSelected()
+        waitForSensorDetails("C3D4")
         capture("tablet-humidity.png")
 
         kitchenRow.performClick().assertIsSelected()
+        waitForSensorDetails("9C0D")
         app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
         app.onNodeWithText("Kitchen history").assertIsDisplayed()
         waitFor(history)
@@ -107,6 +110,8 @@ class PlayScreenshotsTest {
             assertEquals(zoomedPeriod, period())
         }
         kitchenRow.assertIsDisplayed().assertIsSelected()
+        waitFor(history)
+        assertEquals(zoomedPeriod, period())
 
         app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
         waitFor("Plan drawing")
@@ -150,6 +155,12 @@ class PlayScreenshotsTest {
     private fun waitFor(description: String) {
         app.waitUntil(20_000) {
             app.onAllNodesWithContentDescription(description, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForSensorDetails(id: String) {
+        app.waitUntil(20_000) {
+            app.onAllNodesWithText("$id · ", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

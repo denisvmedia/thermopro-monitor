@@ -173,10 +173,10 @@ jobs:
             config="$ANDROID_AVD_HOME/heatplan-smoke.avd/config.ini"
             sed -i -E '/^(hw[.]lcd[.](width|height|density)|skin[.](name|path))=/d' "$config"
             cat >> "$config" <<'EOF'
-          hw.lcd.width=1800
-          hw.lcd.height=2400
-          hw.lcd.density=240
-          skin.name=1800x2400
+          hw.lcd.width=1200
+          hw.lcd.height=1600
+          hw.lcd.density=160
+          skin.name=1200x1600
           skin.path=_no_skin
           EOF
           fi
@@ -284,11 +284,12 @@ jobs:
           path: /tmp/heatplan-play/*.log
           if-no-files-found: ignore
       - name: Upload Google Play screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: heatplan-google-play-tablet
           path: /tmp/heatplan-play/screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30
 
   test-sign:

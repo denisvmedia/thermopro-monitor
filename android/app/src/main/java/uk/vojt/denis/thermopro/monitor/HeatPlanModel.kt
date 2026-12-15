@@ -135,8 +135,11 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     }
 
     fun importPlan(uri: Uri) {
-        if (state.value.source == DataSource.Server) return
-        changeSource(DataSource.Bluetooth) {
+        if (state.value.source == DataSource.Server || state.value.dataBusy) return
+        updates.update { it.copy(fileMessage = null) }
+        changeSource(DataSource.Bluetooth, onResult = { error ->
+            if (error == null) updates.update { it.copy(fileMessage = "Plan imported.") }
+        }) {
             val resolver = getApplication<Application>().contentResolver
             val bytes = requireNotNull(resolver.openInputStream(uri)) { "Could not open the plan." }.use { input ->
                 val output = ByteArrayOutputStream()

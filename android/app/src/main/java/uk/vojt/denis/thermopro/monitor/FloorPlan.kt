@@ -95,7 +95,7 @@ internal fun sceneColor(value: String): Color {
 @Composable
 internal fun FloorPlan(
     scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier,
-    maxStageHeight: Dp, fillStage: Boolean, openAir: (String) -> Unit,
+    maxStageHeight: Dp, fillStage: Boolean, openAir: (String) -> Unit, serverUnavailable: Boolean = false,
 ) {
     val box = scene.optJSONArray("view_box") ?: return
     val planWidth = max(1f, box.optDouble(2, 1.0).toFloat())
@@ -305,7 +305,7 @@ internal fun FloorPlan(
                 val id = pin.optString("sensor")
                 val chosen = selection == id || selection == pin.optString("room") ||
                     (selection == null && rooms.any { it.optBoolean("selected") && it.optString("id") == pin.optString("room") })
-                val stale = pin.optBoolean("stale")
+                val stale = serverUnavailable || pin.optBoolean("stale")
                 val badgeWidth = (56 * unitDp).coerceIn(42f, 76f).dp
                 val badgeHeight = (28 * unitDp).coerceIn(24f, 38f).dp
                 val shape = RoundedCornerShape((9 * unitDp).coerceIn(6f, 11f).dp)
@@ -321,6 +321,7 @@ internal fun FloorPlan(
                     .clickable(onClickLabel = "Show thermometer details") { select(id) }
                     .semantics {
                         contentDescription = pin.optString("title")
+                        if (serverUnavailable) stateDescription = "Last received"
                         selected = chosen
                     }) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,

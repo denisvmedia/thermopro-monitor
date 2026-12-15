@@ -136,3 +136,11 @@ jobs:
           path: /tmp/heatplan-smoke/screenshots/*.png
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Upload Google Play screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: heatplan-google-play-screenshots
+          path: /tmp/heatplan-smoke/play-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30

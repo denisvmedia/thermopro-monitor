@@ -91,6 +91,10 @@ humidity, and water in air at the same time. Pinch to zoom and drag sideways to
 move through time. **Open chart** gives the plot more space and preserves the
 position and cursor when you close it.
 
+With TalkBack, focus the chart and open its actions menu to read the latest,
+previous, or next available sample. Use **Show earlier times** or **Show later
+times** to move the visible period.
+
 The **Inside average** timeline controls the readings shown on the floor plan.
 Choose its period, then tap the line or move the slider to select a time.
 **Play** replays the period and **Now** returns the plan to live readings.
@@ -103,7 +107,9 @@ The shared Rust parser validates the file before Bluetooth mode opens it.
 
 On a phone, the selected thermometer's readings and history are below the
 floor plan. Tap a room or sensor on the plan, or choose **Thermometers** to
-open the sensor list. Tablets can show the plan and readings side by side.
+open the sensor list. Wide tablets can show the sensor list, plan, and readings
+side by side. With TalkBack, the **Floor plan** actions include zoom, movement,
+and fitting the whole plan on screen.
 
 Choose **Edit plan** next to the map layers on a local or example dashboard. Use **Draw room** or
 **Draw walls**, tap the corners in order, and finish the shape. **Select** lets

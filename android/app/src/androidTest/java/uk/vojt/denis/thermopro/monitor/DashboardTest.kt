@@ -3,6 +3,7 @@ package uk.vojt.denis.thermopro.monitor
 import android.app.UiAutomation
 import android.content.res.Configuration
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -17,10 +18,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +45,7 @@ class DashboardTest {
         app.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun examplePlanSwitchesLayerAndRetainsItAfterRotation() {
         check(device.setRotation(UiAutomation.ROTATION_FREEZE_0))
@@ -59,6 +63,17 @@ class DashboardTest {
         }
         app.onAllNodesWithContentDescription("Floor plan history time")[0].assertIsDisplayed()
         app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
+        val plan = app.onNodeWithContentDescription("Floor plan")
+        fun planZoom() = plan.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("Zoom 100%", planZoom())
+        plan.performCustomAccessibilityActionWithLabel("Zoom in on plan")
+        assertEquals("Zoom 150%", planZoom())
+        val kitchen = app.onNodeWithContentDescription("Kitchen (9C0D)", substring = true)
+        val xBeforePan = kitchen.fetchSemanticsNode().positionInRoot.x
+        plan.performCustomAccessibilityActionWithLabel("Move plan right")
+        assertTrue(kitchen.fetchSemanticsNode().positionInRoot.x > xBeforePan)
+        plan.performCustomAccessibilityActionWithLabel("Fit plan")
+        assertEquals("Zoom 100%", planZoom())
         val timeline = app.onAllNodesWithContentDescription("Floor plan history time")[0]
         timeline.performTouchInput { click(center) }
         val progress = timeline.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]

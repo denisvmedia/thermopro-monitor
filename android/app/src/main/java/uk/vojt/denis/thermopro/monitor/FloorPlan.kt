@@ -50,8 +50,12 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -66,6 +70,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+private const val MaxPlanZoom = 5f
 
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull(::optJSONObject)
 internal fun JSONArray.point() = Offset(optDouble(0, 0.0).toFloat(), optDouble(1, 0.0).toFloat())
@@ -117,15 +123,23 @@ internal fun FloorPlan(
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var panX by rememberSaveable { mutableFloatStateOf(0f) }
     var panY by rememberSaveable { mutableFloatStateOf(0f) }
-    val transform = rememberTransformableState { zoomChange, pan, _ ->
-        zoom = (zoom * zoomChange).coerceIn(1f, 5f)
+    fun fitPlan() {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+    }
+
+    fun movePlan(targetZoom: Float, pan: Offset = Offset.Zero) {
+        zoom = targetZoom.coerceIn(1f, MaxPlanZoom)
         if (zoom == 1f) {
-            panX = 0f
-            panY = 0f
+            fitPlan()
         } else {
             panX += pan.x
             panY += pan.y
         }
+    }
+    val transform = rememberTransformableState { zoomChange, pan, _ ->
+        movePlan(zoom * zoomChange, pan)
     }
     val wall = Color(0xff0b121b)
     val emptyRoom = MaterialTheme.colorScheme.surfaceVariant
@@ -161,7 +175,36 @@ internal fun FloorPlan(
             }
             val origin = position(box.point())
             Canvas(
-                Modifier.fillMaxSize().pointerInput(rooms, center, scale) {
+                Modifier.fillMaxSize().semantics {
+                    contentDescription = "Floor plan"
+                    stateDescription = "Zoom ${(zoom * 100).roundToInt()}%"
+                    customActions = buildList {
+                        if (zoom < MaxPlanZoom) add(CustomAccessibilityAction("Zoom in on plan") {
+                            movePlan(zoom * 1.5f)
+                            true
+                        })
+                        if (zoom > 1f) {
+                            add(CustomAccessibilityAction("Zoom out on plan") {
+                                movePlan(zoom / 1.5f)
+                                true
+                            })
+                            add(CustomAccessibilityAction("Fit plan") {
+                                fitPlan()
+                                true
+                            })
+                            val moves = listOf(
+                                "Move plan left" to Offset(-width / 5, 0f),
+                                "Move plan right" to Offset(width / 5, 0f),
+                                "Move plan up" to Offset(0f, -height / 5),
+                                "Move plan down" to Offset(0f, height / 5),
+                            )
+                            for ((label, offset) in moves) add(CustomAccessibilityAction(label) {
+                                movePlan(zoom, offset)
+                                true
+                            })
+                        }
+                    }
+                }.pointerInput(rooms, center, scale) {
                     detectTapGestures { tap ->
                         val point = planCenter + (tap - center) / scale
                         rooms.firstOrNull { inside(point, it.optJSONArray("points")?.points().orEmpty()) }
@@ -210,7 +253,8 @@ internal fun FloorPlan(
                         val size = if (room.optBoolean("small")) (7 * unitDp).coerceIn(7f, 11f)
                             else (9 * unitDp).coerceIn(8f, 14f)
                         Text(room.optString("name"),
-                            Modifier.rotate(room.optDouble("label_angle", 0.0).toFloat()).clickable { select(id) },
+                            Modifier.rotate(room.optDouble("label_angle", 0.0).toFloat())
+                                .clickable(onClickLabel = "Show room details") { select(id) },
                             color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -271,7 +315,11 @@ internal fun FloorPlan(
                     IntOffset((anchor.x - badgeWidth.toPx() / 2).roundToInt(),
                         (anchor.y - badgeHeight.toPx() / 2).roundToInt())
                 }.size(badgeWidth, badgeHeight).clip(shape).background(background)
-                    .clickable { select(id) }.semantics { contentDescription = pin.optString("title") }) {
+                    .clickable(onClickLabel = "Show thermometer details") { select(id) }
+                    .semantics {
+                        contentDescription = pin.optString("title")
+                        selected = chosen
+                    }) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center) {
                         Canvas(Modifier.size(5.dp)) { drawCircle(sceneColor(pin.optString("dot"))) }
@@ -293,7 +341,7 @@ internal fun FloorPlan(
                 }
             }
             if (zoom > 1f) TextButton(
-                onClick = { zoom = 1f; panX = 0f; panY = 0f },
+                onClick = ::fitPlan,
                 modifier = Modifier.align(Alignment.TopEnd),
             ) { Text("Fit plan") }
         }

@@ -59,9 +59,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -102,6 +104,10 @@ private class HistoryPlot(private val data: JSONObject) {
     val humidityLow = data.optDouble("hl")
     val humidityHigh = data.optDouble("hh")
     val waterRange = data.optString("water_range")
+    val readingTimes = temperature.indices.mapNotNull { slot ->
+        if (temperature[slot] == null && humidity.getOrNull(slot) == null && grams.getOrNull(slot) == null) null
+        else span.at(slot.toDouble() / temperature.lastIndex.coerceAtLeast(1)).roundToLong()
+    }
 
     fun slot(at: Long): Int? {
         if (at !in span.from..span.to || temperature.isEmpty()) return null
@@ -321,6 +327,9 @@ private fun Plot(
     val onInspect by rememberUpdatedState(inspect)
     val guide = MaterialTheme.colorScheme.outlineVariant
     val cursorColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val visibleTimes = visible.from..visible.to
+    val selectedTime = cursor?.takeIf { it in visibleTimes }
+    val readings = remember(data, visible) { data?.readingTimes.orEmpty().filter { it in visibleTimes } }
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (data != null) {
             val high = if (fahrenheit) data.temperatureHigh * 1.8 + 32 else data.temperatureHigh
@@ -332,12 +341,29 @@ private fun Plot(
                 .semantics {
                     contentDescription = "Temperature and humidity history"
                     stateDescription = "${timeText(visible.from.toDouble())} to ${timeText(visible.to.toDouble())}"
-                    customActions = listOf(-1 to "Earlier on chart", 1 to "Later on chart").map { (direction, label) ->
-                        CustomAccessibilityAction(label) {
-                            val current = cursor ?: visible.from
-                            val step = (visible.length / 20).coerceAtLeast(1)
-                            inspect((current + direction * step).coerceIn(visible.from, visible.to))
-                            true
+                    customActions = buildList {
+                        val latest = readings.lastOrNull()
+                        val previous = selectedTime?.let { time -> readings.lastOrNull { it < time } }
+                        val next = selectedTime?.let { time -> readings.firstOrNull { it > time } }
+                        val readingActions = listOf(
+                            "Latest reading" to latest?.takeUnless { it == selectedTime },
+                            "Previous reading" to previous,
+                            "Next reading" to next,
+                        )
+                        for ((label, time) in readingActions) if (time != null) {
+                            add(CustomAccessibilityAction(label) {
+                                inspect(time)
+                                true
+                            })
+                        }
+                        val bounds = historyBounds()
+                        val panActions = listOf("Show earlier times" to .75, "Show later times" to -.75)
+                        for ((label, pan) in panActions) {
+                            val span = visible.transform(.5, pan, 1.0, bounds)
+                            if (span != visible) add(CustomAccessibilityAction(label) {
+                                commit(span)
+                                true
+                            })
                         }
                     }
                 }
@@ -357,8 +383,8 @@ private fun Plot(
                     drawSeries(data.humidityLine, data.humidityLow, data.humidityHigh, colors.humidity, left = left, right = right)
                     drawSeries(data.waterLine, data.humidityLow, data.humidityHigh, colors.water, dashed = true, left = left, right = right)
                 }
-                if (cursor != null && cursor in visible.from..visible.to) {
-                    val x = (visible.fraction(cursor.toDouble()) * size.width).toFloat()
+                if (selectedTime != null) {
+                    val x = (visible.fraction(selectedTime.toDouble()) * size.width).toFloat()
                     drawLine(cursorColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
                 }
             }
@@ -369,19 +395,24 @@ private fun Plot(
         Text(timeText(visible.from.toDouble()), style = MaterialTheme.typography.labelSmall)
         Text(timeText(visible.to.toDouble()), style = MaterialTheme.typography.labelSmall)
     }
-    if (cursor != null && cursor in visible.from..visible.to) {
-        Text(timeText(cursor.toDouble()), style = MaterialTheme.typography.labelMedium)
-    }
-    val slot = cursor?.takeIf { it in visible.from..visible.to }?.let { data?.slot(it) }
-    if (cursor != null && cursor in visible.from..visible.to) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (selectedTime != null) {
+        val slot = data?.slot(selectedTime)
         val temperature = slot?.let { data?.temperature?.getOrNull(it) }?.let { celsius ->
             if (fahrenheit) reading(celsius * 1.8 + 32, "°F") else reading(celsius, "°C")
         }
         val humidity = slot?.let { data?.humidity?.getOrNull(it) }?.let { reading(it, "%") }
         val grams = slot?.let { data?.grams?.getOrNull(it) }?.let { reading(it, " g/m³") }
-        Text("Temperature ${temperature ?: "–"}", color = colors.temperature, style = MaterialTheme.typography.labelSmall)
-        Text("Humidity ${humidity ?: "–"}", color = colors.humidity, style = MaterialTheme.typography.labelSmall)
-        Text("Water in air ${grams ?: "–"}", color = colors.water, style = MaterialTheme.typography.labelSmall)
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(timeText(selectedTime.toDouble()), style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Temperature ${temperature ?: "–"}", color = colors.temperature,
+                    style = MaterialTheme.typography.labelSmall)
+                Text("Humidity ${humidity ?: "–"}", color = colors.humidity,
+                    style = MaterialTheme.typography.labelSmall)
+                Text("Water in air ${grams ?: "–"}", color = colors.water,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
     data?.waterRange?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
 }

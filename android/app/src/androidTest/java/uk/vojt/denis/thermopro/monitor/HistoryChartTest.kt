@@ -1,7 +1,10 @@
 package uk.vojt.denis.thermopro.monitor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -13,12 +16,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -68,5 +73,32 @@ class HistoryChartTest {
         app.onNodeWithText("Choose dates…").performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun historyActionsReadActualSamplesAndMoveThroughTime() {
+        app.onNodeWithText("Explore the example home").performClick()
+        val chartLabel = "Temperature and humidity history"
+        app.waitUntil(20_000) { app.onAllNodesWithContentDescription(chartLabel).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithContentDescription("Open chart").performScrollTo().performClick()
+        val chart = app.onNodeWithContentDescription(chartLabel)
+        val cursor = app.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        fun reading() = cursor.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        fun period() = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+        chart.performCustomAccessibilityActionWithLabel("Latest reading")
+        val latest = reading()
+        assertTrue(latest.any { it.startsWith("Temperature ") && it.endsWith("°C") })
+        assertTrue(latest.any { it.startsWith("Humidity ") && it.endsWith("%") })
+        assertTrue(latest.any { it.startsWith("Water in air ") && it.endsWith("g/m³") })
+        chart.performCustomAccessibilityActionWithLabel("Previous reading")
+        assertNotEquals(latest.first(), reading().first())
+        chart.performCustomAccessibilityActionWithLabel("Next reading")
+        assertEquals(latest, reading())
+
+        val initialPeriod = period()
+        chart.performCustomAccessibilityActionWithLabel("Show earlier times")
+        assertNotEquals(initialPeriod, period())
     }
 }

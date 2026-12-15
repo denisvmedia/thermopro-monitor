@@ -4,10 +4,13 @@ set -euo pipefail
 logs=/tmp/heatplan-smoke
 mkdir -p "$logs" "$logs/screenshots"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+beacon_port=12345
+beacon_pid=
 "$ANDROID_HOME/emulator/emulator" -avd heatplan-smoke -no-window -no-snapshot \
-  -no-audio -no-boot-anim -gpu swiftshader_indirect >"$logs/emulator.log" 2>&1 &
+  -no-audio -no-boot-anim -gpu swiftshader_indirect -netsim-args="--hci-port $beacon_port" >"$logs/emulator.log" 2>&1 &
 emulator_pid=$!
 trap '
+  if [[ -n "$beacon_pid" ]]; then kill "$beacon_pid" 2>/dev/null || true; fi
   timeout 10 adb logcat -d -t 350 > "$logs/logcat.log" 2>&1 || true
   adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
 ' EXIT
@@ -26,13 +29,16 @@ adb shell input keyevent 82
 adb install /tmp/heatplan-app/*.apk
 adb install /tmp/heatplan-tests/*.apk
 
-# Exercise the actual Android BLE callback with a synthetic ThermoPro frame.
-netsim_cli="${ANDROID_HOME}/emulator/netsim-cli"
-if [[ ! -x "$netsim_cli" ]]; then
-  netsim_cli="${ANDROID_HOME}/emulator/netsim"
-fi
-"$netsim_cli" beacon create ble 'TP358S (B634)' thermometer --address 02:34:56:78:B6:34 \
-  --include-device-name --manufacturer-data c21c004c221b01
+# Exercise the Android BLE callback with a synthetic frame over the emulator's HCI port.
+python3 android/scripts/thermometer-beacon.py "$beacon_port" >"$logs/beacon.log" 2>&1 &
+beacon_pid=$!
+for _ in $(seq 1 40); do
+  grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log" && break
+  kill -0 "$beacon_pid" 2>/dev/null || break
+  sleep 1
+done
+cat "$logs/beacon.log"
+grep -Fxq 'Virtual thermometer advertising' "$logs/beacon.log"
 adb shell cmd bluetooth_manager enable
 
 run_tests() {

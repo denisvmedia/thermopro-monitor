@@ -82,6 +82,7 @@ class BackgroundCollectionTest {
             assertEquals(stoppedAt, readingTime(collector))
         } finally {
             shell("input keyevent KEYCODE_WAKEUP")
+            shell("wm dismiss-keyguard")
             instrumentation.runOnMainSync {
                 collector.stopBackground()
                 collector.selectLocal(false)

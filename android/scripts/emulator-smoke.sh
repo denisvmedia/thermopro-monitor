@@ -78,13 +78,12 @@ run_tests() {
   return "$result"
 }
 
+screen=${HEATPLAN_EMULATOR_LAYOUT:-phone}
 result=0
-run_tests phone || result=1
-adb shell pm clear "$app"
-adb shell wm size 1800x2400
-adb shell wm density 240
-run_tests tablet || result=1
-bash android/scripts/emulator-apk-upgrade.sh \
-  /tmp/heatplan-upgrade/older.apk /tmp/heatplan-upgrade/newer.apk /tmp/heatplan-upgrade/tests.apk \
-  2>&1 | tee "$logs/upgrade.log" || result=1
+run_tests "$screen" || result=1
+if [[ "$screen" == phone ]]; then
+  bash android/scripts/emulator-apk-upgrade.sh \
+    /tmp/heatplan-upgrade/older.apk /tmp/heatplan-upgrade/newer.apk /tmp/heatplan-upgrade/tests.apk \
+    2>&1 | tee "$logs/upgrade.log" || result=1
+fi
 exit "$result"

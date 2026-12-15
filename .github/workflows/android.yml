@@ -104,12 +104,17 @@ jobs:
           retention-days: 7
 
   emulator:
-    name: Android phone and tablet smoke test
+    name: Android ${{ matrix.layout }} smoke test
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [phone, tablet]
     env:
       ANDROID_AVD_HOME: /tmp/heatplan-avd
+      HEATPLAN_EMULATOR_LAYOUT: ${{ matrix.layout }}
       HEATPLAN_ANDROID_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
@@ -128,12 +133,15 @@ jobs:
           name: heatplan-android-tests
           path: /tmp/heatplan-tests
       - uses: actions/download-artifact@v4
+        if: matrix.layout == 'phone'
         with:
           name: heatplan-android-upgrade-input
           path: /tmp/heatplan-upgrade-input
       - name: Install pinned APK signing tools
+        if: matrix.layout == 'phone'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
       - name: Sign both upgrade test builds with a disposable key
+        if: matrix.layout == 'phone'
         env:
           TEST_APK_KEYSTORE_PASSWORD: disposable-test
           TEST_APK_KEY_ALIAS: emulator
@@ -161,14 +169,25 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             -n heatplan-smoke -k "system-images;android-36;google_apis;x86_64" -d pixel_6 \
             -p "$ANDROID_AVD_HOME/heatplan-smoke.avd" -f
+          if [[ "$HEATPLAN_EMULATOR_LAYOUT" == tablet ]]; then
+            config="$ANDROID_AVD_HOME/heatplan-smoke.avd/config.ini"
+            sed -i -E '/^(hw[.]lcd[.](width|height|density)|skin[.](name|path))=/d' "$config"
+            cat >> "$config" <<'EOF'
+          hw.lcd.width=1800
+          hw.lcd.height=2400
+          hw.lcd.density=240
+          skin.name=1800x2400
+          skin.path=_no_skin
+          EOF
+          fi
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx heatplan-smoke
-      - name: Exercise phone and tablet layouts and verify an in-place APK upgrade
+      - name: Exercise the dashboard, Bluetooth collection, and local history
         run: bash android/scripts/emulator-smoke.sh
       - name: Upload smoke test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: heatplan-android-smoke-logs
+          name: heatplan-android-smoke-logs-${{ matrix.layout }}
           path: /tmp/heatplan-smoke/*.log
           if-no-files-found: ignore
 
@@ -176,7 +195,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: heatplan-android-screenshots
+          name: heatplan-android-screenshots-${{ matrix.layout }}
           path: /tmp/heatplan-smoke/screenshots/*.png
           if-no-files-found: ignore
           retention-days: 30

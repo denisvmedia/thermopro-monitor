@@ -3,12 +3,18 @@ package uk.vojt.denis.thermopro.monitor
 import android.app.UiAutomation
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -60,7 +66,7 @@ class PlayScreenshotsTest {
         } else {
             app.onNodeWithText("Open chart").performScrollTo().performClick()
             waitFor(history)
-            capture("tablet-history.png", phone)
+            capture("tablet-history.png", phone, app.onNode(isDialog()))
             app.onNodeWithText("Done").performClick()
             app.onNodeWithContentDescription("Edit plan").performScrollTo().performClick()
             waitFor("Plan drawing")
@@ -74,21 +80,26 @@ class PlayScreenshotsTest {
         }
     }
 
-    private fun capture(name: String, phone: Boolean) {
-        app.waitForIdle()
-        val image = checkNotNull(device.takeScreenshot())
+    private fun capture(name: String, phone: Boolean, node: SemanticsNodeInteraction = app.onRoot()) {
+        val image = node.captureToImage().asAndroidBitmap()
         val width = if (phone) 1080 else 3200
         val height = if (phone) 1920 else 1800
-        check(image.width == width && image.height == height) {
-            "Expected ${width}×${height}, got ${image.width}×${image.height}."
+        check(image.width == width && image.height in (height * 9 / 10)..height) {
+            "Expected a full-width capture at ${width}×${height}, got ${image.width}×${image.height}."
         }
+        val framed = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            image.setHasAlpha(false)
+            // A dialog starts inside the system bars. Keep its pixels at native size.
+            Canvas(framed).apply {
+                drawColor(image.getPixel(0, 0) or 0xff000000.toInt())
+                drawBitmap(image, 0f, (height - image.height) / 2f, null)
+            }
+            framed.setHasAlpha(false)
             File(app.activity.filesDir, name).outputStream().use {
-                check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                check(framed.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally {
-            image.recycle()
+            framed.recycle()
         }
     }
 }

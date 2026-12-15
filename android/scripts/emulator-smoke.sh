@@ -2,7 +2,7 @@
 set -euo pipefail
 
 logs=/tmp/heatplan-smoke
-mkdir -p "$logs" "$logs/screenshots" "$logs/play-screenshots"
+mkdir -p "$logs" "$logs/screenshots"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 app=uk.vojt.denis.thermopro.monitor
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
@@ -66,28 +66,10 @@ run_tests() {
   return "$result"
 }
 
-run_play_screenshots() {
-  local layout=$1 size=$2 density=$3
-  shift 3
-  adb shell pm clear "$app" || return 1
-  adb shell wm size "$size" || return 1
-  adb shell wm density "$density" || return 1
-  adb shell am instrument -w -e class "$app.PlayScreenshotsTest" -e heatplanPlayLayout "$layout" "$runner" |
-    tee "$logs/play-$layout.log" || return 1
-  grep -Eq '^OK \(1 test\)' "$logs/play-$layout.log" || return 1
-  local image
-  for image in "$@"; do
-    adb exec-out run-as "$app" cat "files/$image" > "$logs/play-screenshots/$image" || return 1
-    [[ "$(file -b --mime-type "$logs/play-screenshots/$image")" == image/png ]] || return 1
-  done
-}
-
 result=0
 run_tests phone || result=1
 adb shell pm clear "$app"
 adb shell wm size 1800x2400
 adb shell wm density 240
 run_tests tablet || result=1
-run_play_screenshots phone 1080x1920 360 phone-plan.png phone-history.png || result=1
-run_play_screenshots tablet 1800x3200 400 tablet-plan.png tablet-humidity.png tablet-history.png tablet-editor.png || result=1
 exit "$result"

@@ -34,9 +34,9 @@ HeatPlan is an independent app. ThermoPro is a trademark of its owner.
 ## Graphics and reviews
 
 The [Android APK workflow](https://github.com/denisvmedia/thermopro-monitor/actions/workflows/android.yml)
-captures the example home with synthetic readings in the
-`heatplan-google-play-screenshots` artifact. It includes two 1080 × 1920
-phone captures and four 3200 × 1800 tablet captures.
+captures the example home with synthetic readings. Download
+`heatplan-google-play-phone` for two 1080 × 1920 captures and
+`heatplan-google-play-tablet` for four 3200 × 1800 captures.
 The [512 × 512 icon](android-play-assets/icon.png) and
 [1024 × 500 feature graphic](android-play-assets/feature-graphic.png) are
 formatted for the store.
@@ -64,7 +64,7 @@ The app's data paths inform the Play Console answers.
 
 | App behavior | Details for the form |
 | --- | --- |
-| Local Bluetooth and storage | Thermometer identity, readings, battery level, and signal go to private SQLite. Floor plans, room and sensor names, and imported tracing images stay in app storage. Android device backup is disabled. |
+| Local Bluetooth and storage | Thermometer identity, readings, battery level, and signal go to private SQLite. Floor plans, room and sensor names, and imported tracing images stay in app storage. The manifest opts out of Android cloud backup. |
 | Export | The user chooses where to save a JSON plan or CSV history using the system file picker. A chosen document provider may synchronize that copy. |
 | Optional server | The app reads from a user-configured server and sends requested air conditioner settings. A server requiring sign-in receives its session cookie over HTTPS. The server may retain access logs or account data under its own policy. |
 | Network security | HTTPS is the normal server transport. The user can explicitly allow unencrypted local HTTP. |
@@ -95,6 +95,12 @@ the app's Bluetooth discovery and sensor readings.
 [Foreground service declaration guidance](https://support.google.com/googleplay/android-developer/answer/13392821).
 
 ## Testing tracks
+
+Check developer identity and registration for `uk.vojt.denis.thermopro.monitor`
+under Android developer verification in Play Console. New personal accounts
+also verify access to a physical Android device through the Play Console app.
+[Play package registration](https://support.google.com/googleplay/android-developer/answer/16984799)
+and [device verification](https://support.google.com/googleplay/android-developer/answer/14316361).
 
 Start with internal testing and verify a Play-installed build on a phone
 with real ThermoPro sensors. If Play Console identifies the developer account

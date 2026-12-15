@@ -65,7 +65,7 @@ internal data class PlanDrawing(
             val plan = doc.getJSONObject("plan")
             val box = plan.getJSONArray("view_box")
             val rooms = plan.optJSONArray("rooms").objects().map {
-                val corners = it.optJSONArray("points").points()
+                val corners = it.getJSONArray("points").points()
                 val label = it.optJSONArray("label")?.point() ?: corners.reduce(Offset::plus) / corners.size.toFloat()
                 DrawingRoom(it.getString("id"), it.getString("name"), corners, label,
                     it.optBoolean("outside"), it.optBoolean("small"))
@@ -86,7 +86,7 @@ internal data class PlanDrawing(
             }
             return PlanDrawing(Offset(box.getDouble(0).toFloat(), box.getDouble(1).toFloat()),
                 Size(box.getDouble(2).toFloat(), box.getDouble(3).toFloat()),
-                snapshot.getDouble("grid").toFloat(), plan.optJSONArray("outline").points(), rooms, sensors)
+                snapshot.getDouble("grid").toFloat(), plan.optJSONArray("outline")?.points().orEmpty(), rooms, sensors)
         }
     }
 
@@ -96,11 +96,6 @@ internal data class PlanDrawing(
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else
     List(length()) { getJSONObject(it) }
-
-private fun JSONArray?.points(): List<Offset> = if (this == null) emptyList() else
-    List(length()) { getJSONArray(it).point() }
-
-private fun JSONArray.point() = Offset(getDouble(0).toFloat(), getDouble(1).toFloat())
 
 internal fun Offset.toPlanPoint() = JSONArray().put(x.toDouble()).put(y.toDouble())
 

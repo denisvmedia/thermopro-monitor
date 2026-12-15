@@ -45,6 +45,9 @@ class PlanEditorTest {
         }
         app.onNodeWithText("New room name").performScrollTo().performTextReplacement("Reading nook")
         app.onNodeWithText("Finish room").performScrollTo().performClick()
+        app.waitUntil(20_000) {
+            app.onAllNodesWithText("Finish room").fetchSemanticsNodes().isEmpty()
+        }
         waitFor("Reading nook")
         val undo = app.onNodeWithText("Undo")
         if (!undo.isDisplayed()) undo.performScrollTo()

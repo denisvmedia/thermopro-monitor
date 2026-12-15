@@ -3,14 +3,13 @@ package uk.vojt.denis.thermopro.monitor
 import android.app.UiAutomation
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -70,13 +69,11 @@ class DashboardTest {
             app.waitUntil(20_000) { app.onAllNodesWithText("80%").fetchSemanticsNodes().isNotEmpty() }
 
             chooseAppearance("Light")
-            assertDashboardBackground(dashboardDay.background.toArgb())
-            app.onRoot().saveScreenshot(app.activity.filesDir, "appearance-light.png")
+            assertDashboardBackground(dashboardDay.background.toArgb(), "appearance-light.png")
 
             systemNight(false)
             chooseAppearance("Dark")
-            assertDashboardBackground(dashboardNight.background.toArgb())
-            app.onRoot().saveScreenshot(app.activity.filesDir, "appearance-dark.png")
+            assertDashboardBackground(dashboardNight.background.toArgb(), "appearance-dark.png")
 
             chooseAppearance("System")
             assertDashboardBackground(dashboardDay.background.toArgb())
@@ -96,10 +93,24 @@ class DashboardTest {
         app.onNodeWithText("Done").performClick()
     }
 
-    private fun assertDashboardBackground(color: Int) {
-        val image = app.onRoot().captureToImage().asAndroidBitmap()
-        val edge = (15..85 step 5).map { y -> image.getPixel(1, image.height * y / 100) }
-        assertTrue("Expected dashboard background at the window edge", edge.any { it == color })
+    @OptIn(ExperimentalTestApi::class)
+    private fun assertDashboardBackground(color: Int, screenshotName: String? = null) {
+        app.waitForIdle()
+        // Check the presented frame without forcing Compose to redraw during a theme change.
+        app.waitUntil("dashboard background #${color.toUInt().toString(16)}", timeoutMillis = 20_000) {
+            val screenshot = device.takeScreenshot() ?: return@waitUntil false
+            val image = if (screenshot.config == Bitmap.Config.HARDWARE) {
+                checkNotNull(screenshot.copy(Bitmap.Config.ARGB_8888, false))
+            } else screenshot
+            try {
+                val matches = (15..85 step 5).any { y -> image.getPixel(1, image.height * y / 100) == color }
+                if (matches && screenshotName != null) image.savePng(app.activity.filesDir, screenshotName)
+                matches
+            } finally {
+                if (image !== screenshot) image.recycle()
+                screenshot.recycle()
+            }
+        }
     }
 
     private fun systemNight(enabled: Boolean) {

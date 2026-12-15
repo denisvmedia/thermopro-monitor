@@ -226,6 +226,7 @@ private fun DashboardLayout(
         val twoPanes = maxWidth >= 720.dp
         val showSensorList = maxWidth >= 1120.dp
         val shortTwoPanes = twoPanes && maxHeight < 650.dp
+        val compactMetrics = maxHeight < 760.dp
         val history: @Composable (String, String) -> Unit = { sensor, name ->
             moveHistory {
                 paneState.SaveableStateProvider("history:$sensor") {
@@ -280,7 +281,7 @@ private fun DashboardLayout(
                         }
                     }
                     Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
-                        Details(scene, view, history, air, openAir, compactMetrics = maxHeight < 760.dp)
+                        Details(scene, view, history, air, openAir, compactMetrics = compactMetrics)
                     }
                 }
             }

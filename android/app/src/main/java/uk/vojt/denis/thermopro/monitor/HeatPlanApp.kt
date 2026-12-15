@@ -62,8 +62,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -174,14 +175,16 @@ internal fun HeatPlanApp(
                         Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                     }
                     if (serverUnavailable) {
+                        val title = "Server readings unavailable"
+                        val detail = if (state.scene == null) "HeatPlan will try again automatically."
+                            else "Showing the last received readings. HeatPlan will try again automatically."
                         Section(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite }, spacing = 4.dp) {
-                            Problem("Server readings unavailable")
-                            Text(
-                                if (state.scene == null) "HeatPlan will try again automatically."
-                                else "Showing the last received readings. HeatPlan will try again automatically.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            .clearAndSetSemantics {
+                                contentDescription = "$title. $detail"
+                                liveRegion = LiveRegionMode.Polite
+                            }, spacing = 4.dp) {
+                            Problem(title)
+                            Text(detail, style = MaterialTheme.typography.bodyMedium)
                         }
                     } else {
                         state.error?.let { Problem(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }

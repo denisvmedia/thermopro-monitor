@@ -132,8 +132,12 @@ class DashboardTest {
         app.onRoot().saveScreenshot(app.activity.filesDir, "temperature-portrait.png")
         val plan = "Floor plan"
         fun waitForPlanZoom(zoom: String) {
+            app.waitUntil("the plan is drawn at $zoom", timeoutMillis = 20_000) {
+                app.onNodeWithContentDescription(plan).fetchSemanticsNode()
+                    .config[SemanticsProperties.StateDescription] == zoom
+            }
             app.awaitSystemAccessibilityNode("$plan at $zoom") {
-                it.contentDescription?.toString() == plan && it.stateDescription?.toString() == zoom
+                it.contentDescription?.toString() == plan && it.refresh() && it.stateDescription?.toString() == zoom
             }
         }
         waitForPlanZoom("Zoom 100%")

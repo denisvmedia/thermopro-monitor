@@ -1,6 +1,7 @@
 package uk.vojt.denis.thermopro.monitor
 
 import android.content.Context
+import android.view.View
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -55,7 +56,8 @@ class ServerOfflineTest {
 
     @Test
     fun marksRetainedServerReadingsUntilFreshReadingsArrive() {
-        val banner = app.onNodeWithText("Server readings unavailable")
+        val announcement = "Server readings unavailable. Showing the last received readings. HeatPlan will try again automatically."
+        val banner = app.onNodeWithContentDescription(announcement)
         val live = app.onNodeWithText("Sensors live")
         val pin = app.onNodeWithContentDescription("Kitchen (A1B2)")
         val lastReceived = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Last received")
@@ -71,8 +73,10 @@ class ServerOfflineTest {
             pin.assert(!lastReceived)
 
             server.temperature = null
-            waitForText("Server readings unavailable")
-            app.onNodeWithText("Showing the last received readings. HeatPlan will try again automatically.").assertExists()
+            app.awaitSystemAccessibilityNode("the Android server-outage announcement") {
+                it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE &&
+                    it.contentDescription?.toString() == announcement
+            }
             assertTrue(app.onAllNodesWithText("22.3°").fetchSemanticsNodes().isNotEmpty())
             app.onNodeWithText("Test apartment").assertExists()
             app.onNodeWithText("error sending request", substring = true).assertDoesNotExist()

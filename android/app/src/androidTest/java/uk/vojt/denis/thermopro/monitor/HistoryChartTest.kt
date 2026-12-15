@@ -58,7 +58,7 @@ class HistoryChartTest {
         chart.performTouchInput { swipeRight() }
         assertNotEquals(zoomedPeriod, period())
         chart.performTouchInput { click(center) }
-        app.onNodeWithText("Temperature ", substring = true).assertIsDisplayed()
+        app.onNodeWithContentDescription("Temperature ", substring = true).assertIsDisplayed()
         val beforePinch = period()
         chart.performTouchInput {
             pinch(
@@ -71,7 +71,7 @@ class HistoryChartTest {
         app.onNode(isDialog()).saveScreenshot(app.activity.filesDir, "history-expanded.png")
         app.onNodeWithText("Done").performClick()
         assertEquals(selectedPeriod, period())
-        app.onNodeWithText("Temperature ", substring = true).performScrollTo().assertIsDisplayed()
+        app.onNodeWithContentDescription("Temperature ", substring = true).performScrollTo().assertIsDisplayed()
         app.onNodeWithContentDescription("Choose history dates").performScrollTo().performClick()
         app.onNodeWithText("Show dates").assertIsDisplayed()
         app.onNodeWithText("Cancel").performClick()
@@ -95,7 +95,7 @@ class HistoryChartTest {
             (node.contentDescription ?: node.text)?.toString().orEmpty()
         fun reading(description: String, expected: (String) -> Boolean = { true }): String {
             val node = app.awaitSystemAccessibilityNode(description) {
-                it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE && expected(readout(it))
+                it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE && it.refresh() && expected(readout(it))
             }
             return readout(node)
         }
@@ -116,7 +116,7 @@ class HistoryChartTest {
 
         app.performSystemAccessibilityAction(chartLabel, "Show earlier times")
         app.awaitSystemAccessibilityNode("the earlier date range") {
-            it.contentDescription?.toString() == chartLabel &&
+            it.contentDescription?.toString() == chartLabel && it.refresh() &&
                 !it.stateDescription.isNullOrBlank() && it.stateDescription.toString() != initialPeriod
         }
     }

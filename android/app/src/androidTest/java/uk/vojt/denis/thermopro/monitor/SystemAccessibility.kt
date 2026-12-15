@@ -26,10 +26,11 @@ internal fun ComposeTestRule.awaitSystemAccessibilityNode(
 
 internal fun ComposeTestRule.performSystemAccessibilityAction(description: String, label: String) {
     val node = awaitSystemAccessibilityNode("$description exposes $label") {
-        it.contentDescription?.toString() == description && it.hasAction(label)
+        it.contentDescription?.toString() == description && it.refresh() && it.hasAction(label)
     }
     val action = node.actionList.first { it.label?.toString() == label }
     assertTrue("Android did not perform $label on $description", node.performAction(action.id))
+    waitForIdle()
 }
 
 private fun AccessibilityNodeInfo.hasAction(label: String) = actionList.any { it.label?.toString() == label }

@@ -80,6 +80,11 @@ class ServerOfflineTest {
             pin.assert(lastReceived)
             app.onRoot().saveScreenshot(app.activity.filesDir, "server-offline.png")
 
+            app.onNodeWithText("Settings").performClick()
+            app.onNodeWithText("Server unavailable at ${server.address}").assertExists()
+            app.onNodeWithText("Connected to ${server.address}").assertDoesNotExist()
+            app.onNodeWithText("Done").performClick()
+
             server.temperature = 25.4
             waitForText("25.4°")
             banner.assertDoesNotExist()

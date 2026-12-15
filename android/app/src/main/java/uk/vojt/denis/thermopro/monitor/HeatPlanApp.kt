@@ -91,7 +91,7 @@ internal fun HeatPlanApp(
     val view by model.view.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
     val collection by model.collection.collectAsStateWithLifecycle()
-    val serverUnavailable = state.source == DataSource.Server && state.error != null
+    val serverUnavailable = state.serverUnavailable
     var settings by rememberSaveable { mutableStateOf(false) }
     var activeAir by rememberSaveable(state.address) { mutableStateOf<String?>(null) }
     var signingIn by rememberSaveable(state.address) { mutableStateOf(false) }
@@ -553,7 +553,11 @@ private fun SettingsDialog(
                 }
                 state.connectionError?.let { Problem(it) }
                 if (state.source == DataSource.Server && state.address.isNotBlank()) {
-                    Text("Connected to ${state.address}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (state.serverUnavailable) "Server unavailable at ${state.address}"
+                        else "Connected to ${state.address}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 Text("Appearance", style = MaterialTheme.typography.titleSmall)
                 Appearance.entries.forEach { choice ->

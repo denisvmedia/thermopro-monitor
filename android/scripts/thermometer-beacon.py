@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Advertise one synthetic TP358S through the Android Emulator's local HCI port."""
 
+from itertools import cycle
 import socket
 import struct
 import sys
@@ -50,15 +51,21 @@ def main():
         # Advertise every 100 ms on all three advertising channels.
         command(controller, 0x2006, struct.pack("<HHBBB6sBB", 160, 160, 3, 1, 0, bytes(6), 7, 0))
         name = b"TP358S (B634)"
-        sample = bytes.fromhex("c21c004c221b01")  # Manufacturer field for 2.8 °C and 76%.
-        data = bytes.fromhex("020106") + bytes((1 + len(name), 0x09)) + name
-        data += bytes((1 + len(sample), 0xFF)) + sample
-        command(controller, 0x2008, bytes((len(data),)) + data.ljust(31, b"\0"))
+        sample = bytes.fromhex("c21c004c221b")  # Manufacturer field for 2.8 °C and 76%.
+        prefix = bytes.fromhex("020106") + bytes((1 + len(name), 0x09)) + name
+        prefix += bytes((2 + len(sample), 0xFF)) + sample
+
+        def set_data(sequence):
+            # Keep the reading fixed while emitting distinct advertisements.
+            data = prefix + bytes((sequence,))
+            command(controller, 0x2008, bytes((len(data),)) + data.ljust(31, b"\0"))
+
+        set_data(0)
         command(controller, 0x200A, b"\1")  # Enable advertisements.
         print("Virtual thermometer advertising", flush=True)
-        controller.settimeout(None)
-        while controller.recv(4096):
-            pass
+        for sequence in cycle(range(256)):
+            time.sleep(2)
+            set_data(sequence)
 
 
 if __name__ == "__main__":

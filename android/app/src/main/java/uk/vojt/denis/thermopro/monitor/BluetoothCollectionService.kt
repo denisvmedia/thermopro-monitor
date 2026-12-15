@@ -16,6 +16,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ class BluetoothCollectionService : Service() {
             if (collector.status.value.mode == CollectionMode.Running &&
                 context.getSystemService(PowerManager::class.java)?.isDeviceIdleMode == false) {
                 // A scan can stay registered when Android stops delivering results during Doze.
+                    Log.d("HeatPlanBluetooth", "Refreshing active background scan after leaving Doze")
                 collector.refreshScan(restart = true)
             }
         }

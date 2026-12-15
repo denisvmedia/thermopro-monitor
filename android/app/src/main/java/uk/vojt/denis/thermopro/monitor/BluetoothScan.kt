@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 
 internal enum class ScanState {
@@ -69,16 +70,29 @@ internal class BluetoothScan(
                 return
             }
             val callback = object : ScanCallback() {
+                private var awaitingFirstResult = restart
+
+                private fun accept(result: ScanResult) {
+                    if (awaitingFirstResult) {
+                        awaitingFirstResult = false
+                        Log.d("HeatPlanBluetooth", "Restarted scan received its first advertisement")
+                    }
+                    read(result)
+                }
+
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    if (active?.callback === this) read(result)
+                    if (active?.callback === this) accept(result)
                 }
 
                 override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                    if (active?.callback === this) results.forEach(::read)
+                    if (active?.callback === this) results.forEach(::accept)
                 }
 
                 override fun onScanFailed(errorCode: Int) {
-                    if (active?.callback === this) stop(ScanState.Failed)
+                    if (active?.callback === this) {
+                        Log.w("HeatPlanBluetooth", "Android rejected Bluetooth scanning with code $errorCode")
+                        stop(ScanState.Failed)
+                    }
                 }
             }
             stopActive()

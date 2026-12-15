@@ -114,7 +114,13 @@ class BackgroundCollectionTest {
             shell("dumpsys battery reset")
         }
         await("Android to leave Doze") { !power.isDeviceIdleMode }
-        awaitReadingAfter(collector, now(), "a new Bluetooth reading after leaving Doze")
+        try {
+            awaitReadingAfter(collector, now(), "a new Bluetooth reading after leaving Doze")
+        } finally {
+            Log.i("HeatPlanPowerTest",
+                "After Doze: mode=${collector.status.value.mode} scan=${collector.status.value.scan} " +
+                    "deep=${shell("dumpsys deviceidle get deep")} light=${shell("dumpsys deviceidle get light")}")
+        }
         assertTrue(!power.isInteractive)
         Log.i("HeatPlanPowerTest", "Collection received a fresh reading after Doze with the display still off")
     }
@@ -146,9 +152,10 @@ class BackgroundCollectionTest {
         }
     }
 
-    private fun shell(command: String) {
+    private fun shell(command: String): String {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+        return ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+            .bufferedReader().use { it.readText().trim() }
     }
 
     private fun readingTime(collector: BluetoothCollection): Double? = runBlocking(Dispatchers.IO) {

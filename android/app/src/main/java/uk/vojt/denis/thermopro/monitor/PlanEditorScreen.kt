@@ -189,8 +189,9 @@ private fun PlanWorkspace(
                     Button(
                         onClick = {
                             val edit = operation(if (tool == PlanTool.Room) "add_room" else "set_walls",
-                                "name" to name, "points" to JSONArray(points.map(Offset::toPlanPoint)),
+                                "points" to JSONArray(points.map(Offset::toPlanPoint)),
                                 "snap" to snapRadius.takeIf { snap }?.toDouble())
+                            if (tool == PlanTool.Room) edit.put("name", name)
                             model.editPlan(edit) {
                                 name = ""
                                 selectTool(PlanTool.Select)

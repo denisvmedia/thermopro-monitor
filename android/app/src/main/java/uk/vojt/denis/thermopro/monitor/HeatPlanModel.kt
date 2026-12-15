@@ -156,8 +156,8 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     private fun installPlan(bytes: ByteArray): Monitor {
         checkConfig(bytes.toString(Charsets.UTF_8))
         val backup = readPlan()
-        monitor?.pause()
         try {
+            monitor?.pause()
             writePlan(bytes)
             return openBluetooth()
         } catch (error: Exception) {
@@ -166,6 +166,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
             } catch (restore: Exception) {
                 error.addSuppressed(restore)
             }
+            monitor?.resume()
             throw error
         }
     }

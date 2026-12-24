@@ -16,6 +16,9 @@
 //!
 //! Temtop air monitors do not advertise their readings. The chosen ones are
 //! connected to every few minutes and asked, see `temtop`.
+//!
+//! With several adapters each has its own discovery. One at a time connects
+//! while the others listen, see `radios`.
 
 #[cfg(target_vendor = "apple")]
 use std::collections::HashMap;
@@ -33,10 +36,14 @@ use crate::live::Live;
 #[cfg(target_vendor = "apple")]
 use crate::temtop::{self, Monitor, Visit};
 
+mod adapters;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(target_os = "linux", test))]
 mod priority;
+#[cfg(any(target_os = "linux", test))]
+mod radios;
+pub use adapters::Adapters;
 #[cfg(target_os = "linux")]
 pub use linux::{run, run_collector};
 
@@ -49,9 +56,9 @@ pub use linux::{run, run_collector};
 // iOS delivers advertisements only while the app is in front. `Live::rescan`
 // starts the scan anew when it comes back.
 #[cfg(target_vendor = "apple")]
-pub async fn run(live: Arc<Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
-    if adapter.is_some() {
-        tracing::warn!("--adapter is ignored on Apple systems");
+pub async fn run(live: Arc<Live>, adapters: Adapters, memory: Option<Arc<Ingestion>>) {
+    if !adapters.is_default() {
+        tracing::warn!("--adapter is ignored: Apple systems have one radio for all programs");
     }
     loop {
         if let Err(e) = scan(&live, memory.as_ref()).await {
@@ -627,7 +634,7 @@ async fn set_clock_once(
 }
 
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
-pub async fn run(_live: Arc<Live>, _adapter: Option<String>, _memory: Option<Arc<Ingestion>>) {
+pub async fn run(_live: Arc<Live>, _adapters: Adapters, _memory: Option<Arc<Ingestion>>) {
     let _ = (Ordering::Relaxed, Duration::ZERO);
     tracing::warn!(
         "Bluetooth scanning needs Linux with BlueZ, macOS or iOS; serving stored data only"

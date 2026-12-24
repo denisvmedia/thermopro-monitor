@@ -52,10 +52,12 @@ thermopro-monitor \
 
 The outbox stores pending uploads. Keep the database and its SQLite WAL on
 the persistent volume together. The collector needs no main database URL.
-Use `--adapter hci0` to select an adapter, or `--no-thermometer-history` to
-send live readings only. Clock writes are off by default. A deployment that
-needs automatic clock writes sets `--sync-thermometer-clocks` on the radio
-host. The one-time clock action in a local Apple app is independent.
+Use `--adapter hci0` to select an adapter, or
+[several](../README.md#several-bluetooth-adapters). Use
+`--no-thermometer-history` to send live readings only. Clock writes are off by
+default. A deployment that needs automatic clock writes sets
+`--sync-thermometer-clocks` on the radio host. The one-time clock action in a
+local Apple app is independent.
 
 A Temtop air monitor is chosen on the collector too, with `--temtop`. Update
 the server first: an older one accepts the readings but drops their CO₂. The
@@ -106,6 +108,11 @@ again before resuming live discovery after the connection. Recently active
 thermometers must be fresh before either the preparation or the history
 connection starts. The oldest of those readings limits the duration of the
 connection so the scanner can return to live discovery sooner.
+
+The helper refuses to work with a second Bluetooth adapter in the host, because
+the reset stops Bluetooth for both. It is not needed then: let the second one
+make the connections with `--connect-adapter` and leave out
+`THERMOPRO_CONTROLLER_RECOVERY_SOCKET`. The BCM4377 only listens.
 
 - The foreground chart asks for recovery only for gaps in its visible range.
   Extra data requested for scrolling and other history API reads do not

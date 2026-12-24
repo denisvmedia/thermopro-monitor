@@ -34,7 +34,7 @@ pub struct Options {
     pub known_only: bool,
     /// "local", "external" for app-owned scanning, "none", or a metrics URL.
     pub scanner: String,
-    pub adapter: Option<String>,
+    pub adapters: scanner::Adapters,
     /// Skip automatic history reads from thermometers on the local radio.
     pub no_thermometer_history: bool,
     /// Allow the local scanner to set thermometer clocks on history reads.
@@ -269,7 +269,7 @@ impl Service {
                 if let Some(recovery) = &recovery {
                     recovery.enable_local_sync();
                 }
-                tokio::spawn(scanner::run(svc.live.clone(), o.adapter, recovery));
+                tokio::spawn(scanner::run(svc.live.clone(), o.adapters, recovery));
             }
             "external" | "none" => {}
             url if url.starts_with("http://") || url.starts_with("https://") => {

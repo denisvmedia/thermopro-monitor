@@ -392,6 +392,33 @@ number.
 Only the C1+ is supported. The protocol is described in
 [temtop-cli](https://github.com/denisvmedia/temtop-cli/blob/main/docs/protocol.md).
 
+## Several Bluetooth adapters
+
+A second adapter helps when some rooms are too far away, or when the only one
+cannot listen while it is connected. On Linux the server and the collector can
+use several at once:
+
+```sh
+thermopro-monitor --adapter hci0,hci1
+thermopro-monitor --adapter all                                  # also those plugged in later
+thermopro-monitor --adapter hci0,hci1 --connect-adapter hci1     # hci0 only listens
+```
+
+- All of them listen. A sensor that several adapters hear is recorded once.
+- Only one connects at a time, to an air monitor or for the history of a
+  thermometer, and the others go on listening. It is the one with the
+  strongest signal; if it fails, the next one tries.
+- The numbers can change when an adapter is plugged in again. An address such
+  as `00:00:5E:00:53:01`, shown by `bluetoothctl list`, does not.
+- Put a USB adapter on an extension cable, closer to the rooms that are hard to
+  hear and away from USB 3 ports, which disturb Bluetooth.
+- If one adapter goes deaf after a connection, like the
+  [BCM4377](docs/collector-server.md#how-delivery-and-recovery-work), let only
+  the other one connect. Then no controller reset is needed.
+
+macOS gives programs one Bluetooth radio, whatever is plugged in, so the Mac
+app cannot do this. Connect it to a server on Linux instead.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -408,6 +435,8 @@ Only the C1+ is supported. The protocol is described in
 | `--listen` | `0.0.0.0:8080` | The page and the API |
 | `--metrics-listen` | | A second address for `/metrics`, `/healthz` and `/api/live` only |
 | `--interval` | `60` | Seconds between stored samples |
+| `--adapter` | BlueZ's default | The Bluetooth adapters on Linux, by name or address, or `all`, see [Several Bluetooth adapters](#several-bluetooth-adapters) |
+| `--connect-adapter` | every adapter | Those of them that connect to devices; the others only listen |
 | `--temtop` | | The last four digits of a Temtop C1+'s serial number, see [Air monitors](#air-monitors) |
 | `--temtop-interval` | `300` | Seconds between two readings of an air monitor, 60 to 480 |
 | `--aircon-url` | | The air conditioner service, see below |

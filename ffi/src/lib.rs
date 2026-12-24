@@ -852,7 +852,7 @@ impl Monitor {
                 config,
                 known_only: false,
                 scanner: if app_scanner { "external" } else { "local" }.into(),
-                adapter: None,
+                adapters: Default::default(),
                 no_thermometer_history: app_scanner,
                 sync_thermometer_clocks: false,
                 temtop: Default::default(),

@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The sensor's history as two plots on their own scales: temperature in
 /// degrees, humidity in percent with the water in the air as a dashed line
-/// on the same scale. They share the time, the mouse or the fingers, and
-/// the moment under them (see `ChartModel`).
+/// on the same scale. An air monitor has a third plot for its CO₂. They share
+/// the time, the mouse or the fingers, and the moment under them (see
+/// `ChartModel`).
 struct HistoryChart: View {
     let model: ChartModel
     @Binding var range: String
@@ -45,6 +46,7 @@ struct HistoryChart: View {
     private var temperature: Bool { !model.hidden.contains(.temperature) }
     private var humidity: Bool { !model.hidden.contains(.humidity) }
     private var water: Bool { !model.hidden.contains(.water) }
+    private var co2: Bool { model.data?.co2 != nil && !model.hidden.contains(.co2) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: low ? 6 : 12) {
@@ -267,17 +269,23 @@ struct HistoryChart: View {
         VStack(alignment: .leading, spacing: 10) {
             // With every series hidden, an empty grid stays to scroll on.
             let lower = humidity || water
-            if temperature || !lower {
+            if temperature || !lower && !co2 {
                 Plot(model: model, title: "Temperature", symbol: "thermometer.medium", color: Palette.warm, unit: "°",
                      value: \.temperature, scale: model.extent(\.low, \.high, \.temperatureLine), pad: 0.5,
                      lines: temperature ? [.init(values: \.temperatureLine, color: Palette.warm)] : [],
-                     big: big, low: low, axis: !low && big || !lower)
+                     big: big, low: low, axis: !low && big || !lower && !co2)
             }
             if lower {
                 Plot(model: model, title: "Humidity", symbol: "humidity.fill", color: Palette.cool, unit: "%",
                      value: \.humidity, scale: model.extent(\.humidity, \.water, \.humidityLine, \.waterLine), pad: 2,
                      lines: (water ? [.init(values: \.waterLine, color: Palette.water, dashed: true)] : [])
                          + (humidity ? [.init(values: \.humidityLine, color: Palette.cool)] : []),
+                     big: big, low: low, axis: !low && big || !co2)
+            }
+            if co2 {
+                Plot(model: model, title: "CO₂", symbol: "carbon.dioxide.cloud.fill", color: Palette.air, unit: " ppm",
+                     value: \.ppm, scale: model.extent(\.ppm), pad: 30,
+                     lines: [.init(values: \.ppmLine, color: Palette.air)],
                      big: big, low: low, axis: true)
             }
         }
@@ -316,6 +324,7 @@ struct HistoryChart: View {
             temperature ? (Palette.warm, data.temperature[k].map { String(format: "%.1f°", $0) } ?? "–") : nil,
             humidity ? (Palette.cool, data.humidity[k].map { "\(Int($0.rounded()))%" } ?? "–") : nil,
             water ? (Palette.water, data.grams[k].map { String(format: "%.1f g/m³", $0) } ?? "–") : nil,
+            co2 ? (Palette.air, data.ppm[k].map { "\(Int($0.rounded())) ppm" } ?? "–") : nil,
         ].compactMap { $0 }
         let long = model.view.length > 2 * 86_400
         let w: CGFloat = long ? 138 : 96, h = CGFloat(rows.count + 1) * 17 + 12
@@ -356,6 +365,7 @@ struct HistoryChart: View {
             series(.temperature, "Temperature", Palette.warm)
             series(.humidity, "Humidity", Palette.cool)
             series(.water, waterText, Palette.water)
+            if model.data?.co2 != nil { series(.co2, "CO₂", Palette.air) }
             Spacer(minLength: 0)
         }
         .font(.caption)
@@ -419,7 +429,7 @@ private struct Plot: View {
     let low: Bool
     let axis: Bool
 
-    private func text(_ v: Double) -> String { unit == "°" ? String(format: "%.1f°", v) : "\(Int(v.rounded()))%" }
+    private func text(_ v: Double) -> String { unit == "°" ? String(format: "%.1f°", v) : "\(Int(v.rounded()))\(unit)" }
 
     /// The last reading, or the lowest and the highest of a zoomed span.
     private var reading: String? {
@@ -476,7 +486,7 @@ private struct Plot: View {
         let digits = ticks.count > 1 && ticks[1] - ticks[0] < 0.99 ? 1 : 0
         for v in ticks {
             rule(CGPoint(x: box.minX, y: y(v)), CGPoint(x: box.maxX, y: y(v)))
-            c.draw(Text(String(format: "%.\(digits)f", v) + unit).font(.caption2).foregroundStyle(.secondary),
+            c.draw(Text(String(format: "%.\(digits)f", v) + (unit.count == 1 ? unit : "")).font(.caption2).foregroundStyle(.secondary),
                    at: CGPoint(x: box.minX - 6, y: y(v)), anchor: .trailing)
         }
 

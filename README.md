@@ -26,6 +26,8 @@ iPad can also recover stored readings from supported models. See
   and charts back to the first reading. The chart also shows how much water
   the air holds (absolute humidity), so you can tell air that only warmed up
   from air that got more water: from cooking, a shower, or people.
+- **CO₂** from a Temtop C1+ air monitor, in the room's panel and as a chart
+  of its own. See [Air monitors](#air-monitors).
 - **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
 - **Air conditioners** on the same map, with their controls, through a small
   companion service. Control can be open, or limited to signed-in users.
@@ -213,7 +215,7 @@ window on that room. The readings refresh every 30 seconds.
   the last hour, humidity, dew point, water in the air, battery and signal,
   and its history chart for a range you choose. The button next to the
   range shows the chart large over the window, and Esc closes it.
-- **Charts**: the pointer shows the same moment on both charts. As on the
+- **Charts**: the pointer shows the same moment on all charts. As on the
   page, drag over a chart to zoom into a span, scroll to see more or less
   time around the pointer, and scroll sideways, hold Shift or drag with the
   middle button to move in time. A double-click steps back, and a click on a
@@ -351,6 +353,45 @@ a best-effort basis. These models store up to 20 days of minute readings.
 iPhone and how it is released. [docs/privacy.md](docs/privacy.md) is the
 privacy policy of both apps.
 
+## Air monitors
+
+HeatPlan reads CO₂, temperature and humidity from a Temtop C1+. It does not
+send them in its advertisements like a thermometer does, so HeatPlan connects
+to it for a few seconds every five minutes. Because of that, a monitor is read
+only after you choose it. Its sensor ID is the last four digits of its serial
+number.
+
+- **Server or collector**: `--temtop 9012`, repeated or separated by commas
+  for several monitors. The option belongs on the host with the Bluetooth
+  adapter. A monitor in range that is not chosen is named once in the log.
+- **Mac, iPhone and iPad**: Settings, **Air monitors** lists the ones in range.
+  The Android app shows CO₂ from a server and does not read monitors itself.
+- Place the monitor in a room like any thermometer. If the room has several
+  devices, the panel on the web page lets you choose between them.
+- Below 1000 ppm the air counts as fresh, up to 2000 ppm as stuffy, and above
+  that as bad.
+- The monitor accepts one connection at a time. While the Temtop app is
+  connected to it, HeatPlan cannot read it and tries again a minute later. If
+  that fails too, the pauses get longer, up to four intervals: each attempt
+  costs time in which the thermometers may not be heard.
+- The monitor itself stores a record every half hour. HeatPlan takes these
+  records at each read and fills the gaps with them, for example after the
+  computer was off. The monitor gives out each record **only once**, so the
+  Temtop app will not get the ones that HeatPlan took. To leave them to the
+  app, set `--no-thermometer-history`; that also turns off the recovery of
+  thermometer history.
+- HeatPlan does not change the monitor's clock, which may be wrong. It compares
+  it with its own at each read and corrects the times of the records.
+- Some Bluetooth controllers cannot scan while they are connected. The
+  thermometers are then not heard for the few seconds of each read. With the
+  [recovery helper for a BCM4377](docs/collector-server.md#how-delivery-and-recovery-work)
+  the controller is also reset after each read, and the thermometers can be
+  silent for about half a minute. Keep the interval at five minutes or more
+  there: at one minute they could be silent almost half of the time.
+
+Only the C1+ is supported. The protocol is described in
+[temtop-cli](https://github.com/denisvmedia/temtop-cli/blob/main/docs/protocol.md).
+
 ## Options
 
 | Option | Default | Meaning |
@@ -367,6 +408,8 @@ privacy policy of both apps.
 | `--listen` | `0.0.0.0:8080` | The page and the API |
 | `--metrics-listen` | | A second address for `/metrics`, `/healthz` and `/api/live` only |
 | `--interval` | `60` | Seconds between stored samples |
+| `--temtop` | | The last four digits of a Temtop C1+'s serial number, see [Air monitors](#air-monitors) |
+| `--temtop-interval` | `300` | Seconds between two readings of an air monitor, 60 to 480 |
 | `--aircon-url` | | The air conditioner service, see below |
 | `--control` | `open` | Who may change the air conditioners: `open`, `header` or `off` |
 | `--user-header` | `X-Forwarded-User` | With `--control header`: the header your authenticating proxy sets |
@@ -390,7 +433,8 @@ in and links to `/oauth2/start` otherwise (both can be changed).
 ## Metrics
 
 `thermopro_temperature_celsius`, `thermopro_humidity_percent`,
-`thermopro_battery_percent` (1, 50 or 100), `thermopro_rssi_dbm`,
+`thermopro_battery_percent` (a thermometer reports 1, 50 or 100),
+`thermopro_co2_ppm` (air monitors only), `thermopro_rssi_dbm`,
 `thermopro_last_seen_timestamp_seconds` and `thermopro_advertisements_total`
 per sensor, `thermopro_sensor_configured` for each sensor in the config,
 `thermopro_scanning` and `thermopro_store_write_errors_total`.

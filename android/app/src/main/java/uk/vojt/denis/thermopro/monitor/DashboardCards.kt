@@ -196,7 +196,9 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean, compact: Bool
             if (panel.isNull("rssi")) "–" else "${panel.optInt("rssi")} dBm"),
         Triple("Dew point", R.drawable.ic_dashboard_humidity, panel.optString("dew_point", "–")),
         Triple("Water in air", R.drawable.ic_dashboard_humidity, panel.optString("water", "–")),
-    )
+    ) + listOfNotNull(panel.optJSONObject("co2")?.let {
+        Triple("CO₂", R.drawable.ic_dashboard_cloud, "${it.optString("text")}, ${it.optString("feel")}")
+    })
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inline = compact && maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.15f
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,6 +210,11 @@ internal fun SensorMetrics(panel: JSONObject, fahrenheit: Boolean, compact: Bool
                             "Battery" -> if (panel.optDouble("battery") <= 1) colors.error else colors.secondary
                             "Signal" -> colors.primary
                             "Water in air" -> colors.secondary
+                            "CO₂" -> when (panel.optJSONObject("co2")?.optString("feel")) {
+                                "fresh" -> colors.secondary
+                                "bad" -> colors.error
+                                else -> colors.tertiary
+                            }
                             else -> colors.onSurface
                         }
                         MetricCard(label, null, Modifier.weight(1f), inline = inline) {

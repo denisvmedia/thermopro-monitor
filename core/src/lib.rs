@@ -25,4 +25,5 @@ pub mod remote;
 pub mod scanner;
 pub mod service;
 pub mod store;
+pub mod temtop;
 pub mod view;

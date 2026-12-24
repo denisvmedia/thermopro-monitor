@@ -36,7 +36,7 @@ pub async fn csv(service: &Service, out: &mut impl Write, fahrenheit: bool) -> a
     // With the mark, Excel reads the names as UTF-8.
     write!(
         out,
-        "\u{feff}Time,Thermometer,Name,Temperature ({unit}),Humidity (%),Battery (%),Signal (dBm)\r\n"
+        "\u{feff}Time,Thermometer,Name,Temperature ({unit}),Humidity (%),Battery (%),Signal (dBm),CO2 (ppm)\r\n"
     )?;
     let mut rows = 0;
     for s in service.sensors().await?.sensors {
@@ -55,12 +55,13 @@ pub async fn csv(service: &Service, out: &mut impl Write, fahrenheit: bool) -> a
                 let number = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
                 write!(
                     out,
-                    "{},{who},{},{},{},{}\r\n",
+                    "{},{who},{},{},{},{},{}\r\n",
                     time(r.ts),
                     fmt(Some(t), 1),
                     fmt(Some(r.humidity), 0),
                     number(r.battery.map(i64::from)),
                     number(r.rssi.map(i64::from)),
+                    number(r.co2.map(i64::from)),
                 )?;
                 rows += 1;
             }
@@ -90,6 +91,7 @@ mod tests {
             ts: i * 60,
             temperature: -0.5,
             humidity: 48.0,
+            co2: rssi.map(|_| 640),
             battery: rssi.map(|_| 100),
             rssi,
         };
@@ -111,9 +113,11 @@ mod tests {
         let text = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = text.split("\r\n").collect();
         assert_eq!(lines.len() as u64, n + 2);
-        assert!(lines[0].ends_with("Temperature (C),Humidity (%),Battery (%),Signal (dBm)"));
-        assert!(lines[1].ends_with(",A1B2,\"Hall, \"\"big\"\"\",-0.5,48,100,-70"));
-        assert!(lines[n as usize].ends_with(",C3D4,C3D4,-0.5,48,,"));
+        assert!(
+            lines[0].ends_with("Temperature (C),Humidity (%),Battery (%),Signal (dBm),CO2 (ppm)")
+        );
+        assert!(lines[1].ends_with(",A1B2,\"Hall, \"\"big\"\"\",-0.5,48,100,-70,640"));
+        assert!(lines[n as usize].ends_with(",C3D4,C3D4,-0.5,48,,,"));
 
         let mut out = Vec::new();
         csv(&service, &mut out, true).await.unwrap();

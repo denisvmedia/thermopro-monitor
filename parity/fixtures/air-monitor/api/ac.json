@@ -1,0 +1,34 @@
+{
+ "connected": true,
+ "enabled": true,
+ "units": [
+  {
+   "energy_wh": 412300,
+   "fan_mode": "MEDIUM",
+   "indoor_temperature": 22,
+   "mode": "HEAT",
+   "name": "Living room",
+   "outdoor_temperature": 4,
+   "status": "ON",
+   "supported": {
+    "fan_mode": [
+     "AUTO",
+     "QUIET",
+     "LOW",
+     "MEDIUM_LOW",
+     "MEDIUM",
+     "MEDIUM_HIGH",
+     "HIGH"
+    ],
+    "mode": [
+     "AUTO",
+     "COOL",
+     "HEAT",
+     "DRY",
+     "FAN"
+    ]
+   },
+   "temperature": 23
+  }
+ ]
+}

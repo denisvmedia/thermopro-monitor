@@ -144,6 +144,20 @@ final class Store {
         }
     }
 
+    /// The Temtop air monitors to read, by the end of their serial numbers.
+    var airMonitors: Set<String> {
+        didSet {
+            UserDefaults.standard.set(airMonitors.sorted(), forKey: "airMonitors")
+            if let monitor, source == .local, !demo { readAirMonitors(monitor) }
+        }
+    }
+
+    var airMonitorsInRange: [String] { source == .local && !demo ? monitor?.airMonitors() ?? [] : [] }
+
+    private func readAirMonitors(_ monitor: Monitor) {
+        do { try monitor.setAirMonitors(ids: airMonitors.sorted()) } catch { self.error = Self.text(error) }
+    }
+
     /// Whether the person bought the full version (see Purchase).
     var full: Bool {
         didSet {
@@ -245,6 +259,7 @@ final class Store {
         chosen = UserDefaults.standard.stringArray(forKey: "chosenThermometers") ?? []
         degrees = Degrees.current
         syncThermometerClocks = UserDefaults.standard.bool(forKey: "syncThermometerClocks")
+        airMonitors = Set(UserDefaults.standard.stringArray(forKey: "airMonitors") ?? [])
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
@@ -353,6 +368,7 @@ final class Store {
     /// itself again.
     func startOver(history: Bool) {
         syncThermometerClocks = false
+        airMonitors = []
         monitor = nil
         Self.deleteFiles(history: history)
         #if os(iOS)
@@ -598,6 +614,7 @@ final class Store {
                 case .success(let m):
                     if self.source == .local, !self.demo {
                         m.setThermometerClockUpdates(enabled: self.syncThermometerClocks)
+                        self.readAirMonitors(m)
                     }
                     self.monitor = m
                     self.opened = Date()

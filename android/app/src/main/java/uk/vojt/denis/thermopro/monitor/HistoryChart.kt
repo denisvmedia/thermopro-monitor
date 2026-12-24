@@ -88,13 +88,13 @@ private val shortRanges = linkedMapOf(
     "2592000" to "30d", "7776000" to "3m", "15552000" to "6m", "31536000" to "1y", "all" to "All",
 )
 
-private data class ChartColors(val temperature: Color, val humidity: Color, val water: Color)
-private data class ChartVisibility(val temperature: Boolean, val humidity: Boolean, val water: Boolean)
+private data class ChartColors(val temperature: Color, val humidity: Color, val water: Color, val co2: Color)
+private data class ChartVisibility(val temperature: Boolean, val humidity: Boolean, val water: Boolean, val co2: Boolean)
 
 @Composable
 private fun chartColors(): ChartColors = if (MaterialTheme.colorScheme.background == dashboardNight.background)
-    ChartColors(Color(0xffff8a4c), Color(0xff5cc8ff), Color(0xff6fe0b0))
-else ChartColors(Color(0xffa64a1a), Color(0xff176181), Color(0xff22694f))
+    ChartColors(Color(0xffff8a4c), Color(0xff5cc8ff), Color(0xff6fe0b0), Color(0xffc9a2ff))
+else ChartColors(Color(0xffa64a1a), Color(0xff176181), Color(0xff22694f), Color(0xff6b3fa0))
 
 private class HistoryPlot(private val data: JSONObject) {
     val span = HistorySpan(data.getLong("from"), data.getLong("to"))
@@ -109,6 +109,10 @@ private class HistoryPlot(private val data: JSONObject) {
     val humidityLow = data.optDouble("hl")
     val humidityHigh = data.optDouble("hh")
     val waterRange = data.optString("water_range")
+    /** Only from an air monitor, on its own scale. */
+    val co2 = data.optJSONObject("co2")
+    val co2Values = co2?.optJSONArray("values").numbers()
+    val co2Line = co2?.optJSONArray("line").numbers()
     val readingTimes = temperature.indices.mapNotNull { slot ->
         if (temperature[slot] == null && humidity.getOrNull(slot) == null && grams.getOrNull(slot) == null) null
         else span.at(slot.toDouble() / temperature.lastIndex.coerceAtLeast(1)).roundToLong()
@@ -130,6 +134,7 @@ internal fun HistoryChart(
     var showTemperature by rememberSaveable { mutableStateOf(true) }
     var showHumidity by rememberSaveable { mutableStateOf(true) }
     var showWater by rememberSaveable { mutableStateOf(true) }
+    var showCo2 by rememberSaveable { mutableStateOf(true) }
     var datePicker by rememberSaveable { mutableStateOf(false) }
     var dateStart by rememberSaveable { mutableStateOf<Long?>(null) }
     var dateEnd by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -204,6 +209,7 @@ internal fun HistoryChart(
                 ChartLegend("Temperature", colors.temperature, showTemperature) { showTemperature = it }
                 ChartLegend("Humidity", colors.humidity, showHumidity) { showHumidity = it }
                 ChartLegend("Water in air", colors.water, showWater) { showWater = it }
+                if (data?.co2 != null) ChartLegend("CO₂", colors.co2, showCo2) { showCo2 = it }
             }
             if (!expanded) IconButton(onClick = { expanded = true }) {
                 Icon(painterResource(R.drawable.ic_dashboard_expand), contentDescription = "Open chart",
@@ -211,7 +217,7 @@ internal fun HistoryChart(
             }
         }
         if (visible != null && (!loading || data != null)) {
-            val series = ChartVisibility(showTemperature, showHumidity, showWater)
+            val series = ChartVisibility(showTemperature, showHumidity, showWater, showCo2)
             Plot(data, visible, cursor, height, fahrenheit, colors, series, { preview = it }, changeWindow) { cursor = it }
             if (expanded || zoom != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { changeWindow(visible.transform(.5, 0.0, 2.0, historyBounds())) },
@@ -407,6 +413,8 @@ private fun Plot(
                         colors.humidity, left = left, right = right)
                     if (series.water) drawSeries(data.waterLine, data.humidityLow, data.humidityHigh,
                         colors.water, dashed = true, left = left, right = right)
+                    if (series.co2 && data.co2 != null) drawSeries(data.co2Line, data.co2.optDouble("lo"),
+                        data.co2.optDouble("hi"), colors.co2, left = left, right = right)
                 }
                 if (selectedTime != null) {
                     val x = (visible.fraction(selectedTime.toDouble()) * size.width).toFloat()
@@ -427,11 +435,13 @@ private fun Plot(
         }
         val humidity = slot?.let { data?.humidity?.getOrNull(it) }?.let { reading(it, "%") }
         val grams = slot?.let { data?.grams?.getOrNull(it) }?.let { reading(it, " g/m³") }
+        val ppm = slot?.let { data?.co2Values?.getOrNull(it) }?.let { "${it.roundToInt()} ppm" }
         val timestamp = timeText(selectedTime.toDouble())
-        val values = listOf(
+        val values = listOfNotNull(
             "Temperature ${temperature ?: "–"}" to colors.temperature,
             "Humidity ${humidity ?: "–"}" to colors.humidity,
             "Water in air ${grams ?: "–"}" to colors.water,
+            data?.co2?.let { "CO₂ ${ppm ?: "–"}" to colors.co2 },
         )
         Column(Modifier.clearAndSetSemantics {
             contentDescription = (listOf(timestamp) + values.map { it.first }).joinToString(", ")
@@ -445,7 +455,8 @@ private fun Plot(
             }
         }
     }
-    data?.waterRange?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+    val ranges = listOfNotNull(data?.waterRange, data?.co2?.optString("range")).filter(String::isNotBlank)
+    ranges.joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
 }
 
 private fun reading(value: Double, unit: String) = String.format(Locale.getDefault(), "%.1f%s", value, unit)

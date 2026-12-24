@@ -43,6 +43,9 @@ struct SettingsScreen: View {
                         ForEach(periods, id: \.value) { Text($0.label).tag($0.value) }
                     }
                 }
+                if store.source == .local, !store.demo {
+                    Section("Air monitors") { AirMonitors(store: store) }
+                }
                 if store.source == .local {
                     Section("History") {
                         if !store.full, !store.demo {

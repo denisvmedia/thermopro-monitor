@@ -6,7 +6,7 @@
 mod collector_api;
 mod server;
 
-use thermopro_core::{config, service};
+use thermopro_core::{config, service, temtop};
 
 use std::path::PathBuf;
 
@@ -71,6 +71,21 @@ struct Args {
     /// Set supported thermometers' clocks before reading stored history.
     #[arg(long, env = "THERMOPRO_SYNC_THERMOMETER_CLOCKS")]
     sync_thermometer_clocks: bool,
+
+    /// A Temtop C1+ air monitor to read, by the last four digits of its serial
+    /// number. Repeat it, or separate them with commas. The scanner connects to
+    /// it for a few seconds, and its phone app cannot connect meanwhile.
+    #[arg(
+        long,
+        env = "THERMOPRO_TEMTOP",
+        value_name = "ID",
+        value_delimiter = ','
+    )]
+    temtop: Vec<String>,
+
+    /// Seconds between two readings of a Temtop, 60 to 480.
+    #[arg(long, env = "THERMOPRO_TEMTOP_INTERVAL", default_value_t = 300)]
+    temtop_interval: u64,
 
     /// The Bluetooth adapter, such as hci0; default: BlueZ's default adapter.
     #[arg(long, env = "THERMOPRO_ADAPTER")]
@@ -160,6 +175,7 @@ async fn main() -> Result<()> {
         "--collector-spool requires --collector-server"
     );
 
+    let temtop = temtop_options(&args)?;
     let config = match &args.config {
         Some(path) => config::Config::load(path)?,
         None => Default::default(),
@@ -183,6 +199,7 @@ async fn main() -> Result<()> {
         adapter: args.adapter.clone(),
         no_thermometer_history: args.no_thermometer_history,
         sync_thermometer_clocks: args.sync_thermometer_clocks,
+        temtop,
         aircon_url: args.aircon_url.clone(),
         interval: args.interval,
     })
@@ -227,6 +244,11 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+fn temtop_options(args: &Args) -> Result<temtop::Options> {
+    let every = std::time::Duration::from_secs(args.temtop_interval);
+    temtop::Options::new(&args.temtop, every)
+}
+
 fn collector_credentials(args: &Args) -> Result<(String, String)> {
     let id = args
         .collector_id
@@ -256,6 +278,7 @@ async fn run_collector(args: Args) -> Result<()> {
         "collector mode uses a local adapter and its own spool"
     );
     let (id, token) = collector_credentials(&args)?;
+    let temtop = temtop_options(&args)?;
     let spool = args
         .collector_spool
         .as_deref()
@@ -276,6 +299,7 @@ async fn run_collector(args: Args) -> Result<()> {
         args.adapter,
         !args.no_thermometer_history,
         args.sync_thermometer_clocks,
+        temtop,
         args.controller_recovery_socket,
     ));
     if let Some(listener) = listener {

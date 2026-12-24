@@ -217,6 +217,7 @@ pub fn samples(
             ts,
             temperature,
             humidity,
+            co2: None,
             battery: None,
             rssi: None,
         });

@@ -223,6 +223,7 @@
   .chart { background: var(--panel2); border-radius: var(--r-md); padding: 12px 12px 6px; }
   .chart .lab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .chart svg { width: 100%; height: 110px; display: block; margin-top: 4px; }
+  .chart.two svg { height: 140px; }
   .chart .plot { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: 1fr auto; column-gap: 6px; margin-top: 4px; }
   .chart .plot svg { margin-top: 0; }
   .chart .sbox { position: relative; min-width: 0; cursor: crosshair; }
@@ -271,6 +272,8 @@
   .chart .yax { position: relative; min-width: 28px; font: 600 10px var(--num); opacity: .8; }
   .chart .yax span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
   .chart .yax.r span { left: 0; right: auto; }
+  .chart .ytl span { text-align: right; line-height: 1.1; }
+  .chart .ytl i { display: block; font-style: normal; color: var(--air); }
   .chart .xax { position: relative; height: 15px; font: 600 10px var(--num); color: var(--dim); }
   .chart .xax span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
   .chart .xax span:first-child { transform: none; } .chart .xax span:last-child { transform: translateX(-100%); }
@@ -1190,7 +1193,8 @@ function renderChart(root, data, span) {
   const hl = hv.length ? Math.min(...hv) : c.hl, hh = hv.length ? Math.max(...hv) : c.hh;
   const ny = big ? 6 : 4, nx = big ? 8 : 4, show = (k) => !chartUI.hide.has(k);
   const ts = [lo - 0.3, hi + 0.3], hs = [hl - 2, hh + 2];
-  // CO2 has its own scale. Its numbers are under the plot and in the tip.
+  // CO2 has its own scale. Its levels are under the temperatures on the
+  // left axis.
   const cv = co2 ? co2.values.slice(i0, i1 + 1).filter((v) => v != null) : [];
   const cl = cv.length ? Math.min(...cv) : co2?.lo, ch = cv.length ? Math.max(...cv) : co2?.hi, cs = co2 && [cl - 30, ch + 30];
   const X = (t) => ((t - data.from) / ds) * w, x0 = X(vf), xw = X(vt) - x0 || w;
@@ -1203,17 +1207,21 @@ function renderChart(root, data, span) {
     (show("h") ? `<path d="${sparkPath(hS, w, h, ...hs)}" fill="none" stroke="#5cc8ff" stroke-width="${big ? 2 : 1.5}" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>` : "") +
     (show("w") ? `<path d="${sparkPath(eS, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "") +
     (show("c") && co2 ? `<path d="${sparkPath(co2.line, w, h, ...cs)}" fill="none" stroke="#c9a2ff" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "");
-  // Axes at the grid lines: temperature left, humidity right, time below.
+  // Axes at the grid lines: temperature and CO2 left, humidity right, time
+  // below.
   // The plot spans y -6..96 of its view box.
   const at = (i) => (((h * i) / ny + 6) / 102) * 100 + "%", qy = Array.from({ length: ny + 1 }, (_, i) => i);
-  q1(".ytl").innerHTML = show("t") ? qy.map((i) => `<span style="top:${at(i)}">${fmt(ts[1] - (i / ny) * (ts[1] - ts[0]))}°</span>`).join("") : "";
+  // Two lines at every grid line need a taller plot.
+  root.classList.toggle("two", !!co2);
+  const level = (i, [a, b]) => b - (i / ny) * (b - a), co2On = co2 && show("c");
+  q1(".ytl").innerHTML = show("t") || co2On ? qy.map((i) => `<span style="top:${at(i)}">${show("t") ? fmt(level(i, ts)) + "°" : ""}${co2On ? `<i>${fmt(level(i, cs), 0)}</i>` : ""}</span>`).join("") : "";
   q1(".yhl").innerHTML = show("h") || show("w") ? qy.map((i) => `<span style="top:${at(i)}">${Math.round(hs[1] - (i / ny) * (hs[1] - hs[0]))}%</span>`).join("") : "";
   timeAxis(root, vf, vt);
   q1(".cmin").textContent = fmt(lo) + "° min";
   const ah = vis.map((p) => absHum(p.temperature, p.humidity)).filter((v) => v != null);
   q1(".cah").textContent = ah.length ? `water ${fmt(Math.min(...ah))}–${fmt(Math.max(...ah))} g/m³` : "";
   q1(".cah").style.color = "var(--ok)";
-  q1(".cco2").textContent = co2 && show("c") ? co2Range(cl, ch) : "";
+  q1(".cco2").textContent = co2On ? co2Range(cl, ch) : "";
   for (const b of root.querySelectorAll('.ser[data-s="c"]')) b.hidden = !co2;
   q1(".cmax").textContent = fmt(hi) + "° max";
   wireChart(root, { tA, hA, eA, tS, hS, eS, co2, h, ts, hs, cs, from: data.from, to: data.to });

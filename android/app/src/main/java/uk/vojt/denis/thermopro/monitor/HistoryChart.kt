@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -69,8 +69,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -358,14 +360,21 @@ private fun Plot(
     val visibleTimes = visible.from..visible.to
     val selectedTime = cursor?.takeIf { it in visibleTimes }
     val readings = remember(data, visible) { data?.readingTimes.orEmpty().filter { it in visibleTimes } }
+    // Room above and below the plot for half of an axis label. With CO₂ the
+    // labels on the left have two lines.
+    val inset = if (data?.co2 != null) 12.dp else 7.dp
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (data != null) {
             val high = if (fahrenheit) data.temperatureHigh * 1.8 + 32 else data.temperatureHigh
             val low = if (fahrenheit) data.temperatureLow * 1.8 + 32 else data.temperatureLow
-            ChartAxis(high, low, "°", colors.temperature)
+            val co2 = data.co2?.takeIf { series.co2 }?.let { co2 ->
+                AxisScale(co2.optDouble("hi"), co2.optDouble("lo"), colors.co2) { "${it.roundToInt()}" }
+            }
+            ChartAxis(Alignment.End, inset,
+                listOfNotNull(AxisScale(high, low, colors.temperature) { reading(it, "°") }, co2))
         }
         Canvas(
-            Modifier.weight(1f).height(height).padding(vertical = 7.dp)
+            Modifier.weight(1f).height(height).padding(vertical = inset)
                 .semantics {
                     contentDescription = "Temperature and humidity history"
                     stateDescription = "${timeText(visible.from.toDouble())} to ${timeText(visible.to.toDouble())}"
@@ -422,7 +431,8 @@ private fun Plot(
                 }
             }
         }
-        if (data != null) ChartAxis(data.humidityHigh, data.humidityLow, "%", colors.humidity)
+        if (data != null) ChartAxis(Alignment.Start, inset,
+            listOf(AxisScale(data.humidityHigh, data.humidityLow, colors.humidity) { "${it.roundToInt()}%" }))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(timeText(visible.from.toDouble()), style = MaterialTheme.typography.labelSmall)
@@ -461,15 +471,39 @@ private fun Plot(
 
 private fun reading(value: Double, unit: String) = String.format(Locale.getDefault(), "%.1f%s", value, unit)
 
+private class AxisScale(val high: Double, val low: Double, val ink: Color, val text: (Double) -> String)
+
+/**
+ * The values of each scale at the grid lines, one scale under the other. On a
+ * low plot or with a large font only every second grid line has them.
+ */
 @Composable
-private fun ChartAxis(high: Double, low: Double, unit: String, ink: Color) {
-    if (!high.isFinite() || !low.isFinite()) return
-    Column(Modifier.fillMaxHeight(),
-        verticalArrangement = Arrangement.SpaceBetween) {
+private fun ChartAxis(align: Alignment.Horizontal, inset: Dp, scales: List<AxisScale>) {
+    val shown = scales.filter { it.high.isFinite() && it.low.isFinite() }
+    if (shown.isEmpty()) return
+    Layout(content = {
         repeat(5) { tick ->
-            val value = high - (high - low) * tick / 4
-            Text(if (unit == "%") "${value.roundToInt()}%" else reading(value, unit),
-                color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Column(horizontalAlignment = align) {
+                shown.forEach { scale ->
+                    Text(scale.text(scale.high - (scale.high - scale.low) * tick / 4), color = scale.ink,
+                        style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp), maxLines = 1)
+                }
+            }
+        }
+    }) { measurables, constraints ->
+        val labels = measurables.map { it.measure(Constraints()) }
+        val width = labels.maxOf { it.width }
+        val tall = labels.maxOf { it.height }
+        val height = constraints.maxHeight
+        val top = inset.toPx()
+        val grid = (height - 2 * top) / 4
+        layout(width, height) {
+            for (tick in labels.indices step if (tall <= grid) 1 else 2) {
+                val label = labels[tick]
+                val y = (top + grid * tick - label.height / 2f).roundToInt()
+                    .coerceIn(0, (height - label.height).coerceAtLeast(0))
+                label.place(align.align(label.width, width, layoutDirection), y)
+            }
         }
     }
 }

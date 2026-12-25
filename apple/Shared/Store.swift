@@ -225,6 +225,12 @@ final class Store {
     var acError: String?
     /// Whether the chosen room's chart is open large, over the window.
     var chartOpen = false
+    /// The open card about comfort: of a room, or the tips of the home.
+    var card: ComfortCard?
+    /// The server does not answer, so what is shown are the last readings.
+    var serverOffline: Bool { source == .server && !demo && error != nil }
+    /// How the rooms feel and what to do follow from what is measured now.
+    var advice: PlanScene? { serverOffline ? nil : scene }
     /// Whether the sign-in sheet is open.
     var signingIn = false
     private var acLocal: [String: AcLocal] = [:]

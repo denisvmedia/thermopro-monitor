@@ -96,7 +96,7 @@ struct DeviceDetails: View {
             AcPanel(ac: ac, scene: scene, scrolls: false, titled: titled).padding(-20)
         } else if case .sensor(let id) = store.device, let panel = store.scene?.panel, panel.sensor == id {
             VStack(alignment: .leading, spacing: 14) {
-                PanelContent(panel: panel, chart: store.chart, range: $store.range, titled: titled)
+                PanelContent(panel: panel, chart: store.chart, range: $store.range, titled: titled, scene: store.advice)
                 if panel.silent == true {
                     Text("It may be out of range, or its battery may be empty. Its history stays.").font(.footnote).foregroundStyle(.secondary)
                 }

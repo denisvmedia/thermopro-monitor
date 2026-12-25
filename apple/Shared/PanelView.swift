@@ -6,9 +6,10 @@ struct PanelView: View {
     let panel: Panel
     let chart: ChartModel
     @Binding var range: String
+    var scene: PlanScene?
 
     var body: some View {
-        ScrollView { PanelContent(panel: panel, chart: chart, range: $range).padding(16) }
+        ScrollView { PanelContent(panel: panel, chart: chart, range: $range, scene: scene).padding(16) }
     }
 }
 
@@ -18,10 +19,15 @@ struct PanelContent: View {
     @Binding var range: String
     /// False where the name already stands above.
     var titled = true
+    /// With it the panel says how the room feels.
+    var scene: PlanScene?
 
     var body: some View {
             VStack(alignment: .leading, spacing: 16) {
                 if titled { header }
+                if let scene, let room = scene.rooms.first(where: { $0.id == panel.room }), let comfort = room.comfort {
+                    ComfortSummary(scene: scene, room: room.id, comfort: comfort).id(room.id)
+                }
                 if panel.sensor == nil {
                     ContentUnavailableView("No thermometer", systemImage: "sensor",
                                            description: Text("Place a thermometer in this room with Edit plan."))

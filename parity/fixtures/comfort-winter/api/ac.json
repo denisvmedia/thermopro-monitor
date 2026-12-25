@@ -1,0 +1,20 @@
+{
+ "connected": true,
+ "enabled": true,
+ "units": [
+  {
+   "name": "Living room",
+   "status": "OFF",
+   "mode": "HEAT",
+   "temperature": 22,
+   "fan_mode": "MEDIUM"
+  },
+  {
+   "name": "Bedroom",
+   "status": "OFF",
+   "mode": "COOL",
+   "temperature": 24,
+   "fan_mode": "MEDIUM"
+  }
+ ]
+}

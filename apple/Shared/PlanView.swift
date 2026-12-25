@@ -28,6 +28,12 @@ struct PlanView: View {
     #endif
     /// Whether the rooms have their names: a widget is too small for them.
     var named = true
+    /// Whether the rooms show how they feel. Not for the last readings of a
+    /// server that does not answer.
+    var advised = true
+    /// The open card of a room; without it a tap on a badge is a tap on the
+    /// room.
+    var card: Binding<ComfortCard?>?
     var select: (Device) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -63,16 +69,54 @@ struct PlanView: View {
                         .position(x: m.x(pin.at[0]), y: m.y(pin.at[1]))
                         .onTapGesture { select(.sensor(pin.sensor)) }
                 }
+                if named, advised { badges(m, near) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Floor plan")
-            .accessibilityValue(scene.pins.map { "\($0.title): \($0.text)" }.joined(separator: ", "))
+            .accessibilityValue((scene.pins.map { "\($0.title): \($0.text)" } + scene.rooms.compactMap { room in
+                !advised ? nil : room.comfort.flatMap { $0.level == "unknown" ? nil : "\(room.name): \($0.title)" }
+            }).joined(separator: ", "))
         }
         // A GeometryReader in a stack gets no height of its own: give the
         // plan the height its proportions need for the panel's width.
         .frame(width: width, height: min(width / aspect, maxHeight))
     }
 
+    /// How each room feels, next to its name.
+    private func badges(_ m: Mapping, _ near: CGRect) -> some View {
+        let unit = sqrt(scene.viewBox[2] * scene.viewBox[3] / (440 * 528)) * m.scale
+        let k = min(max(unit, 1), 1.45)
+        // On a small plan the badge and the name are larger than drawn, so
+        // they need more room between them.
+        let grown = 11 * (k - unit) + max(0, names - 9 * unit)
+        return badges(m, near, k, grown)
+    }
+
+    private func badges(_ m: Mapping, _ near: CGRect, _ k: Double, _ grown: Double) -> some View {
+        ForEach(scene.rooms.filter { $0.comfort?.at.map { near.contains(CGPoint(x: m.x($0[0]), y: m.y($0[1]))) } ?? false }) { room in
+            if let comfort = room.comfort, let at = comfort.at {
+                ComfortBadge(comfort: comfort)
+                    .scaleEffect(k)
+                    .onTapGesture {
+                        if let card {
+                            card.wrappedValue = .room(room.id)
+                        } else if let pin = scene.pins.first(where: { $0.room == room.id }) {
+                            select(.sensor(pin.sensor))
+                        }
+                    }
+                    .popover(isPresented: card?.shows(.room(room.id)) ?? .constant(false)) {
+                        ComfortPopover(scene: scene, card: .room(room.id))
+                    }
+                    .position(place(at, awayFrom: room.label, by: max(0, grown), m))
+            }
+        }
+    }
+
+    private func place(_ at: [Double], awayFrom label: [Double], by grown: Double, _ m: Mapping) -> CGPoint {
+        let (x, y) = (m.x(at[0]), m.y(at[1])), (dx, dy) = (at[0] - label[0], at[1] - label[1])
+        let far = hypot(dx, dy)
+        return far > 0 ? CGPoint(x: x + dx / far * grown, y: y + dy / far * grown) : CGPoint(x: x, y: y)
+    }
 
     /// The air conditioner under a point of the view, with some room
     /// around its small body.

@@ -14,6 +14,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod comfort;
+
+pub use comfort::{Comfort, Factor, HomeTips, Need, Tip};
+
 /// Seconds without a reading before a sensor counts as silent.
 pub const STALE: f64 = 600.0;
 /// Columns of the heat map samples in a scene.
@@ -230,6 +234,8 @@ pub struct Scene {
     pub heat: Heat,
     pub pins: Vec<Pin>,
     pub air_conditioners: Vec<AcOut>,
+    /// What to do in the whole home.
+    pub tips: HomeTips,
     pub top: Vec<Tile>,
     pub legend: Legend,
     pub timeline: Option<TimelineOut>,
@@ -247,6 +253,8 @@ pub struct RoomOut {
     pub small: bool,
     pub outside: bool,
     pub selected: bool,
+    /// How the room feels; none outside and without a plan.
+    pub comfort: Option<Comfort>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1564,11 +1572,13 @@ impl<'a> Model<'a> {
                     small: r.small,
                     outside: r.outside,
                     selected: Some(&r.id) == self.sel.as_ref(),
+                    comfort: self.comfort(r),
                 })
                 .collect(),
             heat: Heat { cols, rows, cells },
             pins,
             air_conditioners,
+            tips: self.home_tips(),
             top: self.top_items(),
             legend: Legend {
                 min: js_num(r4(self.shown(sc.min))) + sc.unit,

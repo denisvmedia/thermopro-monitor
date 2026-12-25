@@ -26,6 +26,9 @@ iPad can also recover stored readings from supported models. See
   and charts back to the first reading. The chart also shows how much water
   the air holds (absolute humidity), so you can tell air that only warmed up
   from air that got more water: from cooking, a shower, or people.
+- **Comfort at a glance**: a face on every room, and tips that take the outside
+  air into account: open a window, use a humidifier, turn the heating down. See
+  [docs/comfort.md](docs/comfort.md).
 - **CO₂** from a Temtop C1+ air monitor, in the summary, in the room's panel
   and as a chart of its own. See [Air monitors](#air-monitors).
 - **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
@@ -198,20 +201,21 @@ The icon shows the inside average or one thermometer, with its temperature,
 its humidity or both (Settings, **Menu bar**). With an air monitor there is a
 CO₂ switch too; for a thermometer it shows the CO₂ of an air monitor in the
 same room. With all of them turned off, only the icon stays. A click opens a
-panel with the summary tiles and the plan. A click on a room, or **Open
-window**, opens the window on that room. The readings refresh every 30
-seconds.
+panel with the summary tiles, the most important tip and the plan. A click on a
+room, or **Open window**, opens the window on that room. The readings refresh
+every 30 seconds.
 
 ### The window
 
 - **Sidebar**: every thermometer with its reading, and a server's air
   conditioners.
-- **Toolbar**: the layer the plan colors (temperature or humidity),
-  **Edit plan**, and the button that shows or hides the device panel.
+- **Toolbar**: the layer the plan colors (temperature or humidity), **Tips** for
+  the whole home, **Edit plan**, and the button that shows or hides the device panel.
 - **Middle**: the tiles, the heat map and the timeline. A room without a
   thermometer is hatched, and its color is estimated from the rooms around
   it. A running air conditioner shows its airflow and warms or cools the air
-  in front of it on the map. The timeline replays a period from 6 hours to
+  in front of it on the map. A click on a room's face opens what is off in the
+  room and [what to do](docs/comfort.md). The timeline replays a period from 6 hours to
   all the history; Space plays it, and the slider picks a moment.
 - **Device panel**: the chosen thermometer's temperature and its change in
   the last hour, humidity, dew point, water in the air, battery and signal,
@@ -302,6 +306,8 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 | --- | --- | --- |
 | <img src="docs/screenshots/ios-phone.png" alt="The iPhone app: the plan as a heat map, the last day under it, then the averages and the list of rooms" width="220"> | <img src="docs/screenshots/ios-room.png" alt="The kitchen on the iPhone: its temperature, humidity, dew point, water in air, battery and signal, and its chart" width="220"> | <img src="docs/screenshots/ios-pad.png" alt="The iPad app: the plan large, with the timeline and the list of rooms under it" width="360"> |
 
+- A tap on a room's face opens how it feels and
+  [what to do](docs/comfort.md). The bulb collects the tips of all rooms.
 - It listens to the thermometers over the device's own Bluetooth, with no
   server and no account. iOS lets it hear them **only while the app is open**.
   When you open it, it reads the time in between from the thermometers that

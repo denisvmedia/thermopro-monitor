@@ -1,0 +1,354 @@
+{
+ "from": 1796828400,
+ "to": 1796853600,
+ "step": 3600,
+ "sensors": {
+  "A1B2": [
+   {
+    "ts": 1796828400,
+    "temperature": 25.7,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 25.8,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 25.9,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 26.0,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 26.1,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 26.2,
+    "humidity": 44.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 26.3,
+    "humidity": 44.0
+   }
+  ],
+  "9012": [
+   {
+    "ts": 1796828400,
+    "temperature": 26.5,
+    "humidity": 43.0,
+    "co2": 2090
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 26.6,
+    "humidity": 43.0,
+    "co2": 2110
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 26.7,
+    "humidity": 43.0,
+    "co2": 2130
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 26.8,
+    "humidity": 43.0,
+    "co2": 2150
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 26.9,
+    "humidity": 43.0,
+    "co2": 2170
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 27.0,
+    "humidity": 43.0,
+    "co2": 2190
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 27.1,
+    "humidity": 43.0,
+    "co2": 2210
+   }
+  ],
+  "C3D4": [
+   {
+    "ts": 1796828400,
+    "temperature": 17.0,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 17.1,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 17.2,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 17.3,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 17.4,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 17.5,
+    "humidity": 33.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 17.6,
+    "humidity": 33.0
+   }
+  ],
+  "9C0D": [
+   {
+    "ts": 1796828400,
+    "temperature": 20.8,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 20.9,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 21.0,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 21.1,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 21.2,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 21.3,
+    "humidity": 47.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 21.4,
+    "humidity": 47.0
+   }
+  ],
+  "9034": [
+   {
+    "ts": 1796828400,
+    "temperature": 21.4,
+    "humidity": 46.0,
+    "co2": 880
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 21.5,
+    "humidity": 46.0,
+    "co2": 900
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 21.6,
+    "humidity": 46.0,
+    "co2": 920
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 21.7,
+    "humidity": 46.0,
+    "co2": 940
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 21.8,
+    "humidity": 46.0,
+    "co2": 960
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 21.9,
+    "humidity": 46.0,
+    "co2": 980
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 22.0,
+    "humidity": 46.0,
+    "co2": 1000
+   }
+  ],
+  "E5F6": [
+   {
+    "ts": 1796828400,
+    "temperature": -3.1,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": -3.0,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": -2.9,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": -2.8,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": -2.7,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": -2.6,
+    "humidity": 81.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": -2.5,
+    "humidity": 81.0
+   }
+  ],
+  "B7E1": [
+   {
+    "ts": 1796828400,
+    "temperature": 21.8,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 21.9,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 22.0,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 22.1,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 22.2,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 22.3,
+    "humidity": 71.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 22.4,
+    "humidity": 71.0
+   }
+  ],
+  "7788": [
+   {
+    "ts": 1796828400,
+    "temperature": 20.6,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 20.7,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 20.8,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 20.9,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 21.0,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 21.1,
+    "humidity": 29.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 21.2,
+    "humidity": 29.0
+   }
+  ],
+  "5566": [
+   {
+    "ts": 1796828400,
+    "temperature": 13.4,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796832000,
+    "temperature": 13.5,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796835600,
+    "temperature": 13.6,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796839200,
+    "temperature": 13.7,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796842800,
+    "temperature": 13.8,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796846400,
+    "temperature": 13.9,
+    "humidity": 60.0
+   },
+   {
+    "ts": 1796850000,
+    "temperature": 14.0,
+    "humidity": 60.0
+   }
+  ]
+ }
+}

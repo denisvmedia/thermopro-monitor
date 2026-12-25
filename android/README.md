@@ -88,6 +88,13 @@ virtual thermometer to check that readings resume after Bluetooth is
 turned back on. Validate physical thermometers and OEM behavior on a phone.
 [Android Emulator networking](https://developer.android.com/studio/run/emulator-networking)
 
+## Comfort and tips
+
+Tap the face on a room to see its temperature, humidity and CO₂, and
+[what to do](../docs/comfort.md) about them. The bulb above the plan collects
+the tips of all rooms. Tips need current readings, so the faces and the bulb are
+hidden while the server is unavailable.
+
 ## Explore history
 
 Select a thermometer to open its history. Choose a preset or **Choose dates…**

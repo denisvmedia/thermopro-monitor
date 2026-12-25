@@ -262,6 +262,8 @@ private fun DashboardLayout(
         val detailHeader = remember { BringIntoViewRequester() }
         val scope = rememberCoroutineScope()
         var showThermometers by rememberSaveable { mutableStateOf(false) }
+        var card by rememberSaveable { mutableStateOf<String?>(null) }
+        val openComfort: (String) -> Unit = { card = it }
         LaunchedEffect(showSensorList) {
             if (showSensorList) showThermometers = false
         }
@@ -273,7 +275,7 @@ private fun DashboardLayout(
             movePlan {
                 paneState.SaveableStateProvider("plan") {
                     PlanContent(scene, view, showReading, layer, timeline, timelineRange, openAir,
-                        example, serverUnavailable, editPlan, editEnabled, stageHeight, fillStage,
+                        example, serverUnavailable, editPlan, editEnabled, stageHeight, fillStage, openComfort,
                         openThermometers = if (showSensorList) null else ({ showThermometers = true }))
                 }
             }
@@ -302,7 +304,7 @@ private fun DashboardLayout(
                         }
                     }
                     Column(Modifier.width(detailWidth).verticalScroll(rememberScrollState())) {
-                        Details(scene, view, history, air, openAir, serverUnavailable, compactMetrics = compactMetrics)
+                        Details(scene, view, history, air, openAir, serverUnavailable, openComfort, compactMetrics = compactMetrics)
                     }
                 }
             }
@@ -313,10 +315,11 @@ private fun DashboardLayout(
             ) {
                 DashboardStats(tiles, serverUnavailable)
                 plan(380.dp, false)
-                Details(scene, view, history, air, openAir, serverUnavailable, Modifier.bringIntoViewRequester(detailHeader))
+                Details(scene, view, history, air, openAir, serverUnavailable, openComfort, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
             }
         }
+        card?.takeUnless { serverUnavailable }?.let { ComfortSheet(scene, it) { card = null } }
         if (showThermometers && !showSensorList) {
             AlertDialog(
                 onDismissRequest = { showThermometers = false },
@@ -343,7 +346,7 @@ private fun PlanContent(
     layer: (String) -> Unit, timeline: (Int?) -> Unit, timelineRange: (String) -> Unit,
     openAir: (String) -> Unit,
     example: Boolean, serverUnavailable: Boolean, editPlan: (() -> Unit)?, editEnabled: Boolean,
-    stageHeight: Dp, fillStage: Boolean,
+    stageHeight: Dp, fillStage: Boolean, openComfort: (String) -> Unit,
     openThermometers: (() -> Unit)?,
 ) {
     Section(radius = 22.dp, spacing = 6.dp) {
@@ -366,6 +369,12 @@ private fun PlanContent(
         val controls: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
+                val home = scene.optJSONObject("tips")
+                val tips = home?.optJSONArray("tips")?.length() ?: 0
+                // Tips follow from what is measured now, so not from the last received readings.
+                if (!serverUnavailable && (tips > 0 || (home?.optJSONArray("needs")?.length() ?: 0) > 0)) {
+                    HomeTipsButton(tips) { openComfort(HomeTips) }
+                }
                 editPlan?.let { EditPlanButton(it, editEnabled) }
                 MapLayerControl(view.layer, layer, Modifier.weight(1f))
             }
@@ -394,7 +403,7 @@ private fun PlanContent(
         }
         if ((scene.optJSONArray("rooms")?.length() ?: 0) > 0) {
             FloorPlan(scene, view.selection, select, maxStageHeight = stageHeight, fillStage = fillStage,
-                openAir = openAir, serverUnavailable = serverUnavailable)
+                openAir = openAir, serverUnavailable = serverUnavailable, openComfort = openComfort)
         } else {
             Text("The floor plan appears when readings are available.")
         }
@@ -457,7 +466,7 @@ private fun SensorRows(scene: JSONObject, selected: String?, serverUnavailable: 
 @Composable
 private fun Details(
     scene: JSONObject, view: PlanView, history: @Composable (String, String) -> Unit,
-    air: AirControls?, openAir: (String) -> Unit, serverUnavailable: Boolean, headerModifier: Modifier = Modifier,
+    air: AirControls?, openAir: (String) -> Unit, serverUnavailable: Boolean, openComfort: (String) -> Unit, headerModifier: Modifier = Modifier,
     compactMetrics: Boolean = false,
 ) {
     val panel = scene.optJSONObject("panel")
@@ -467,6 +476,8 @@ private fun Details(
     }
     Section(radius = 22.dp, inset = 16.dp, spacing = 10.dp) {
         SensorHeading(panel, headerModifier, serverUnavailable)
+        val room = panel.optString("room")
+        scene.roomComfort(room)?.takeUnless { serverUnavailable }?.let { ComfortSummary(it) { openComfort(room) } }
         if (panel.isNull("sensor")) {
             Text("This room has no assigned thermometer.")
         } else {

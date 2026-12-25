@@ -57,6 +57,45 @@
   .pin .sub { font: 600 7.5px system-ui; fill: #9fb3cb; }
   .pin.sel rect { fill: #fff; } .pin.sel text { fill: #0e1622; } .pin.sel .sub { fill: #4b5d73; }
   .pin.stale text { fill: #8ea3bd; }
+  /* comfort: the badge of a room, its card, and the tips */
+  .cf { cursor: pointer; }
+  .cf .bg { fill: rgba(10,16,26,.86); }
+  .cf .arc { fill: none; stroke-width: 2.1; stroke-linecap: round; }
+  .cf .face { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .cf .eye { fill: currentColor; stroke: none; }
+  .cf.unknown { opacity: .75; }
+  .cf:hover .bg, .cf:focus-visible .bg { fill: #0a101a; stroke: rgba(255,255,255,.55); stroke-width: 1; }
+  .cf:focus { outline: none; }
+  .editing .cf { display: none; }
+  .good { color: var(--ok); } .fair { color: var(--warn); } .poor { color: var(--bad); } .unknown { color: var(--muted); }
+  .fbig { width: 46px; height: 46px; flex: none; }
+  .ccard { position: absolute; z-index: 6; width: 320px; max-height: min(560px, 80vh); overflow-y: auto; background: #101a28; border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.55); display: grid; gap: 12px; }
+  .ccard[hidden] { display: none; } .ccard:focus { outline: none; }
+  .ccard h3 { margin: 0; font-size: 16px; font-weight: 650; color: var(--ink); }
+  .ccard h4 { margin: 2px 0 -4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .chead { display: flex; align-items: center; gap: 12px; }
+  .chead div { flex: 1; min-width: 0; } .chead p { margin: 0; font-size: 13px; font-weight: 600; }
+  .chead .cx { border: 0; background: var(--panel2); color: var(--muted); border-radius: 9px; width: 32px; height: 32px; cursor: pointer; align-self: start; }
+  .cfact { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .cfact b { font: 700 14px var(--num); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .cfact em { font-style: normal; font-weight: 600; min-width: 58px; text-align: right; }
+  .cscale { grid-column: 2 / -1; height: 5px; border-radius: 3px; background: var(--panel2); position: relative; }
+  .cscale i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: rgba(111,224,176,.45); }
+  .cscale u { position: absolute; top: -3px; width: 4px; height: 11px; margin-left: -2px; border-radius: 2px; background: currentColor; }
+  .tipli { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; background: var(--panel2); border-radius: 12px; padding: 10px; }
+  .tipli .ti { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(92,200,255,.14); color: var(--cool); }
+  .tipli.warmth .ti { background: rgba(255,138,76,.16); color: var(--warm); }
+  .tipli.get { background: none; border: 1px dashed var(--line); } .tipli.get .ti { background: none; color: var(--muted); }
+  .tipli b { display: block; font-size: 14px; font-weight: 650; color: var(--ink); } .tipli span { font-size: 12.5px; color: var(--muted); display: block; }
+  .tipli .now { display: inline; color: var(--bad); font-weight: 700; margin-left: 6px; font-size: 12px; }
+  .tipli .where { color: var(--ink); font-weight: 600; }
+  .cbar { display: grid; gap: 8px; }
+  .lost .cf, .lost .cbar, .lost #tips { display: none; }
+  .cline { display: flex; align-items: center; gap: 10px; border: 0; background: var(--panel2); border-radius: var(--r-md); padding: 8px 12px 8px 8px; text-align: left; cursor: pointer; width: 100%; }
+  .cline .fbig { width: 34px; height: 34px; } .cline b { flex: 1; font-size: 14px; font-weight: 650; } .cline svg.i { color: var(--dim); transform: rotate(-90deg); width: 14px; height: 14px; }
+  #tips[hidden] { display: none; }
+  #tips b { font: 700 13px var(--num); color: #1b1404; background: var(--warn); border-radius: 8px; padding: 0 6px; }
+  @media (max-width: 620px) { .ccard { position: fixed; left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 78vh; border-radius: 22px 22px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); z-index: 30; box-shadow: 0 0 0 100vmax rgba(5,9,15,.55); } }
   .ac rect.body { fill: #f4f7fb; stroke: #0b121b; stroke-width: 1.2; }
   .ac { cursor: pointer; }
   .ac.sel rect.body { stroke: var(--accent, #5cc8ff); stroke-width: 2.4; }
@@ -353,7 +392,7 @@
   #toast[hidden] { display: none; }
   .pin.stale rect { fill: rgba(40,48,60,.86); }
   @media (max-width: 560px) {
-    #edit .lbl { display: none; }
+    #edit .lbl, #tips .lbl { display: none; }
     .maphead { flex-wrap: wrap; }
     .maphead h1 { font-size: 16px; white-space: nowrap; }
     .tools { flex: 1 1 100%; justify-content: space-between; }
@@ -373,6 +412,7 @@
       <h1><span id="title">Thermometers</span><span id="status"></span></h1>
       <button class="unsaved" id="unsaved" hidden title="The layout drawn in this browser differs from the config file. Copy config, paste it into the file and restart the service."></button>
       <div class="tools">
+        <button class="btn" id="tips" aria-haspopup="dialog" hidden></button>
         <button class="btn" id="edit" aria-label="Edit layout" aria-pressed="false"><svg class="i"><use href="#i-move"/></svg><span class="lbl">Edit layout</span></button>
         <div class="seg" role="group" aria-label="Layer">
           <button data-layer="t" aria-pressed="true"><svg class="i"><use href="#i-therm"/></svg>Temperature</button>
@@ -432,6 +472,7 @@
   </section>
   <aside class="detail" id="detail"></aside>
 </div>
+<div class="ccard" id="comfort" role="dialog" aria-label="Comfort" tabindex="-1" hidden></div>
 <div id="toast" role="status" hidden></div>
 <dialog class="find" id="finder" aria-labelledby="findtitle">
   <div class="top"><div class="radar" id="radar"></div><div><h2 id="findtitle">Find sensors</h2></div><button class="btn close" id="findclose">Close</button></div>
@@ -442,6 +483,13 @@
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-therm" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
   <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><path d="M9 4H3v16h6M3 12h6M9 2.5l10 3v13l-10 3zM9 12h10"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-5-4-6-5-12-3 2-5 5-4 9-1 0-2-1-2-2.5-2 1.5-3 3.5-3 5.5a7 7 0 0 0 7 7z"/></symbol>
+  <symbol id="i-cooler" viewBox="0 0 24 24"><path d="M11 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0zM18 5v10M14.5 11.5L18 15l3.5-3.5"/></symbol>
+  <symbol id="i-mist" viewBox="0 0 24 24"><path d="M9 3.5l4 4.2a5.6 5.6 0 1 1-8 0zM18 4v6M15 7h6M17 14.5c1.5 0 1.5 1.5 3 1.5M17 19c1.5 0 1.5 1.5 3 1.5"/></symbol>
+  <symbol id="i-shade" viewBox="0 0 24 24"><path d="M4 3h16M5 3v18M19 3v18M5 8h14M5 13h14M12 13v5"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.3 1 2.1V17h6v-.8c0-.8.3-1.5 1-2.1a6.5 6.5 0 0 0-4-11.6z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 4l3 2 3-2M9 20l3-2 3 2"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 20l6-16h4l6 16M7 13h10"/></symbol>
@@ -917,7 +965,207 @@ function drawPlan() {
     svgEl("title", {}, g).textContent = pv.title;
     g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room, s.sensor); });
   }
+  if (!state.editing) drawComfort(svg);
+  drawTipsButton();
+  if (comfortOpen) drawCard(false);
   if (drawing) drawHandles(svgEl("g", { class: "handles" }, svg));
+}
+
+// ---------- comfort ----------
+// How a room feels, from the average of its sensors, and what to do about
+// it. The limits are the usual ones for a home: 20 to 25 degrees, 40 to 60%
+// and up to 1000 ppm of CO2 are fine; past the outer pair it is bad.
+const LIMITS = { t: [18, 20, 25, 27], h: [30, 40, 60, 70] };
+const FEELS = { t: ["cold", "cool", "comfy", "warm", "hot"], h: ["very dry", "dry", "comfy", "damp", "very damp"] };
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+const isLive = () => !(state.timeline && state.idx != null && state.idx < state.timeline.n - 1);
+// An air monitor is asked only every few minutes, so it may be quiet longer.
+const quiet = (s) => !s.reading || state.now - s.reading.seen > (s.reading.co2 != null ? JOIN : STALE);
+function airOf(sensors) {
+  const used = isLive() ? sensors.filter((s) => !quiet(s)) : sensors;
+  const v = (layer) => mean(used.map((s) => valueAt(s.sensor, layer)).filter((x) => x != null));
+  return { t: v("t"), h: v("h"), c: v("c") };
+}
+const outsideAir = () => airOf(state.sensors.filter((s) => isOutside(sensorPlace(s.sensor).room)));
+// One of temperature, humidity and CO2: its state, how it feels, and where
+// it is on the bar of the card, in percent, with the part that is fine.
+const FACTORS = { t: ["i-therm", "Temperature", 14, 31, 20, 25], h: ["i-drop", "Humidity", 10, 90, 40, 60], c: ["i-co2", "CO₂", 400, 2600, 400, 1000] };
+function factor(kind, v, measured) {
+  const [icon, name, lo, hi, from, to] = FACTORS[kind], at = (x) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo)) * 100));
+  const f = { kind, icon, name, state: "none", value: "–", feel: measured ? "no data" : "no sensor", mark: v == null ? null : at(v), from: at(from), to: at(to) };
+  if (v == null) return f;
+  if (kind === "c") { const feel = co2Feel(v); return { ...f, state: { fresh: "ok", stuffy: "warn", bad: "bad" }[feel], value: co2Text(v), feel }; }
+  const [a, b, c, d] = LIMITS[kind], i = v < a ? 0 : v < b ? 1 : v <= c ? 2 : v <= d ? 3 : 4;
+  return { ...f, state: ["bad", "warn", "ok", "warn", "bad"][i], value: kind === "t" ? fmt(v) + "°" : fmt(v, 0) + "%", feel: FEELS[kind][i] };
+}
+// What to do now: the outside air decides whether a window helps.
+const ACTS = {
+  air: ["i-window", "Open a window"], heat: ["i-flame", "Turn the heating up"], cooler: ["i-cooler", "Turn the heating down"],
+  cool: ["i-snow", "Turn on the air conditioner"], acoff: ["i-power", "Turn off the air conditioner"], shade: ["i-shade", "Keep the heat out"],
+  humidify: ["i-mist", "Use a humidifier"], acdry: ["i-dry", "Set the air conditioner to dry"], dry: ["i-dry", "Use a dehumidifier"],
+};
+const WARMTH = ["heat", "cooler", "shade", "acoff"];
+function tipsFor(air, out, acs) {
+  const tips = [], { t, h, c } = air;
+  const add = (act, text, urgent = false) => {
+    const had = tips.find((x) => x.act === act);
+    if (had) { had.text += " " + text; had.urgent = had.urgent || urgent; }
+    else tips.push({ act, icon: ACTS[act][0], title: ACTS[act][1], text, urgent, warm: WARMTH.includes(act) });
+  };
+  const on = (modes) => acs.some((a) => a.status === "ON" && modes.includes(a.mode));
+  const o = out.t == null ? "" : fmt(out.t, 0) + "° outside";
+  if (c != null && c >= 1000) {
+    const how = out.t == null ? "10 minutes are enough." : out.t < 5 ? `It is ${o}: 5 minutes wide open are enough, and the walls stay warm.`
+      : t != null && out.t > t + 2 ? `It is ${o}: 5 minutes, then close it.` : `It is ${o}: 10 to 15 minutes are enough.`;
+    add("air", `CO₂ is ${co2Text(c)}. ${how}`, c > 2000);
+  }
+  if (t != null && t > 25 && !on(["COOL", "AUTO"])) {
+    if (on(["HEAT"])) add("acoff", "It is heating a warm room.");
+    else if (out.t != null && out.t < 15) add("cooler", `It is ${fmt(t)}° here and ${o}. If it is off already, open a window for a while.`, t > 27);
+    else if (out.t != null && out.t <= t - 2) add("air", `It is ${o}, so the room cools down by itself.`, t > 27);
+    else if (acs.length) add("cool", out.t == null ? `It is ${fmt(t)}° here.` : `It is ${o}, so a window does not help.`, t > 27);
+    else add("shade", (out.t == null ? "" : `It is ${o}. `) + "Keep the windows and the blinds closed until the evening.", t > 27);
+  }
+  if (t != null && t < 20 && !on(["HEAT", "AUTO"])) {
+    if (on(["COOL"])) add("acoff", "It is cooling a cool room.");
+    else if (out.t != null && out.t >= t + 2) add("air", `It is warmer outside: ${fmt(out.t, 0)}°.`);
+    else add("heat", `It is ${fmt(t)}° here.` + (acs.length ? " The air conditioner can help." : ""), t < 18);
+  }
+  // Air from outside keeps its water when it warms up, so its humidity in
+  // here is lower. A cold room is not aired for that: it has to warm up first.
+  const water = absHum(out.t, out.h), here = absHum(t, h);
+  const warmed = water == null || t == null ? null : Math.min(100, (water / absHum(Math.max(t, 20), 100)) * 100);
+  if (h != null && h < 40) {
+    if (warmed != null && warmed >= 40 && warmed >= h + 5 && (t >= 20 || out.t >= t)) add("air", `The outside air is more humid: ${fmt(warmed, 0)}% at the room's temperature.`);
+    else add("humidify", warmed != null && warmed < 40 ? `Airing does not help: the outside air has only ${fmt(warmed, 0)}% once it warms up here.` : "40 to 60% is best for the skin, the throat and wood.", h < 30);
+  }
+  if (h != null && h > 60 && !on(["DRY"])) {
+    if (water != null && here != null && water <= here - 1) add("air", `The outside air is drier: ${fmt(water)} g/m³ of water, ${fmt(here)} here.`, h > 70);
+    else add(acs.length && t >= 20 ? "acdry" : "dry", (water == null ? "" : "The outside air is no drier, so keep the window closed. ") + "Damp air brings mold.", h > 70);
+  }
+  return tips;
+}
+const NEEDS = {
+  thermometer: ["i-therm", "Add a thermometer", "No sensor here, so the color on the plan is a guess. A ThermoPro Bluetooth thermometer shows temperature and humidity."],
+  co2: ["i-co2", "Add an air monitor", "CO₂ is not measured here. A Temtop C1+ shows when it is time to open a window."],
+  outside: ["i-cloud", "Add an outside thermometer", "On a balcony or outside a window. The tips then know when a window helps."],
+  silent: ["i-bat", "Check the sensor", "Nothing was heard from one here for a while. Look at its battery and its distance."],
+};
+const need = (kind) => ({ kind, icon: NEEDS[kind][0], title: NEEDS[kind][1], text: NEEDS[kind][2] });
+// Without a plan nothing tells which sensor is outside, so no room is rated.
+function comfortView(room) {
+  if (room.outside || state.plan.auto) return null;
+  const sensors = roomSensors(room.id), air = airOf(sensors), live = isLive();
+  const monitor = sensors.some((s) => s.reading?.co2 != null);
+  const factors = ["t", "h", "c"].map((k) => factor(k, air[k], k === "c" ? monitor : sensors.length > 0));
+  const known = factors.filter((f) => f.state !== "none"), off = known.filter((f) => f.state !== "ok");
+  const level = !known.length ? "unknown" : off.some((f) => f.state === "bad") ? "poor" : off.length ? "fair" : "good";
+  const needs = !sensors.length ? [need("thermometer")] : [
+    ...(live && sensors.some(quiet) ? [need("silent")] : []),
+    ...(live && !monitor ? [need("co2")] : [])];
+  const acs = state.acEnabled && state.acConnected ? state.acs.filter((a) => acPlace(a.name)?.room === room.id) : [];
+  const words = off.map((f) => f.feel === "bad" ? "bad air" : f.feel).join(", ");
+  const title = level === "unknown" ? (sensors.length ? "No fresh readings" : "No sensor") : level === "good" ? "Comfortable" : words[0].toUpperCase() + words.slice(1);
+  const tips = live ? tipsFor(air, outsideAir(), acs) : [];
+  return { level, title, factors, tips, needs, at: comfortAt(room, sensors.length > 0, tips.length > 0) };
+}
+// A free place for the badge next to the room's name: above it, under it,
+// or on a side, inside the walls and off the devices. A small room without
+// a sensor gets none.
+function comfortAt(room, sensed, wide) {
+  if (!sensed && room.small) return null;
+  const u = planUnit(), a = ((room.label_angle || 0) * Math.PI) / 180, W = wide ? 18 : 11, half = room.name.length * (room.small ? 1.9 : 2.4);
+  const busy = [...state.sensors.map((s) => [sensorPlace(s.sensor).at, 28, 14]), ...state.acs.map((x) => [acPlace(x.name)?.at, 14, 14])].filter(([p]) => p);
+  const spots = [[0, -20], [0, 14], [half + W + 4, -3], [-half - W - 4, -3], [0, -32], [0, 26], [0, 50], [0, 64]].map(([x, y]) =>
+    [room.label[0] + (x * Math.cos(a) - y * Math.sin(a)) * u, room.label[1] + (x * Math.sin(a) + y * Math.cos(a)) * u]);
+  const fits = ([x, y]) => [[-W, -11], [W, -11], [W, 11], [-W, 11]].every(([dx, dy]) => inside([x + dx * u, y + dy * u], room.points)) &&
+    !busy.some(([p, w, h]) => Math.abs(p[0] - x) < (w + W) * u && Math.abs(p[1] - y) < (h + 11) * u);
+  return spots.find(fits) || spots[0];
+}
+// The face with a ring of three parts: temperature, humidity and CO2, each
+// in its own color; gray where nothing measures it.
+const STATE_INK = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", none: "rgba(255,255,255,.28)" };
+function faceSVG(cv) {
+  const pt = (d) => [8.6 * Math.cos((d * Math.PI) / 180), 8.6 * Math.sin((d * Math.PI) / 180)].map((v) => v.toFixed(2)).join(",");
+  const arcs = [[158, 262], [278, 382], [38, 142]].map(([a, b], i) => `<path class="arc" d="M${pt(a)} A8.6,8.6 0 0 1 ${pt(b)}" stroke="${STATE_INK[cv.factors[i].state]}"/>`).join("");
+  const mouth = { good: "M-3.2,1.5 Q0,5.2 3.2,1.5", fair: "M-2.8,2.7 H2.8", poor: "M-3.2,4 Q0,.5 3.2,4" }[cv.level];
+  return arcs + (mouth ? `<circle class="eye" cx="-2.5" cy="-1.8" r="1.1"/><circle class="eye" cx="2.5" cy="-1.8" r="1.1"/><path class="face" d="${mouth}"/>` : `<path class="face" d="M0,-3 V3 M-3,0 H3"/>`);
+}
+const bigFace = (cv) => `<svg class="fbig cf ${cv.level}" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="bg" r="10.8"/>${faceSVG(cv)}</svg>`;
+function drawComfort(svg) {
+  const unit = planUnit();
+  for (const r of state.plan.rooms) {
+    const cv = comfortView(r);
+    if (!cv?.at) continue;
+    const tip = cv.tips[0], g = svgEl("g", { class: "cf " + cv.level, transform: `translate(${cv.at[0]},${cv.at[1]}) scale(${unit})`, "data-comfort": r.id, tabindex: 0, role: "button", "aria-label": `${r.name}: ${cv.title}${tip ? ". " + tip.title : ""}` }, svg);
+    if (tip) g.innerHTML = `<rect class="bg" x="-18" y="-11" width="37" height="22" rx="11"/><g transform="translate(-7,0)">${faceSVG(cv)}</g><svg class="i" x="4" y="-6" width="12" height="12" style="stroke-width:2.2"><use href="#${tip.icon}"/></svg>`;
+    else g.innerHTML = `<circle class="bg" r="11"/>${faceSVG(cv)}`;
+    svgEl("title", {}, g).textContent = `${r.name}: ${cv.title}`;
+    const open = (e) => { e.stopPropagation(); e.preventDefault(); if (!dragMoved) openComfort(r.id); };
+    g.addEventListener("click", open);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+  }
+}
+// The tips of all rooms, the same ones together, and what the home lacks.
+// One tip for several rooms has no text: the numbers are in their cards.
+function homeTips() {
+  const tips = [], needs = [];
+  if (!isLive() || state.plan.auto) return { tips, needs };
+  const views = state.plan.rooms.map((r) => [r, comfortView(r)]).filter(([, cv]) => cv);
+  for (const [r, cv] of views) for (const t of cv.tips) {
+    const had = tips.find((x) => x.act === t.act);
+    if (had) { had.rooms.push(r.name); had.text = ""; had.urgent = had.urgent || t.urgent; } else tips.push({ ...t, rooms: [r.name] });
+  }
+  tips.sort((a, b) => b.urgent - a.urgent);
+  const names = (list) => list.map((r) => r.name);
+  const silent = names(state.plan.rooms.filter((r) => roomSensors(r.id).some(quiet)));
+  const bare = names(views.filter(([r, cv]) => !r.small && cv.needs.some((n) => n.kind === "thermometer")).map(([r]) => r));
+  if (silent.length) needs.push({ ...need("silent"), rooms: silent });
+  if (!state.sensors.some((s) => isOutside(sensorPlace(s.sensor).room))) needs.push({ ...need("outside"), rooms: [] });
+  if (!state.sensors.some((s) => s.reading?.co2 != null)) needs.push({ ...need("co2"), rooms: [] });
+  if (bare.length) needs.push({ ...need("thermometer"), rooms: bare });
+  return { tips, needs };
+}
+const tipHTML = (t, get) => `<div class="tipli${get ? " get" : ""}${t.warm ? " warmth" : ""}"><div class="ti">${icon(t.icon)}</div><div><b>${esc(t.title)}${t.urgent ? '<span class="now">now</span>' : ""}</b>${t.rooms?.length ? `<span class="where">${esc(t.rooms.join(", "))}</span>` : ""}${t.text ? `<span>${esc(t.text)}</span>` : ""}</div></div>`;
+const factorHTML = (f) => `<div class="cfact">${icon(f.icon)}<span>${f.name}</span><b>${f.value}</b><em style="color:${STATE_INK[f.state]}">${f.feel}</em>
+    <div class="cscale" style="color:${STATE_INK[f.state]}"><i style="left:${f.from}%;width:${f.to - f.from}%"></i>${f.mark == null ? "" : `<u style="left:${f.mark}%"></u>`}</div></div>`;
+let comfortOpen = null;
+function openComfort(id) { comfortOpen = id; drawCard(true); }
+function closeComfort() { comfortOpen = null; $("#comfort").hidden = true; }
+function drawCard(place) {
+  const box = $("#comfort");
+  if (!comfortOpen || state.editing) return closeComfort();
+  const x = `<button class="cx" aria-label="Close">✕</button>`;
+  let anchor;
+  if (comfortOpen === "home") {
+    const { tips, needs } = homeTips();
+    box.innerHTML = `<div class="chead"><div><h3>Tips for now</h3></div>${x}</div>` +
+      (tips.map((t) => tipHTML(t)).join("") || `<p class="empty">Nothing to do: every room with a sensor is comfortable.</p>`) +
+      (needs.length ? `<h4>To know more</h4>` + needs.map((n) => tipHTML(n, true)).join("") : "");
+    anchor = $("#tips");
+  } else {
+    const room = state.plan.rooms.find((r) => r.id === comfortOpen), cv = room && comfortView(room);
+    if (!cv) return closeComfort();
+    box.innerHTML = `<div class="chead">${bigFace(cv)}<div><h3>${esc(room.name)}</h3><p class="${cv.level}">${esc(cv.title)}</p></div>${x}</div>` +
+      (cv.level === "unknown" ? "" : cv.factors.map(factorHTML).join("")) +
+      (cv.tips.length ? `<h4>What to do</h4>` + cv.tips.map((t) => tipHTML(t)).join("") : "") +
+      (cv.needs.length ? `<h4>To know more</h4>` + cv.needs.map((n) => tipHTML(n, true)).join("") : "");
+    anchor = document.querySelector(`[data-comfort="${CSS.escape(room.id)}"]`) || $("#detail .cline");
+  }
+  box.querySelector(".cx").onclick = closeComfort;
+  if (!place) return;
+  box.hidden = false;
+  const a = (anchor || document.body).getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, m = 10;
+  const left = a.right + m + w <= innerWidth ? a.right + m : a.left - m - w >= 0 ? a.left - m - w : Math.max(m, Math.min(innerWidth - w - m, a.left + a.width / 2 - w / 2));
+  const top = Math.max(m, Math.min(innerHeight - h - m, a.top + a.height / 2 - h / 3));
+  box.style.left = left + scrollX + "px"; box.style.top = top + scrollY + "px";
+  box.focus({ preventScroll: true });
+}
+function drawTipsButton() {
+  const b = $("#tips"), { tips, needs } = homeTips();
+  b.hidden = !tips.length && !needs.length;
+  b.innerHTML = icon("i-bulb") + `<span class="lbl">Tips</span>` + (tips.length ? `<b>${tips.length}</b>` : "");
+  b.setAttribute("aria-label", tips.length ? `Tips: ${tips.length}` : "Tips");
 }
 
 // ---------- top tiles ----------
@@ -1046,12 +1294,15 @@ async function drawDetail() {
   const hasAc = state.acs.some((a) => acPlace(a.name)?.room === room.id);
   const s = roomSensor(room.id), pv = s ? panelView(s) : null;
   let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
+  const cv = comfortView(room);
+  const comfort = cv ? `<div class="cbar"><button class="cline" data-comfort-open>${bigFace(cv)}<b class="${cv.level}">${esc(cv.title)}</b>${icon("i-down")}</button>${cv.tips.map((t) => tipHTML(t)).join("")}</div>` : "";
   if (!s) {
     closeHistoryView();
-    box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
+    box.innerHTML = html + (cv ? cv.needs.map((n) => tipHTML(n, true)).join("") : "") + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
     return;
   }
   if (sensors.length > 1) html += `<div class="devs" role="group" aria-label="Devices in this room">${sensors.map((x) => `<button data-dev="${esc(x.sensor)}" aria-pressed="${x === s}">${esc(state.cfg.sensors[x.sensor]?.name || x.sensor)}</button>`).join("")}</div>`;
+  html += comfort;
   if (s) {
     const { t, h, d, comfy, bat, bars, dew, ah, co2 } = pv, R = 30, Cc = 2 * Math.PI * R;
     html += `<div class="tiles">
@@ -1075,6 +1326,7 @@ async function drawDetail() {
     <div class="chart" id="chart">${chartHTML(false)}</div>`;
   }
   box.innerHTML = html;
+  box.querySelector("[data-comfort-open]")?.addEventListener("click", (e) => { e.stopPropagation(); openComfort(room.id); });
   for (const b of box.querySelectorAll("[data-dev]")) b.onclick = () => select(room.id, b.dataset.dev);
   if (s) drawChart(s.sensor);
 }
@@ -2488,6 +2740,10 @@ function drawAll() {
 const HEAT_COLS = 24;
 const r4 = (v) => (v == null ? null : Math.round(v * 1e4) / 1e4);
 const pt4 = (p) => [r4(p[0]), r4(p[1])];
+function comfortScene(r) {
+  const cv = comfortView(r);
+  return cv && { ...cv, at: cv.at && pt4(cv.at), factors: cv.factors.map((f) => ({ ...f, mark: r4(f.mark), from: r4(f.from), to: r4(f.to) })) };
+}
 async function scene() {
   const vb = state.plan.viewBox, hs = heatSensors(), rows = Math.max(1, Math.round((HEAT_COLS * vb[3]) / vb[2]));
   const heat = [];
@@ -2521,10 +2777,11 @@ async function scene() {
     auto: state.plan.auto,
     view_box: state.plan.viewBox.map(r4),
     outline: state.plan.outline.map(pt4),
-    rooms: state.plan.rooms.map((r) => ({ id: r.id, name: r.name, points: r.points.map(pt4), label: pt4(r.label), label_angle: r.label_angle || 0, small: !!r.small, outside: !!r.outside, selected: r.id === state.sel })),
+    rooms: state.plan.rooms.map((r) => ({ id: r.id, name: r.name, points: r.points.map(pt4), label: pt4(r.label), label_angle: r.label_angle || 0, small: !!r.small, outside: !!r.outside, selected: r.id === state.sel, comfort: comfortScene(r) })),
     heat: { cols: HEAT_COLS, rows, cells: heat },
     pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, battery: state.sensors.find((x) => x.sensor === s.sensor)?.reading?.battery ?? null, co2: valueAt(s.sensor, "c") == null ? null : co2Text(valueAt(s.sensor, "c")), title: p.title })),
     air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
+    tips: homeTips(),
     top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
     legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },
     timeline: tl && { n: tl.n, from: tl.from, step: tl.step, idx: state.idx, live: state.idx >= tl.n - 1, series: sp.series.map(r4), lo: r4(sp.lo), hi: r4(sp.hi) },
@@ -2571,6 +2828,9 @@ async function start() {
       drawAll();
     });
   }
+  $("#tips").addEventListener("click", (e) => { e.stopPropagation(); openComfort("home"); });
+  document.addEventListener("click", (e) => { if (comfortOpen && !$("#comfort").contains(e.target)) closeComfort(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && comfortOpen) closeComfort(); });
   const scrub = $("#scrub");
   scrub.addEventListener("input", () => { state.idx = +scrub.value; drawHeat(); drawPlan(); drawTop(); drawSpark(); drawDetail(); });
   const spanSel = $("#span");
@@ -2611,7 +2871,13 @@ async function start() {
       drawHeat(); drawPlan(); renderDevices();
       return;
     }
-    try { await Promise.all([loadSensors(), loadAc()]); } catch { $("#status").textContent = "Offline"; $("#status").classList.add("bad"); return; }
+    try { await Promise.all([loadSensors(), loadAc()]); } catch {
+      $("#status").textContent = "Offline"; $("#status").classList.add("bad");
+      // Tips follow from what is measured now.
+      closeComfort(); document.body.classList.add("lost");
+      return;
+    }
+    document.body.classList.remove("lost");
     drawHeat(); drawPlan(); drawTop();
     if (Object.keys(acLocal).length || pendingTimer) redrawAc(); else drawDetail();
   }, 15000);

@@ -9,13 +9,15 @@ struct ZoomablePlan: View {
     let device: Device?
     /// Kept by the screen: the plan moves between its arrangements.
     @Binding var zoom: PlanZoom
+    @Binding var card: ComfortCard?
+    var advised = true
     let select: (Device) -> Void
     @State private var pinchedFrom: PlanZoom?
     /// The zoom and the finger's way when this drag began to count.
     @State private var draggedFrom: (zoom: PlanZoom, way: CGSize)?
 
     var body: some View {
-        PlanView(scene: scene, width: width, maxHeight: maxHeight, device: device, zoom: zoom, select: select)
+        PlanView(scene: scene, width: width, maxHeight: maxHeight, device: device, zoom: zoom, advised: advised, card: $card, select: select)
             .accessibilityRepresentation { PlanForVoiceOver(scene: scene) }
             .clipped()
             .contentShape(Rectangle())

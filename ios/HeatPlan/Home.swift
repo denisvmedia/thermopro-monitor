@@ -174,6 +174,7 @@ struct Home: View {
                     .accessibilityLabel("Leave the example")
             }
             if wide { LayerPicker().frame(width: low ? 210 : 260) }
+            if let scene = store.advice, !scene.tips.isEmpty { tips(scene) }
             if store.source == .local, !store.demo {
                 round("pencil", "Edit the floor plan") { editing = true }
             }
@@ -181,6 +182,23 @@ struct Home: View {
         }
         .padding(.horizontal, wide ? 0 : 8)
         .padding(.top, 4)
+    }
+
+    private func tips(_ scene: PlanScene) -> some View {
+        @Bindable var store = store
+        let count = scene.tips.tips.count
+        return round("lightbulb", count == 0 ? "Tips" : "Tips: \(count)") { store.card = .home }
+            .overlay(alignment: .topTrailing) {
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.caption2.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(.black)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Palette.warn, in: Circle())
+                        .accessibilityHidden(true)
+                }
+            }
+            .popover(isPresented: $store.card.shows(.home)) { ComfortPopover(scene: scene, card: .home) }
     }
 
     private func round(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -196,10 +214,11 @@ struct Home: View {
     }
 
     @ViewBuilder private func plan(width: Double, height: Double) -> some View {
+        @Bindable var store = store
         if let scene = store.scene {
             let height = max(height, 60)
             let fit = min(max(width, 60), height * scene.viewBox[2] / max(scene.viewBox[3], 1))
-            ZoomablePlan(scene: scene, width: fit, maxHeight: height, device: store.device, zoom: $zoom) { d in
+            ZoomablePlan(scene: scene, width: fit, maxHeight: height, device: store.device, zoom: $zoom, card: $store.card, advised: !store.serverOffline) { d in
                 store.device = d == store.device ? nil : d
             }
             .frame(maxWidth: .infinity)
@@ -246,6 +265,11 @@ struct PlanForVoiceOver: View {
         VStack {
             ForEach(scene.pins) { pin in
                 Button("\(pin.title): \(pin.text), \(pin.sub)") { store.device = .sensor(pin.sensor) }
+            }
+            ForEach(scene.rooms) { room in
+                if !store.serverOffline, let comfort = room.comfort, comfort.at != nil {
+                    Button("\(room.name): \(comfort.title)") { store.card = .room(room.id) }
+                }
             }
         }
     }
@@ -330,8 +354,6 @@ struct BluetoothProblem: View {
 }
 
 extension Store {
-    var serverOffline: Bool { source == .server && !demo && error != nil }
-
     /// Whether any thermometer on the plan is heard now.
     var fresh: Bool { !serverOffline && (scene?.pins.contains { !$0.stale } ?? false) }
 

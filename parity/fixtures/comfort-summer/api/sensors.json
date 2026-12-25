@@ -1,0 +1,85 @@
+{
+ "now": 1796850355.0,
+ "scanning": true,
+ "interval": 60,
+ "sensors": [
+  {
+   "sensor": "A1B2",
+   "name": "Living room",
+   "reading": {
+    "sensor": "A1B2",
+    "name": "Living room",
+    "temperature": 28.4,
+    "humidity": 58.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "C3D4",
+   "name": "Bedroom",
+   "reading": {
+    "sensor": "C3D4",
+    "name": "Bedroom",
+    "temperature": 25.6,
+    "humidity": 61.5,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "9C0D",
+   "name": "Kitchen",
+   "reading": {
+    "sensor": "9C0D",
+    "name": "Kitchen",
+    "temperature": 27.2,
+    "humidity": 66.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "E5F6",
+   "name": "Balcony",
+   "reading": {
+    "sensor": "E5F6",
+    "name": "Balcony",
+    "temperature": 31.5,
+    "humidity": 60.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "B7E1",
+   "name": "Bathroom",
+   "reading": {
+    "sensor": "B7E1",
+    "name": "Bathroom",
+    "temperature": 24.8,
+    "humidity": 74.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850346.0
+   }
+  },
+  {
+   "sensor": "7788",
+   "name": "Kids’ room",
+   "reading": {
+    "sensor": "7788",
+    "name": "Kids’ room",
+    "temperature": 19.6,
+    "humidity": 55.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  }
+ ]
+}

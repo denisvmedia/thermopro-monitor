@@ -1,0 +1,126 @@
+{
+ "now": 1796850355.0,
+ "scanning": true,
+ "interval": 60,
+ "sensors": [
+  {
+   "sensor": "A1B2",
+   "name": "Living room",
+   "reading": {
+    "sensor": "A1B2",
+    "name": "Living room",
+    "temperature": 26.3,
+    "humidity": 44.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "9012",
+   "name": "Air monitor",
+   "reading": {
+    "sensor": "9012",
+    "name": "Air monitor",
+    "temperature": 27.1,
+    "humidity": 43.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850075.0,
+    "co2": 2210
+   }
+  },
+  {
+   "sensor": "C3D4",
+   "name": "Bedroom",
+   "reading": {
+    "sensor": "C3D4",
+    "name": "Bedroom",
+    "temperature": 17.6,
+    "humidity": 33.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "9C0D",
+   "name": "Kitchen",
+   "reading": {
+    "sensor": "9C0D",
+    "name": "Kitchen",
+    "temperature": 21.4,
+    "humidity": 47.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "9034",
+   "name": "Kitchen air",
+   "reading": {
+    "sensor": "9034",
+    "name": "Kitchen air",
+    "temperature": 22.0,
+    "humidity": 46.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796848855.0,
+    "co2": 1000
+   }
+  },
+  {
+   "sensor": "E5F6",
+   "name": "Balcony",
+   "reading": {
+    "sensor": "E5F6",
+    "name": "Balcony",
+    "temperature": -2.5,
+    "humidity": 81.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "B7E1",
+   "name": "Bathroom",
+   "reading": {
+    "sensor": "B7E1",
+    "name": "Bathroom",
+    "temperature": 22.4,
+    "humidity": 71.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850346.0
+   }
+  },
+  {
+   "sensor": "7788",
+   "name": "Kids’ room",
+   "reading": {
+    "sensor": "7788",
+    "name": "Kids’ room",
+    "temperature": 21.2,
+    "humidity": 29.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796850350.0
+   }
+  },
+  {
+   "sensor": "5566",
+   "name": "Cellar",
+   "reading": {
+    "sensor": "5566",
+    "name": "Cellar",
+    "temperature": 14.0,
+    "humidity": 60.0,
+    "battery": 100,
+    "rssi": -66,
+    "seen": 1796843155.0
+   }
+  }
+ ]
+}

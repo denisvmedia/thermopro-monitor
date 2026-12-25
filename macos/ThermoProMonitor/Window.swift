@@ -48,6 +48,18 @@ struct MainWindow: View {
                 .help("What the plan colors")
             }
             ToolbarItem(placement: .primaryAction) {
+                if let scene = store.advice, !scene.tips.isEmpty {
+                    Button {
+                        store.card = .home
+                    } label: {
+                        Label(scene.tips.tips.isEmpty ? "Tips" : "Tips: \(scene.tips.tips.count)", systemImage: scene.tips.tips.isEmpty ? "lightbulb" : "lightbulb.fill")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .help("What to do about the climate at home")
+                    .popover(isPresented: $store.card.shows(.home)) { ComfortPopover(scene: scene, card: .home) }
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     if store.source == .server {
                         store.openServerPage()
@@ -130,7 +142,7 @@ struct MainWindow: View {
             if case .ac(let name) = store.device, let scene = store.scene, let ac = scene.airConditioners.first(where: { $0.name == name }) {
                 AcPanel(ac: ac, scene: scene)
             } else if case .sensor = store.device, let panel = store.scene?.panel {
-                PanelView(panel: panel, chart: store.chart, range: $store.range)
+                PanelView(panel: panel, chart: store.chart, range: $store.range, scene: store.advice)
             } else {
                 ContentUnavailableView("No device selected", systemImage: "sensor",
                                        description: Text(store.hasAirConditioners ? "Click a thermometer or an air conditioner on the plan or in the sidebar." : "Click a thermometer on the plan or in the sidebar."))
@@ -229,7 +241,7 @@ struct DetailView: View {
                 VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.
-                        ZoomablePlan(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight, device: store.device) { d in
+                        ZoomablePlan(scene: scene, width: min(max(geo.size.width - 72, 280), 760, planHeight * scene.viewBox[2] / max(scene.viewBox[3], 1)), maxHeight: planHeight, device: store.device, card: $store.card, advised: !store.serverOffline) { d in
                             store.device = d == store.device ? nil : d
                         }
                         .frame(maxWidth: .infinity)

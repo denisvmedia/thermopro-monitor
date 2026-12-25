@@ -19,8 +19,9 @@ enum Pictures {
 
 /// Shows the window or the menu bar panel for a screenshot:
 /// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
-/// the floor plan editor, `chart` for a room's history, `settings`, `full` for the purchase, or `welcome`) opens it once the
-/// scene is ready and prints `window <number>` for `screencapture -l`, or
+/// the floor plan editor, `chart` for a room's history, `tips` for the tips of
+/// the home, `settings`, `full` for the purchase, or `welcome`) opens it once
+/// the scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials
 /// and lists, so `macos/scripts/screenshots.sh` takes it from the screen.
@@ -38,6 +39,7 @@ enum Screenshots {
         case "popover": popover(store)
         case "editor": window(PlanEditorWindow.id)
         case "chart": window(MainWindow.id) { store.chartOpen = true }
+        case "tips": window(MainWindow.id) { store.card = .home }
         case "about": window(AboutWindow.id, resize: false)
         case "welcome": window(WelcomeWindow.id, resize: false)
         case "settings", "full": window("com_apple_SwiftUI_Settings", resize: false)

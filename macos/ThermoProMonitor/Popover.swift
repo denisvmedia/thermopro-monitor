@@ -257,9 +257,20 @@ struct TilesView: View {
     var columns = 2
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-            ForEach(tiles) { TileView(tile: $0) }
+        VStack(spacing: 8) {
+            // A last row with fewer tiles fills the width.
+            ForEach(Array(stride(from: 0, to: tiles.count, by: columns)), id: \.self) { i in
+                HStack(spacing: 8) {
+                    ForEach(tiles[i..<min(i + columns, tiles.count)]) { TileView(tile: $0).frame(maxWidth: .infinity) }
+                }
+            }
         }
+    }
+
+    /// As many columns as fit, and the rows they make.
+    static func layout(_ count: Int, width: Double) -> (columns: Int, rows: Int) {
+        let columns = width > 190 * Double(max(count, 4)) ? max(count, 4) : count > 4 && width > 600 ? 3 : 2
+        return (columns, (count + columns - 1) / columns)
     }
 }
 

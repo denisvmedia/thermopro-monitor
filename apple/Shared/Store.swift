@@ -264,6 +264,7 @@ final class Store {
         menuSensor = UserDefaults.standard.string(forKey: "menuSensor") ?? ""
         menuTemperature = UserDefaults.standard.object(forKey: "menuTemperature") == nil ? true : UserDefaults.standard.bool(forKey: "menuTemperature")
         menuHumidity = UserDefaults.standard.object(forKey: "menuHumidity") == nil ? false : UserDefaults.standard.bool(forKey: "menuHumidity")
+        menuCO2 = UserDefaults.standard.bool(forKey: "menuCO2")
         #if os(macOS)
         NSApplication.shared.appearance = appearance.appearance
         #endif
@@ -453,6 +454,9 @@ final class Store {
             UserDefaults.standard.set(menuHumidity, forKey: "menuHumidity")
         }
     }
+    var menuCO2: Bool {
+        didSet { UserDefaults.standard.set(menuCO2, forKey: "menuCO2") }
+    }
 
     /// The menu bar text. The panel's scene is on the temperature layer, so
     /// a pin's text is its temperature and its second line its humidity;
@@ -470,14 +474,30 @@ final class Store {
         } else {
             return "–"
         }
-        let parts = [menuTemperature ? t : nil, menuHumidity ? h : nil].compactMap { $0 }
+        let parts = [menuTemperature ? t : nil, menuHumidity ? h : nil, menuCO2 ? menuSensorCO2 : nil].compactMap { $0 }
         return parts.isEmpty ? "–" : parts.joined(separator: " ")
     }
 
-    /// Neither the temperature nor the humidity: no text at all.
-    var menuIconOnly: Bool { !menuTemperature && !menuHumidity }
+    /// The CO₂ for the menu bar. A thermometer has none, so the one from an
+    /// air monitor in the same room stands in.
+    var menuSensorCO2: String? {
+        guard let s = live else { return nil }
+        if menuSensor.isEmpty { return s.top.first(where: { $0.icon == "i-co2" })?.value }
+        guard let pin = s.pins.first(where: { $0.sensor == menuSensor }) else { return nil }
+        if let co2 = pin.co2 { return co2 }
+        guard let room = pin.room else { return nil }
+        return s.pins.first(where: { $0.room == room && $0.co2 != nil })?.co2
+    }
 
-    var menuIcon: String { menuHumidity && !menuTemperature ? "drop" : "thermometer.medium" }
+    var hasCO2: Bool { live?.pins.contains { $0.co2 != nil } == true }
+
+    /// No reading is chosen: no text at all.
+    var menuIconOnly: Bool { !menuTemperature && !menuHumidity && !menuCO2 }
+
+    var menuIcon: String {
+        if menuTemperature || menuIconOnly { return "thermometer.medium" }
+        return menuHumidity ? "drop" : "carbon.dioxide.cloud"
+    }
 
     /// The sensors to choose from, by the names the plan gives them.
     var sensors: [(id: String, title: String)] {

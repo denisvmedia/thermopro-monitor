@@ -7,7 +7,9 @@ struct RoomList: View {
     var body: some View {
         if let scene = store.scene {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 12) {
+                // Five, with an air monitor, do not fit on one line.
+                let columns = scene.top.count > 4 ? 3 : max(scene.top.count, 1)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), spacing: 8) {
                     ForEach(scene.top) { tile in
                         VStack(alignment: .leading, spacing: 0) {
                             Text(tile.value).font(.title3.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)

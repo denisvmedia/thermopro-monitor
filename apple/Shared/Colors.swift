@@ -55,6 +55,7 @@ func tileStyle(_ icon: String) -> (symbol: String, color: Color) {
     case "i-home": ("house.fill", .orange)
     case "i-cloud": ("cloud.sun.fill", .blue)
     case "i-drop": ("humidity.fill", .teal)
+    case "i-co2": ("carbon.dioxide.cloud.fill", .purple)
     case "i-ac": ("air.conditioner.horizontal.fill", .cyan)
     case "i-bat": ("battery.25percent", .red)
     case "i-signal": ("dot.radiowaves.left.and.right", .green)

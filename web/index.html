@@ -23,12 +23,14 @@
   @media (min-width: 900px) { .app { grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 560px); align-items: start; } .top { grid-column: 1 / -1; } }
 
   /* top strip */
-  .top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .top { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .stat { background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; }
   .stat .ic { grid-row: span 2; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; }
   .stat .v { font: 700 20px/1.1 var(--num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   .stat .k { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 620px) { .top { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .top { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Five tiles, with an air monitor, need more room in one row. */
+  @media (max-width: 940px) { .top:has(> .stat:nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .top > .stat:nth-child(5) { grid-column: 1 / -1; } }
 
   /* map */
   .map { background: var(--panel); border-radius: var(--r-lg); padding: 12px; position: relative; }
@@ -454,6 +456,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></symbol>
+  <symbol id="i-co2" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2 2 0 1 1-2 2"/></symbol>
   <symbol id="i-bat" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4"/></symbol>
   <symbol id="i-signal" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h0"/></symbol>
 </svg>
@@ -919,11 +922,13 @@ function drawTop() {
   $("#top").innerHTML = topItems().map(([ic, bg, fg, v, k]) =>
     `<div class="stat"><div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
 }
+const co2Text = (c) => fmt(c, 0) + " ppm";
+const co2Feel = (c) => (c < 1000 ? "fresh" : c <= 2000 ? "stuffy" : "bad");
 // The tiles above the plan: [icon, background, color, value, label].
 function topItems() {
   const vals = (layer, out) => state.sensors.filter((s) => isOutside(sensorPlace(s.sensor).room) === out).map((s) => valueAt(s.sensor, layer)).filter((v) => v != null);
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-  const tin = avg(vals("t", false)), tout = avg(vals("t", true)), hin = avg(vals("h", false));
+  const tin = avg(vals("t", false)), tout = avg(vals("t", true)), hin = avg(vals("h", false)), cin = avg(vals("c", false));
   const on = state.acs.filter((a) => a.status === "ON");
   const low = state.sensors.filter((s) => s.reading?.battery === 1);
   const items = [
@@ -931,6 +936,7 @@ function topItems() {
     ["i-cloud", "#22385a", "var(--cool)", tout == null ? "–" : fmt(tout) + "°", tout == null ? "No outside sensor" : "Outside"],
     ["i-drop", "#1f4050", hin == null ? "var(--muted)" : hin >= 40 && hin <= 60 ? "var(--ok)" : "var(--warn)", hin == null ? "–" : fmt(hin, 0) + "%", hin == null ? "Humidity" : hin < 40 ? "Humidity, dry" : hin > 60 ? "Humidity, damp" : "Humidity, comfy"],
   ];
+  if (cin != null) items.push(["i-co2", "#33294d", { fresh: "var(--ok)", stuffy: "var(--warn)", bad: "var(--bad)" }[co2Feel(cin)], co2Text(cin), "CO₂, " + co2Feel(cin)]);
   if (state.acEnabled) items.push(["i-ac", "#3a2f3f", on.length ? "var(--warm)" : "var(--muted)", `${on.length} of ${state.acs.length}`,
     !state.acConnected ? "Air conditioners offline" : on.length ? on.map((a) => a.name).join(", ") + " on" : "Air conditioners off"]);
   else if (low.length) items.push(["i-bat", "#3f2a30", "var(--bad)", String(low.length), "Battery low"]);
@@ -1006,7 +1012,7 @@ function panelView(s) {
   const dew = t != null && h ? (243.04 * (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) / (17.625 - (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) : null;
   return {
     t, h, d, comfy, dew, ah: absHum(t, h),
-    co2: c == null ? null : { text: fmt(c, 0) + " ppm", feel: c < 1000 ? "fresh" : c <= 2000 ? "stuffy" : "bad" },
+    co2: c == null ? null : { text: co2Text(c), feel: co2Feel(c) },
     feel: h == null ? "" : comfy ? "comfy" : h < 40 ? "dry" : "damp",
     silent: !s.reading || state.now - s.reading.seen > STALE,
     seen: s.reading ? ago(state.now - s.reading.seen) : "never heard",
@@ -2509,7 +2515,7 @@ async function scene() {
     outline: state.plan.outline.map(pt4),
     rooms: state.plan.rooms.map((r) => ({ id: r.id, name: r.name, points: r.points.map(pt4), label: pt4(r.label), label_angle: r.label_angle || 0, small: !!r.small, outside: !!r.outside, selected: r.id === state.sel })),
     heat: { cols: HEAT_COLS, rows, cells: heat },
-    pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, battery: state.sensors.find((x) => x.sensor === s.sensor)?.reading?.battery ?? null, title: p.title })),
+    pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, battery: state.sensors.find((x) => x.sensor === s.sensor)?.reading?.battery ?? null, co2: valueAt(s.sensor, "c") == null ? null : co2Text(valueAt(s.sensor, "c")), title: p.title })),
     air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
     top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
     legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },

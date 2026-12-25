@@ -217,15 +217,15 @@ struct DetailView: View {
     var body: some View {
         @Bindable var store = store
         GeometryReader { geo in
-        let columns = geo.size.width > 760 ? 4 : 2
+        let tiles = TilesView.layout(scene.top.count, width: geo.size.width)
         // Everything but the plan has a fixed height: the tiles, the legend,
         // the timeline and the spacing. The plan gets the rest, so the
         // column scrolls only when the plan would get smaller than 240 pt.
-        let fixed = 330.0 + (columns == 4 ? 60 : 128)
+        let fixed = 322.0 + 68 * Double(tiles.rows)
         let planHeight = max(geo.size.height - fixed, 240)
         ScrollView {
             VStack(spacing: 14) {
-                TilesView(tiles: scene.top, columns: columns)
+                TilesView(tiles: scene.top, columns: tiles.columns)
                 VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.

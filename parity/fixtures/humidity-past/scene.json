@@ -56,7 +56,52 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "20.2°",
+      "feel": "comfy",
+      "mark": 36.6275,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "50%",
+      "feel": "comfy",
+      "mark": 50,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [],
+    "at": [
+     130,
+     19.271
+    ]
+   }
   },
   {
    "id": "bedroom",
@@ -86,7 +131,52 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": true
+   "selected": true,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "20.6°",
+      "feel": "comfy",
+      "mark": 38.902,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "47%",
+      "feel": "comfy",
+      "mark": 46.25,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [],
+    "at": [
+     330,
+     19.271
+    ]
+   }
   },
   {
    "id": "hall",
@@ -124,7 +214,56 @@
    "label_angle": 0,
    "small": true,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "unknown",
+    "title": "No sensor",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [
+     {
+      "kind": "thermometer",
+      "icon": "i-therm",
+      "title": "Add a thermometer",
+      "text": "No sensor here, so the color on the plan is a guess. A ThermoPro Bluetooth thermometer shows temperature and humidity."
+     }
+    ],
+    "at": null
+   }
   },
   {
    "id": "kitchen",
@@ -154,7 +293,52 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "21.5°",
+      "feel": "comfy",
+      "mark": 44.3529,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "52%",
+      "feel": "comfy",
+      "mark": 52.3333,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [],
+    "at": [
+     128.419,
+     237.7907
+    ]
+   }
   },
   {
    "id": "balcony",
@@ -184,7 +368,8 @@
    "label_angle": 0,
    "small": false,
    "outside": true,
-   "selected": false
+   "selected": false,
+   "comfort": null
   }
  ],
  "heat": {
@@ -2332,6 +2517,10 @@
    "title": "Living room air conditioner: off"
   }
  ],
+ "tips": {
+  "tips": [],
+  "needs": []
+ },
  "top": [
   {
    "icon": "i-home",

@@ -15,6 +15,8 @@ struct PlanScene: Decodable {
     let heat: Heat
     let pins: [Pin]
     let airConditioners: [AirConditioner]
+    /// What to do in the whole home.
+    let tips: HomeTips
     let top: [Tile]
     let legend: Legend
     let timeline: Timeline?
@@ -38,6 +40,65 @@ struct Room: Decodable, Identifiable {
     let small: Bool
     let outside: Bool
     let selected: Bool
+    /// How the room feels; none outside and without a plan.
+    let comfort: Comfort?
+}
+
+struct Comfort: Decodable {
+    /// "good", "fair", "poor", or "unknown" without a reading.
+    let level: String
+    let title: String
+    /// Temperature, humidity and CO₂, in this order.
+    let factors: [Factor]
+    /// The most important first.
+    let tips: [Tip]
+    let needs: [Need]
+    /// Where the badge goes; none for a small room without a sensor.
+    let at: [Double]?
+}
+
+struct Factor: Decodable, Identifiable {
+    var id: String { kind }
+    let kind: String
+    let icon: String
+    let name: String
+    /// "ok", "warn", "bad", or "none" without a value.
+    let state: String
+    let value: String
+    let feel: String
+    /// Where the value and the fine range are on the bar, in percent.
+    let mark: Double?
+    let from: Double
+    let to: Double
+}
+
+struct Tip: Decodable, Identifiable {
+    var id: String { act }
+    let act: String
+    let icon: String
+    let title: String
+    let text: String
+    let urgent: Bool
+    /// About heat, for the color.
+    let warm: Bool
+    /// Only in the home's list.
+    let rooms: [String]?
+}
+
+/// A sensor to add or to check.
+struct Need: Decodable, Identifiable {
+    var id: String { kind }
+    let kind: String
+    let icon: String
+    let title: String
+    let text: String
+    let rooms: [String]?
+}
+
+struct HomeTips: Decodable {
+    let tips: [Tip]
+    let needs: [Need]
+    var isEmpty: Bool { tips.isEmpty && needs.isEmpty }
 }
 
 struct Heat: Decodable {

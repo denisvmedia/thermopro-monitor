@@ -96,6 +96,7 @@ internal fun sceneColor(value: String): Color {
 internal fun FloorPlan(
     scene: JSONObject, selection: String?, select: (String) -> Unit, modifier: Modifier = Modifier,
     maxStageHeight: Dp, fillStage: Boolean, openAir: (String) -> Unit, serverUnavailable: Boolean = false,
+    openComfort: (String) -> Unit = {},
 ) {
     val box = scene.optJSONArray("view_box") ?: return
     val planWidth = max(1f, box.optDouble(2, 1.0).toFloat())
@@ -300,6 +301,28 @@ internal fun FloorPlan(
                 }
             }
 
+            // How a room feels follows from what is measured now, so not from the last received readings.
+            if (!serverUnavailable) rooms.forEach { room ->
+                val comfort = room.optJSONObject("comfort") ?: return@forEach
+                val spot = comfort.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
+                val height = (22 * unitDp).coerceIn(19f, 32f)
+                // On a small plan the badge and the name are larger than drawn, so they need more room.
+                val label = room.optJSONArray("label")?.point()?.let(::position) ?: spot
+                val away = spot - label
+                val grown = max(0f, (height - 22 * unitDp) / 2) + max(0f, 8 * density.fontScale - 9 * unitDp)
+                val anchor = if (away == Offset.Zero) spot
+                    else spot + away / away.getDistance() * with(density) { grown.dp.toPx() }
+                Layout(modifier = Modifier.matchParentSize(), content = {
+                    ComfortBadge(room.optString("name"), comfort, height.dp, Modifier) {
+                        openComfort(room.optString("id"))
+                    }
+                }) { measurables, constraints ->
+                    val child = measurables.single().measure(Constraints())
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        child.place((anchor.x - child.width / 2f).roundToInt(), (anchor.y - child.height / 2f).roundToInt())
+                    }
+                }
+            }
             pins.forEach { pin ->
                 val anchor = pin.optJSONArray("at")?.point()?.let(::position) ?: return@forEach
                 val id = pin.optString("sensor")

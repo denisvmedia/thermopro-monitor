@@ -56,7 +56,59 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "23.0°",
+      "feel": "comfy",
+      "mark": 52.9412,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "40%",
+      "feel": "comfy",
+      "mark": 37.5,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [
+     {
+      "kind": "co2",
+      "icon": "i-co2",
+      "title": "Add an air monitor",
+      "text": "CO₂ is not measured here. A Temtop C1+ shows when it is time to open a window."
+     }
+    ],
+    "at": [
+     130,
+     19.271
+    ]
+   }
   },
   {
    "id": "bedroom",
@@ -86,7 +138,59 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "20.6°",
+      "feel": "comfy",
+      "mark": 38.8235,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "47%",
+      "feel": "comfy",
+      "mark": 46.25,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [
+     {
+      "kind": "co2",
+      "icon": "i-co2",
+      "title": "Add an air monitor",
+      "text": "CO₂ is not measured here. A Temtop C1+ shows when it is time to open a window."
+     }
+    ],
+    "at": [
+     330,
+     19.271
+    ]
+   }
   },
   {
    "id": "hall",
@@ -124,7 +228,56 @@
    "label_angle": 0,
    "small": true,
    "outside": false,
-   "selected": true
+   "selected": true,
+   "comfort": {
+    "level": "unknown",
+    "title": "No sensor",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [
+     {
+      "kind": "thermometer",
+      "icon": "i-therm",
+      "title": "Add a thermometer",
+      "text": "No sensor here, so the color on the plan is a guess. A ThermoPro Bluetooth thermometer shows temperature and humidity."
+     }
+    ],
+    "at": null
+   }
   },
   {
    "id": "kitchen",
@@ -154,7 +307,59 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": {
+    "level": "good",
+    "title": "Comfortable",
+    "factors": [
+     {
+      "kind": "t",
+      "icon": "i-therm",
+      "name": "Temperature",
+      "state": "ok",
+      "value": "21.6°",
+      "feel": "comfy",
+      "mark": 44.7059,
+      "from": 35.2941,
+      "to": 64.7059
+     },
+     {
+      "kind": "h",
+      "icon": "i-drop",
+      "name": "Humidity",
+      "state": "ok",
+      "value": "46%",
+      "feel": "comfy",
+      "mark": 45,
+      "from": 37.5,
+      "to": 62.5
+     },
+     {
+      "kind": "c",
+      "icon": "i-co2",
+      "name": "CO₂",
+      "state": "none",
+      "value": "–",
+      "feel": "no sensor",
+      "mark": null,
+      "from": 0,
+      "to": 27.2727
+     }
+    ],
+    "tips": [],
+    "needs": [
+     {
+      "kind": "co2",
+      "icon": "i-co2",
+      "title": "Add an air monitor",
+      "text": "CO₂ is not measured here. A Temtop C1+ shows when it is time to open a window."
+     }
+    ],
+    "at": [
+     128.419,
+     237.7907
+    ]
+   }
   },
   {
    "id": "balcony",
@@ -184,7 +389,8 @@
    "label_angle": 0,
    "small": false,
    "outside": true,
-   "selected": false
+   "selected": false,
+   "comfort": null
   }
  ],
  "heat": {
@@ -2332,6 +2538,18 @@
    "title": "Living room air conditioner: heat 23°"
   }
  ],
+ "tips": {
+  "tips": [],
+  "needs": [
+   {
+    "kind": "co2",
+    "icon": "i-co2",
+    "title": "Add an air monitor",
+    "text": "CO₂ is not measured here. A Temtop C1+ shows when it is time to open a window.",
+    "rooms": []
+   }
+  ]
+ },
  "top": [
   {
    "icon": "i-home",

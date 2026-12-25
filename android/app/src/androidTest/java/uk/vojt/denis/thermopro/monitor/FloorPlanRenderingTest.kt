@@ -9,9 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +52,40 @@ class FloorPlanRenderingTest {
             app.runOnIdle { scene = overlappingRooms(humidityMeasured, humidityEstimated) }
             assertRenderedPlan(humidityMeasured, humidityEstimated)
         }
+    }
+
+    @Test
+    fun comfortBadgeOpensItsCardWithoutSelectingTheRoom() {
+        val scene = overlappingRooms("#ffd25a", "#6fe0c0")
+        scene.getJSONArray("rooms").getJSONObject(0).put("name", "Office").put("comfort", JSONObject(
+            """
+            {
+                "level": "fair", "title": "Stuffy", "at": [50, 50], "needs": [],
+                "factors": [
+                    {"kind":"t","icon":"i-therm","name":"Temperature","state":"ok","value":"22.0°","feel":"comfy","mark":47,"from":35,"to":65},
+                    {"kind":"h","icon":"i-drop","name":"Humidity","state":"none","value":"–","feel":"no data","mark":null,"from":37.5,"to":62.5},
+                    {"kind":"c","icon":"i-co2","name":"CO₂","state":"warn","value":"1300 ppm","feel":"stuffy","mark":41,"from":0,"to":27}
+                ],
+                "tips": [{"act":"air","icon":"i-window","title":"Open a window","text":"CO₂ is 1300 ppm.","urgent":false,"warm":false}]
+            }
+            """.trimIndent(),
+        ))
+        var card by mutableStateOf<String?>(null)
+        val selected = mutableListOf<String>()
+        app.setContent {
+            MaterialTheme(colorScheme = dashboardNight) {
+                Surface(Modifier.size(400.dp)) {
+                    FloorPlan(scene, selection = null, select = { selected += it }, maxStageHeight = 400.dp,
+                        fillStage = true, openAir = {}, openComfort = { card = it })
+                    card?.let { ComfortSheet(scene, it) { card = null } }
+                }
+            }
+        }
+
+        app.onNodeWithContentDescription("Office: Stuffy. Open a window").performClick()
+        app.onNodeWithText("Open a window").assertIsDisplayed()
+        app.onNodeWithContentDescription("CO₂: 1300 ppm, stuffy").assertIsDisplayed()
+        app.runOnIdle { assertEquals(emptyList<String>(), selected) }
     }
 
     private fun assertRenderedPlan(measured: String, estimated: String) {

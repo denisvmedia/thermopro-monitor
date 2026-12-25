@@ -29,7 +29,8 @@ struct Popover: View {
             Notice(text: error, button: "Settings…") { showSettings() }
         } else if let scene = store.live {
             TilesView(tiles: scene.top)
-            PlanView(scene: scene, width: 332, maxHeight: 280) { d in
+            if let tip = store.advice?.tips.tips.first { tips(tip, more: scene.tips.tips.count - 1) }
+            PlanView(scene: scene, width: 332, maxHeight: 280, advised: !store.serverOffline) { d in
                 store.device = d
                 showWindow()
             }
@@ -37,6 +38,29 @@ struct Popover: View {
             ProgressView(store.source == .local ? "Listening for thermometers…" : "Connecting…")
                 .frame(maxWidth: .infinity, minHeight: 160)
         }
+    }
+
+    /// The most important tip on one line; the window has the rest.
+    private func tips(_ tip: Tip, more: Int) -> some View {
+        Button {
+            store.card = .home
+            showWindow()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: comfortSymbol(tip.icon)).foregroundStyle(tip.warm ? Palette.warm : Palette.cool).frame(width: 20)
+                Text(tip.title).fontWeight(.medium)
+                Text((tip.rooms ?? []).joined(separator: ", ")).foregroundStyle(.secondary).truncationMode(.tail)
+                Spacer(minLength: 0)
+                if more > 0 { Text("+\(more)").foregroundStyle(.secondary).monospacedDigit().accessibilityLabel("and \(more) more") }
+            }
+            .font(.callout)
+            .lineLimit(1)
+            .padding(8)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Shows all tips in the window")
     }
 
     private var header: some View {

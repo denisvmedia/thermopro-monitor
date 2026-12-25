@@ -7,6 +7,8 @@ struct ZoomablePlan: View {
     let width: Double
     let maxHeight: Double
     let device: Device?
+    @Binding var card: ComfortCard?
+    var advised = true
     let select: (Device) -> Void
     @State private var zoom = PlanZoom.whole
     @GestureState private var translation = CGSize.zero
@@ -42,7 +44,7 @@ struct ZoomablePlan: View {
 
     @ViewBuilder private var plan: some View {
         let plan = PlanView(scene: scene, width: width, maxHeight: maxHeight, device: device,
-                            zoom: moved(by: translation), select: select)
+                            zoom: moved(by: translation), advised: advised, card: $card, select: select)
         if zoom.scale > 1 { plan.clipped() }
         else { plan }
     }

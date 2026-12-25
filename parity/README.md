@@ -6,7 +6,7 @@ in different code: JavaScript in the page, the Rust core
 two the same.
 
 Both sides turn the same input into a **scene**: a plain JSON description
-of what is shown. That covers the rooms, the heat map at a grid of points,
+of what is shown. That covers the rooms and their comfort, the tips, the heat map at a grid of points,
 the pins with their texts and colors, the air conditioners, the tiles
 above the plan, the legend, the timeline under the plan, and the selected
 room's panel and chart. The page builds it with `thermopro.scene()`, and

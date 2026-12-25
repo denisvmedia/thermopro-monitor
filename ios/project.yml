@@ -102,6 +102,7 @@ targets:
       - path: Widgets
       - path: WidgetShared
       - path: ../apple/Shared/Colors.swift
+      - path: ../apple/Shared/ComfortView.swift
       - path: ../apple/Shared/LegendColors.swift
       - path: ../apple/Shared/PlanScene.swift
       - path: ../apple/Shared/PlanView.swift

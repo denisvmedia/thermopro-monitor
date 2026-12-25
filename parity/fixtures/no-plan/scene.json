@@ -39,7 +39,8 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": true
+   "selected": true,
+   "comfort": null
   },
   {
    "id": "s-A1B2",
@@ -69,7 +70,8 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": null
   },
   {
    "id": "s-B7E1",
@@ -99,7 +101,8 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": null
   },
   {
    "id": "s-C3D4",
@@ -129,7 +132,8 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": null
   },
   {
    "id": "s-E5F6",
@@ -159,7 +163,8 @@
    "label_angle": 0,
    "small": false,
    "outside": false,
-   "selected": false
+   "selected": false,
+   "comfort": null
   }
  ],
  "heat": {
@@ -1843,6 +1848,10 @@
   }
  ],
  "air_conditioners": [],
+ "tips": {
+  "tips": [],
+  "needs": []
+ },
  "top": [
   {
    "icon": "i-home",

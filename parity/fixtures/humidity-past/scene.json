@@ -2265,6 +2265,7 @@
    "stale": false,
    "low_battery": false,
    "battery": 100,
+   "co2": null,
    "title": "Kitchen (9C0D)"
   },
   {
@@ -2280,6 +2281,7 @@
    "stale": false,
    "low_battery": false,
    "battery": 100,
+   "co2": null,
    "title": "Living room (A1B2)"
   },
   {
@@ -2295,6 +2297,7 @@
    "stale": false,
    "low_battery": true,
    "battery": 1,
+   "co2": null,
    "title": "Bedroom (C3D4), battery low"
   },
   {
@@ -2310,6 +2313,7 @@
    "stale": true,
    "low_battery": false,
    "battery": 100,
+   "co2": null,
    "title": "Balcony (E5F6), silent"
   }
  ],

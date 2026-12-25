@@ -26,8 +26,8 @@ iPad can also recover stored readings from supported models. See
   and charts back to the first reading. The chart also shows how much water
   the air holds (absolute humidity), so you can tell air that only warmed up
   from air that got more water: from cooking, a shower, or people.
-- **CO₂** from a Temtop C1+ air monitor, in the room's panel and as a chart
-  of its own. See [Air monitors](#air-monitors).
+- **CO₂** from a Temtop C1+ air monitor, in the summary, in the room's panel
+  and as a chart of its own. See [Air monitors](#air-monitors).
 - **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
 - **Air conditioners** on the same map, with their controls, through a small
   companion service. Control can be open, or limited to signed-in users.
@@ -195,10 +195,12 @@ The Mac App Store and the direct download have the same app.
 ### Menu bar
 
 The icon shows the inside average or one thermometer, with its temperature,
-its humidity or both (Settings, **Menu bar**). With both turned off, only
-the icon stays. A click opens a panel with the
-summary tiles and the plan. A click on a room, or **Open window**, opens the
-window on that room. The readings refresh every 30 seconds.
+its humidity or both (Settings, **Menu bar**). With an air monitor there is a
+CO₂ switch too; for a thermometer it shows the CO₂ of an air monitor in the
+same room. With all of them turned off, only the icon stays. A click opens a
+panel with the summary tiles and the plan. A click on a room, or **Open
+window**, opens the window on that room. The readings refresh every 30
+seconds.
 
 ### The window
 

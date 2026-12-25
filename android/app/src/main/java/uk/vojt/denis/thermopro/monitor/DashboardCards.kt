@@ -49,7 +49,12 @@ private val webGood = Color(0xff6fe0b0)
 @Composable
 internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 630.dp) 4 else 2
+        // Five tiles, with an air monitor, need more room in one row.
+        val columns = when {
+            maxWidth >= (if (tiles.size > 4) 158 * tiles.size else 630).dp -> maxOf(tiles.size, 4)
+            maxWidth >= 630.dp -> 3
+            else -> 2
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             tiles.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -99,6 +104,7 @@ private fun statIcon(icon: String): Int = when (icon) {
     "i-home" -> R.drawable.ic_dashboard_home
     "i-cloud" -> R.drawable.ic_dashboard_cloud
     "i-drop" -> R.drawable.ic_dashboard_humidity
+    "i-co2" -> R.drawable.ic_dashboard_co2
     "i-ac" -> R.drawable.ic_dashboard_air_conditioner
     "i-bat" -> R.drawable.ic_dashboard_battery
     else -> R.drawable.ic_dashboard_signal

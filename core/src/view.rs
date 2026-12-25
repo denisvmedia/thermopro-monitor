@@ -276,6 +276,8 @@ pub struct Pin {
     pub low_battery: bool,
     /// Percent; 1 is low. Null without a reading.
     pub battery: Option<f64>,
+    /// Only from an air monitor.
+    pub co2: Option<String>,
     pub title: String,
 }
 
@@ -430,6 +432,19 @@ pub fn to_fixed(v: f64, digits: usize) -> String {
         out.extend(ds[split..].iter().map(|d| (b'0' + d) as char));
     }
     out
+}
+
+fn co2_text(c: f64) -> String {
+    fmt(Some(c), 0) + " ppm"
+}
+
+/// How the air is at this CO₂, in ppm.
+fn co2_feel(c: f64) -> &'static str {
+    match c {
+        c if c < 1000.0 => "fresh",
+        c if c <= 2000.0 => "stuffy",
+        _ => "bad",
+    }
 }
 
 /// The page's `fmt`: one decimal by default, "–" for no value.
@@ -1101,10 +1116,11 @@ impl<'a> Model<'a> {
         let avg = |a: Vec<f64>| {
             (!a.is_empty()).then(|| a.iter().fold(0.0, |x, y| x + y) / a.len() as f64)
         };
-        let (tin, tout, hin) = (
+        let (tin, tout, hin, cin) = (
             avg(vals("t", false)),
             avg(vals("t", true)),
             avg(vals("h", false)),
+            avg(vals("c", false)),
         );
         let tile = |icon: &str, bg: &str, fg: &str, v: String, k: String| Tile {
             icon: icon.into(),
@@ -1152,6 +1168,20 @@ impl<'a> Model<'a> {
                 .into(),
             ),
         ];
+        if let Some(c) = cin {
+            let feel = co2_feel(c);
+            items.push(tile(
+                "i-co2",
+                "#33294d",
+                match feel {
+                    "fresh" => "var(--ok)",
+                    "stuffy" => "var(--warn)",
+                    _ => "var(--bad)",
+                },
+                co2_text(c),
+                format!("CO₂, {feel}"),
+            ));
+        }
         let ac = self.input.ac.as_ref();
         let acs = ac.map_or(&[][..], |a| &a.units[..]);
         let on: Vec<&AcIn> = acs
@@ -1389,14 +1419,10 @@ impl<'a> Model<'a> {
         );
         o.insert(
             "co2".into(),
-            self.value_at(&s.sensor, "c").map_or(Value::Null, |c| {
-                let feel = match c {
-                    c if c < 1000.0 => "fresh",
-                    c if c <= 2000.0 => "stuffy",
-                    _ => "bad",
-                };
-                serde_json::json!({ "text": fmt(Some(c), 0) + " ppm", "feel": feel })
-            }),
+            self.value_at(&s.sensor, "c").map_or(
+                Value::Null,
+                |c| serde_json::json!({ "text": co2_text(c), "feel": co2_feel(c) }),
+            ),
         );
         (Some(panel), self.input.history.as_ref().and_then(chart))
     }
@@ -1459,6 +1485,7 @@ impl<'a> Model<'a> {
                     stale,
                     low_battery: low,
                     battery: s.reading.as_ref().and_then(|r| r.battery),
+                    co2: self.value_at(&s.sensor, "c").map(co2_text),
                     title: format!(
                         "{} ({}){}{}",
                         self.sensor_name(&s.sensor),

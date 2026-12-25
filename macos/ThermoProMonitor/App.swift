@@ -116,6 +116,7 @@ struct SettingsView: View {
             Section("Menu bar") {
                 Toggle("Temperature", isOn: $store.menuTemperature)
                 Toggle("Humidity", isOn: $store.menuHumidity)
+                if store.hasCO2 || store.menuCO2 { Toggle("CO₂", isOn: $store.menuCO2) }
                 Picker("Readings of", selection: $store.menuSensor) {
                     Text("Inside, average").tag("")
                     ForEach(store.sensors, id: \.id) { Text($0.title).tag($0.id) }
@@ -127,6 +128,8 @@ struct SettingsView: View {
                 .disabled(store.menuIconOnly)
                 if store.menuIconOnly {
                     Text("Only the icon is in the menu bar.").font(.caption).foregroundStyle(.secondary)
+                } else if store.menuCO2, store.live != nil, store.menuSensorCO2 == nil {
+                    Text("No air monitor measures CO₂ here.").font(.caption).foregroundStyle(.secondary)
                 }
             }
 

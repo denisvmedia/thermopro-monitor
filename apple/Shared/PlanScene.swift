@@ -64,6 +64,8 @@ struct Pin: Decodable, Identifiable {
     let stale: Bool
     let lowBattery: Bool
     let battery: Double?
+    /// Only from an air monitor.
+    let co2: String?
     let title: String
 }
 

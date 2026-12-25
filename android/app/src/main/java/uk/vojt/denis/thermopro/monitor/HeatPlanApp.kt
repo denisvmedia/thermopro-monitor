@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import uniffi.thermopro_ffi.weatherNotice
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -281,9 +282,11 @@ private fun DashboardLayout(
             }
         }
         val tiles = scene.optJSONArray("top")?.objects().orEmpty()
+        val outdoor = scene.optJSONObject("outdoor")?.takeUnless { serverUnavailable }
+        val openOutdoor = { card = OutdoorCard }
         if (twoPanes) {
             Column(outer.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                DashboardStats(tiles, serverUnavailable)
+                DashboardStats(tiles, serverUnavailable, outdoor, openOutdoor)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (showSensorList) {
                         Section(Modifier.width(208.dp), radius = 22.dp, inset = 10.dp) {
@@ -313,7 +316,7 @@ private fun DashboardLayout(
                 outer.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                DashboardStats(tiles, serverUnavailable)
+                DashboardStats(tiles, serverUnavailable, outdoor, openOutdoor)
                 plan(380.dp, false)
                 Details(scene, view, history, air, openAir, serverUnavailable, openComfort, Modifier.bringIntoViewRequester(detailHeader))
                 AirUnitList(air, view.fahrenheit, openAir)
@@ -599,6 +602,11 @@ private fun SettingsDialog(
                             style = MaterialTheme.typography.bodySmall)
                     }
                     Text("Connect to an always-on server for continuous history.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (state.source != DataSource.Demo) {
+                    val weather by model.weather.collectAsStateWithLifecycle()
+                    WeatherSettings(weather, state.source == DataSource.Server, ::weatherNotice,
+                        model::useWeather) { model.useWeather("", "") }
                 }
                 Text("Local data", style = MaterialTheme.typography.titleSmall)
                 if (state.source != DataSource.Server) {

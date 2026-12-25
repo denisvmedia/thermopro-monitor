@@ -31,7 +31,7 @@ const server = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return res.end(page);
   }
-  const m = path.match(/^\/api\/(config|sensors|timeline|ac|history)$/);
+  const m = path.match(/^\/api\/(config|sensors|timeline|ac|history|weather)$/);
   const file = m && join(here, "fixtures", current, "api", m[1] + ".json");
   if (!file || !existsSync(file)) {
     res.writeHead(404);

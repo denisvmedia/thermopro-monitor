@@ -48,6 +48,37 @@ pub struct Config {
     /// readings are neither shown nor recorded.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub ignored: BTreeSet<String>,
+    /// The weather service to ask for a forecast. Without it nothing is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherPlace>,
+}
+
+/// A weather service that the person chose, and where home is. The server
+/// does not give it out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherPlace {
+    /// The address of the forecast, without the place in it.
+    pub url: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+impl WeatherPlace {
+    pub fn check(&self) -> Result<()> {
+        let url = reqwest::Url::parse(self.url.trim())
+            .with_context(|| format!("the weather address {:?}", self.url))?;
+        if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+            bail!("the weather address must start with https:// or http://");
+        }
+        if !(-90.0..=90.0).contains(&self.latitude) {
+            bail!("the latitude must be between -90 and 90");
+        }
+        if !(-180.0..=180.0).contains(&self.longitude) {
+            bail!("the longitude must be between -180 and 180");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -182,6 +213,9 @@ impl Config {
         for (name, a) in &self.air_conditioners {
             known(&a.room, &format!("air conditioner {name:?}"))?;
         }
+        if let Some(weather) = &self.weather {
+            weather.check()?;
+        }
         Ok(())
     }
 
@@ -222,6 +256,25 @@ mod tests {
         // Older servers refuse unknown keys, so an empty list is left out.
         let text = serde_json::to_string(&Config::default()).unwrap();
         assert!(!text.contains("ignored"), "{text}");
+    }
+
+    #[test]
+    fn the_weather_needs_an_address_and_a_place_on_earth() {
+        let parse = |url: &str, lat: f64| {
+            Config::parse(
+                &serde_json::json!({ "weather": { "url": url, "latitude": lat, "longitude": 10.75 } })
+                    .to_string(),
+            )
+        };
+        assert!(parse("https://w.example/2.0/complete", 59.91).is_ok());
+        assert!(parse("w.example", 59.91).is_err());
+        assert!(parse("file:///etc/passwd", 59.91).is_err());
+        assert!(parse("https://w.example/", 95.0).is_err());
+        assert!(
+            !serde_json::to_string(&Config::default())
+                .unwrap()
+                .contains("weather")
+        );
     }
 
     #[test]

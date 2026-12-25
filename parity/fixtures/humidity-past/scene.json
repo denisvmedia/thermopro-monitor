@@ -2521,6 +2521,7 @@
   "tips": [],
   "needs": []
  },
+ "outdoor": null,
  "top": [
   {
    "icon": "i-home",

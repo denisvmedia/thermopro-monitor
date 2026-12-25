@@ -15,8 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod comfort;
+mod outdoor;
 
 pub use comfort::{Comfort, Factor, HomeTips, Need, Tip};
+pub use outdoor::{Outdoor, OutdoorAnswer, outdoor};
 
 /// Seconds without a reading before a sensor counts as silent.
 pub const STALE: f64 = 600.0;
@@ -217,6 +219,7 @@ pub struct Input {
     pub ac: Option<AcAnswer>,
     /// The history of the selected room's sensor, for its chart.
     pub history: Option<HistoryAnswer>,
+    pub weather: Option<crate::weather::WeatherAnswer>,
     pub view: ViewIn,
 }
 
@@ -236,6 +239,8 @@ pub struct Scene {
     pub air_conditioners: Vec<AcOut>,
     /// What to do in the whole home.
     pub tips: HomeTips,
+    /// How it is outside and what to wear, with a weather service.
+    pub outdoor: Option<Outdoor>,
     pub top: Vec<Tile>,
     pub legend: Legend,
     pub timeline: Option<TimelineOut>,
@@ -1138,6 +1143,16 @@ impl<'a> Model<'a> {
             label: k,
         };
         let deg = |v: Option<f64>| self.degrees_text(v, 1);
+        // Without a sensor outside the forecast has the temperature. Its
+        // word goes only with the temperature that it is about.
+        let sky = self
+            .outdoor()
+            .filter(|o| !o.factors.is_empty())
+            .filter(|o| tout.is_none() || o.value == deg(tout));
+        let feel = |place: &str| match &sky {
+            Some(o) => format!("{place}, {}", o.factors[0].feel),
+            None => place.into(),
+        };
         let mut items = vec![
             tile(
                 "i-home",
@@ -1150,13 +1165,15 @@ impl<'a> Model<'a> {
                 "i-cloud",
                 "#22385a",
                 "var(--cool)",
-                deg(tout),
-                if tout.is_none() {
-                    "No outside sensor"
-                } else {
-                    "Outside"
-                }
-                .into(),
+                match (tout, &sky) {
+                    (None, Some(o)) => o.value.clone(),
+                    _ => deg(tout),
+                },
+                match (tout, &sky) {
+                    (Some(_), _) => feel("Outside"),
+                    (None, Some(_)) => feel("Forecast"),
+                    (None, None) => "No outside sensor".into(),
+                },
             ),
             tile(
                 "i-drop",
@@ -1579,6 +1596,7 @@ impl<'a> Model<'a> {
             pins,
             air_conditioners,
             tips: self.home_tips(),
+            outdoor: self.outdoor(),
             top: self.top_items(),
             legend: Legend {
                 min: js_num(r4(self.shown(sc.min))) + sc.unit,

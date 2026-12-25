@@ -90,7 +90,11 @@ internal class BluetoothCollection(private val context: Context) {
         } catch (_: FileNotFoundException) {
             // An install with no saved floor plan.
         }
-        return Monitor.localWithAppScanner(config.baseFile.absolutePath, database.absolutePath)
+        val next = Monitor.localWithAppScanner(config.baseFile.absolutePath, database.absolutePath)
+        val weather = WeatherChoice.read(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+        // It was checked before it was kept. Without a forecast the readings still count.
+        runCatching { next.setWeather(weather.url, weather.home) }
+        return next
     }
 
     /** Caller holds monitorLock and has stopped discovery. */

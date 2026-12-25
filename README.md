@@ -29,6 +29,9 @@ iPad can also recover stored readings from supported models. See
 - **Comfort at a glance**: a face on every room, and tips that take the outside
   air into account: open a window, use a humidifier, turn the heating down. See
   [docs/comfort.md](docs/comfort.md).
+- **The weather outside and what to wear**, with a weather service that you
+  choose. Off by default, and it works without a thermometer too. See
+  [docs/weather.md](docs/weather.md).
 - **CO₂** from a Temtop C1+ air monitor, in the summary, in the room's panel
   and as a chart of its own. See [Air monitors](#air-monitors).
 - **History kept forever** in SQLite, PostgreSQL or DuckDB (a build option).
@@ -137,8 +140,8 @@ The Mac app is called **HeatPlan**.
 The app is the whole setup. It listens to the thermometers over this Mac's
 Bluetooth and keeps their history in SQLite on this Mac, in
 `~/Library/Containers/uk.vojt.denis.thermopro-monitor/Data/Library/Application Support/ThermoPro Monitor/`.
-No server is needed, and the app uses the network only to ask the App Store
-about the purchase.
+No server is needed. The app uses the network only to ask the App Store about
+the purchase, and to ask a [weather service](docs/weather.md) if you add one.
 
 The first start opens a welcome window. It asks for Bluetooth access, shows
 the thermometers as the app hears them, and leads to the floor plan
@@ -215,7 +218,8 @@ every 30 seconds.
   thermometer is hatched, and its color is estimated from the rooms around
   it. A running air conditioner shows its airflow and warms or cools the air
   in front of it on the map. A click on a room's face opens what is off in the
-  room and [what to do](docs/comfort.md). The timeline replays a period from 6 hours to
+  room and [what to do](docs/comfort.md). With a weather service, a click on the
+  **Outside** tile opens [what to wear](docs/weather.md). The timeline replays a period from 6 hours to
   all the history; Space plays it, and the slider picks a moment.
 - **Device panel**: the chosen thermometer's temperature and its change in
   the last hour, humidity, dew point, water in the air, battery and signal,
@@ -307,7 +311,8 @@ and most of the SwiftUI code (`apple/Shared/`) with the Mac app.
 | <img src="docs/screenshots/ios-phone.png" alt="The iPhone app: the plan as a heat map, the last day under it, then the averages and the list of rooms" width="220"> | <img src="docs/screenshots/ios-room.png" alt="The kitchen on the iPhone: its temperature, humidity, dew point, water in air, battery and signal, and its chart" width="220"> | <img src="docs/screenshots/ios-pad.png" alt="The iPad app: the plan large, with the timeline and the list of rooms under it" width="360"> |
 
 - A tap on a room's face opens how it feels and
-  [what to do](docs/comfort.md). The bulb collects the tips of all rooms.
+  [what to do](docs/comfort.md). The bulb collects the tips of all rooms. With a
+  weather service, a tap on **Outside** opens [what to wear](docs/weather.md).
 - It listens to the thermometers over the device's own Bluetooth, with no
   server and no account. iOS lets it hear them **only while the app is open**.
   When you open it, it reads the time in between from the thermometers that

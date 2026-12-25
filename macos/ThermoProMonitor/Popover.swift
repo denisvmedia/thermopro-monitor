@@ -28,7 +28,10 @@ struct Popover: View {
         } else if let error = store.error, store.live == nil {
             Notice(text: error, button: "Settings…") { showSettings() }
         } else if let scene = store.live {
-            TilesView(tiles: scene.top)
+            TilesView(tiles: scene.top, outdoor: store.advice?.outdoor) {
+                store.card = .outdoor
+                showWindow()
+            }
             if let tip = store.advice?.tips.tips.first { tips(tip, more: scene.tips.tips.count - 1) }
             PlanView(scene: scene, width: 332, maxHeight: 280, advised: !store.serverOffline) { d in
                 store.device = d
@@ -279,13 +282,24 @@ struct Notice: View {
 struct TilesView: View {
     let tiles: [Tile]
     var columns = 2
+    /// With it the tile about the outside is a button.
+    var outdoor: Outdoor?
+    var open: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 8) {
             // A last row with fewer tiles fills the width.
             ForEach(Array(stride(from: 0, to: tiles.count, by: columns)), id: \.self) { i in
                 HStack(spacing: 8) {
-                    ForEach(tiles[i..<min(i + columns, tiles.count)]) { TileView(tile: $0).frame(maxWidth: .infinity) }
+                    ForEach(tiles[i..<min(i + columns, tiles.count)]) { tile in
+                        if tile.icon == "i-cloud", let outdoor {
+                            Button(action: open) { TileView(tile: tile, wear: outdoor.wear.first).frame(maxWidth: .infinity) }
+                                .buttonStyle(.plain)
+                                .help("How it is outside and what to wear")
+                        } else {
+                            TileView(tile: tile).frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
         }
@@ -300,6 +314,7 @@ struct TilesView: View {
 
 struct TileView: View {
     let tile: Tile
+    var wear: Tip?
 
     var body: some View {
         let style = tileStyle(tile.icon)
@@ -318,7 +333,9 @@ struct TileView: View {
                 Text(tile.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let wear { Image(systemName: comfortSymbol(wear.icon)).foregroundStyle(.secondary).accessibilityLabel(wear.title) }
         }
+        .contentShape(Rectangle())
         .padding(8)
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(.snappy, value: tile.value)

@@ -3761,6 +3761,98 @@
    }
   ]
  },
+ "outdoor": {
+  "level": "fair",
+  "title": "Cold, windy",
+  "value": "-2.5°",
+  "factors": [
+   {
+    "kind": "feels",
+    "icon": "i-therm",
+    "name": "Feels like",
+    "state": "warn",
+    "value": "-8°",
+    "feel": "cold",
+    "mark": 19.8637,
+    "from": 41.6667,
+    "to": 78.3333
+   },
+   {
+    "kind": "wind",
+    "icon": "i-wind",
+    "name": "Gusts",
+    "state": "warn",
+    "value": "41 km/h",
+    "feel": "windy",
+    "mark": 46,
+    "from": 0,
+    "to": 40
+   },
+   {
+    "kind": "rain",
+    "icon": "i-umbrella",
+    "name": "Snow",
+    "state": "ok",
+    "value": "0.0 mm/h",
+    "feel": "dry",
+    "mark": 0,
+    "from": 0,
+    "to": 2.5
+   },
+   {
+    "kind": "sun",
+    "icon": "i-sun",
+    "name": "UV index",
+    "state": "ok",
+    "value": "0",
+    "feel": "low",
+    "mark": 1.8182,
+    "from": 0,
+    "to": 27.2727
+   }
+  ],
+  "wear": [
+   {
+    "act": "clothes",
+    "icon": "i-coat",
+    "title": "A winter coat and warm layers",
+    "text": "It feels like -8°. A sweater, a hat, gloves, a scarf and warm shoes.",
+    "urgent": false,
+    "warm": true
+   },
+   {
+    "act": "rain",
+    "icon": "i-umbrella",
+    "title": "A raincoat",
+    "text": "Rain in about 4 hours, with gusts of 41 km/h: too strong for an umbrella.",
+    "urgent": false,
+    "warm": false
+   },
+   {
+    "act": "snow",
+    "icon": "i-snow",
+    "title": "Waterproof shoes",
+    "text": "Snow in about 2 hours.",
+    "urgent": false,
+    "warm": false
+   },
+   {
+    "act": "ice",
+    "icon": "i-snow",
+    "title": "Shoes with a good grip",
+    "text": "Wet ground can freeze in about 4 hours.",
+    "urgent": true,
+    "warm": false
+   }
+  ],
+  "note": "The temperature is from your sensor outside, the rest from the forecast.",
+  "credit": {
+   "text": "Based on data from MET Norway",
+   "link": "https://www.met.no/en",
+   "license": "CC BY 4.0",
+   "license_link": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ },
  "top": [
   {
    "icon": "i-home",
@@ -3774,7 +3866,7 @@
    "background": "#22385a",
    "color": "var(--cool)",
    "value": "-2.5°",
-   "label": "Outside"
+   "label": "Outside, cold"
   },
   {
    "icon": "i-drop",

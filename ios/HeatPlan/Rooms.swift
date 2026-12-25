@@ -5,18 +5,22 @@ struct RoomList: View {
     @Environment(Store.self) private var store
 
     var body: some View {
+        @Bindable var store = store
         if let scene = store.scene {
             VStack(alignment: .leading, spacing: 0) {
                 // Five, with an air monitor, do not fit on one line.
                 let columns = scene.top.count > 4 ? 3 : max(scene.top.count, 1)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), spacing: 8) {
                     ForEach(scene.top) { tile in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(tile.value).font(.title3.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                            Text(tile.label).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        if tile.icon == "i-cloud", let outdoor = store.advice?.outdoor {
+                            Button { store.card = .outdoor } label: { average(tile, wear: outdoor.wear.first) }
+                                .buttonStyle(.plain)
+                                .hoverEffect(.highlight)
+                                .accessibilityHint("Shows how it is outside and what to wear")
+                                .popover(isPresented: $store.card.shows(.outdoor)) { ComfortPopover(scene: scene, card: .outdoor) }
+                        } else {
+                            average(tile)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
                     }
                 }
                 .padding(.bottom, 10)
@@ -41,6 +45,19 @@ struct RoomList: View {
                 }
             }
         }
+    }
+
+    private func average(_ tile: Tile, wear: Tip? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Text(tile.value).font(.title3.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                if let wear { Image(systemName: comfortSymbol(wear.icon)).font(.footnote).foregroundStyle(.tint).accessibilityLabel(wear.title) }
+            }
+            Text(tile.label).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func name(_ pin: Pin, _ scene: PlanScene) -> String {

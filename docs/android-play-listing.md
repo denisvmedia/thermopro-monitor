@@ -81,12 +81,14 @@ The app's data paths inform the Play Console answers.
 | Local Bluetooth and storage | Thermometer identity, readings, battery level, and signal go to private SQLite. Floor plans, room and sensor names, and imported tracing images stay in app storage. The manifest opts out of Android cloud backup. |
 | Export | The user chooses where to save a JSON plan or CSV history using the system file picker. A chosen document provider may synchronize that copy. |
 | Optional server | The app reads from a user-configured server and sends requested air conditioner settings. A server requiring sign-in receives its session cookie over HTTPS. The server may retain access logs or account data under its own policy. |
+| Optional weather service | Off by default. The user enters the address of a weather service and the coordinates of home, and confirms a notice before the app sends anything. The app then sends that service the coordinates rounded to two decimals (about 1 km) and no other data. It does not read the location of the device. |
 | Network security | HTTPS is the normal server transport. The user can explicitly allow unencrypted local HTTP. |
 | Developer services | HeatPlan has no developer-managed account, analytics, ad SDK, or hosted readings service. Server accounts are managed by the operator of that server. |
 | Data deletion | Reset HeatPlan clears the plan, tracing image, preferences, and saved server sessions. The confirmation can also remove the local database. Data saved on a server or with an export provider is managed there. |
 
-Review the off-device categories for the optional server and sign-in paths
-before submitting Data safety. Google Play distinguishes local processing,
+Review the off-device categories for the optional server, sign-in and weather
+paths before submitting Data safety. The coordinates for the weather are an
+approximate location. Google Play distinguishes local processing,
 off-device collection, and transfers the user expressly initiates. An app
 available exclusively through internal testing can defer this form.
 [Data safety definitions and track requirements](https://support.google.com/googleplay/android-developer/answer/10787469).
@@ -99,7 +101,7 @@ available exclusively through internal testing can defer this form.
 | Location on Android 8–11 | Satisfy the system permission for Bluetooth discovery. The app does not request geographic coordinates. |
 | Notifications on Android 13 and later | Show the status and stop action for an explicitly started collection session. |
 | `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Continue receiving Bluetooth thermometer broadcasts when the user leaves the screen after turning on background collection. The session stops when the user turns it off or presses the notification action. |
-| Internet | Connect to a server the user configures, including its optional HTTPS sign-in page. |
+| Internet | Connect to a server the user configures, including its optional HTTPS sign-in page, and to a weather service the user adds. |
 
 For the connected-device declaration, record the actual flow on a phone
 with a compatible thermometer. Show a live reading, opening Settings,

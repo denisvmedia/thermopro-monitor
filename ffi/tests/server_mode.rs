@@ -65,6 +65,7 @@ fn server_mode_builds_the_parity_scene() {
             timeline: from(api("timeline")),
             ac: from(api("ac")),
             history: from(api("history")),
+            weather: from(api("weather")),
             view: serde_json::from_value(read(&dir, "view.json")).unwrap(),
         };
         let want = serde_json::to_value(view::scene(&input)).unwrap();

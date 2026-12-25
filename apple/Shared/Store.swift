@@ -158,6 +158,23 @@ final class Store {
         do { try monitor.setAirMonitors(ids: airMonitors.sorted()) } catch { self.error = Self.text(error) }
     }
 
+    /// The weather service that the person chose and the coordinates of home
+    /// as they wrote them. Empty: the app asks no service.
+    private(set) var weatherURL = UserDefaults.standard.string(forKey: "weatherURL") ?? ""
+    private(set) var weatherHome = UserDefaults.standard.string(forKey: "weatherHome") ?? ""
+
+    func useWeather(url: String, home: String) {
+        (weatherURL, weatherHome) = (url, home)
+        UserDefaults.standard.set(url, forKey: "weatherURL")
+        UserDefaults.standard.set(home, forKey: "weatherHome")
+        if let monitor, source == .local, !demo { askWeather(monitor) }
+        refresh()
+    }
+
+    private func askWeather(_ monitor: Monitor) {
+        do { try monitor.setWeather(url: weatherURL, home: weatherHome) } catch { self.error = Self.text(error) }
+    }
+
     /// Whether the person bought the full version (see Purchase).
     var full: Bool {
         didSet {
@@ -225,7 +242,8 @@ final class Store {
     var acError: String?
     /// Whether the chosen room's chart is open large, over the window.
     var chartOpen = false
-    /// The open card about comfort: of a room, or the tips of the home.
+    /// The open card about comfort: of a room, of the outside, or the tips of
+    /// the home.
     var card: ComfortCard?
     /// The server does not answer, so what is shown are the last readings.
     var serverOffline: Bool { source == .server && !demo && error != nil }
@@ -376,6 +394,7 @@ final class Store {
     func startOver(history: Bool) {
         syncThermometerClocks = false
         airMonitors = []
+        (weatherURL, weatherHome) = ("", "")
         monitor = nil
         Self.deleteFiles(history: history)
         #if os(iOS)
@@ -641,6 +660,7 @@ final class Store {
                     if self.source == .local, !self.demo {
                         m.setThermometerClockUpdates(enabled: self.syncThermometerClocks)
                         self.readAirMonitors(m)
+                        self.askWeather(m)
                     }
                     self.monitor = m
                     self.opened = Date()

@@ -237,7 +237,8 @@ struct DetailView: View {
         let planHeight = max(geo.size.height - fixed, 240)
         ScrollView {
             VStack(spacing: 14) {
-                TilesView(tiles: scene.top, columns: tiles.columns)
+                TilesView(tiles: scene.top, columns: tiles.columns, outdoor: store.advice?.outdoor) { store.card = .outdoor }
+                    .popover(isPresented: $store.card.shows(.outdoor), arrowEdge: .bottom) { ComfortPopover(scene: scene, card: .outdoor) }
                 VStack(spacing: 12) {
                         // The plan takes the column's width, up to a size
                         // where its labels are still in proportion.

@@ -4,6 +4,8 @@ Each room on the plan has a badge that says how it feels, and what to do about
 it. A click or a tap on the badge opens a card with the values, the tips, and
 the sensor the room is missing. **Tips** collects the tips of all rooms.
 
+How it is outside and what to wear is in [weather.md](weather.md).
+
 ## The badge
 
 The face follows the worst value in the room: smiling when everything is fine,

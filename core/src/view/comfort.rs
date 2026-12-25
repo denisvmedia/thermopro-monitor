@@ -366,7 +366,7 @@ impl Model<'_> {
         })
     }
 
-    fn air_of(&self, sensors: &[&SensorIn]) -> Air {
+    pub(super) fn air_of(&self, sensors: &[&SensorIn]) -> Air {
         let live = self.live();
         let mean = |layer: &str| {
             let v: Vec<f64> = sensors
@@ -383,7 +383,7 @@ impl Model<'_> {
         }
     }
 
-    fn outside_sensors(&self) -> Vec<&SensorIn> {
+    pub(super) fn outside_sensors(&self) -> Vec<&SensorIn> {
         let all = self.input.sensors.sensors.iter();
         all.filter(|s| self.is_outside(self.sensor_place(&s.sensor).room.as_deref()))
             .collect()

@@ -6,7 +6,7 @@
 mod collector_api;
 mod server;
 
-use thermopro_core::{config, service, temtop};
+use thermopro_core::{config, scanner::Adapters, service, temtop};
 
 use std::path::PathBuf;
 
@@ -87,9 +87,25 @@ struct Args {
     #[arg(long, env = "THERMOPRO_TEMTOP_INTERVAL", default_value_t = 300)]
     temtop_interval: u64,
 
-    /// The Bluetooth adapter, such as hci0; default: BlueZ's default adapter.
-    #[arg(long, env = "THERMOPRO_ADAPTER")]
-    adapter: Option<String>,
+    /// The Bluetooth adapters on Linux, such as hci0, by name or address, or
+    /// "all"; default: BlueZ's default adapter.
+    #[arg(
+        long,
+        env = "THERMOPRO_ADAPTER",
+        value_name = "NAME",
+        value_delimiter = ','
+    )]
+    adapter: Vec<String>,
+
+    /// Of several adapters, those that connect to devices, for history and air
+    /// monitors. The others only listen. Default: all of them.
+    #[arg(
+        long,
+        env = "THERMOPRO_CONNECT_ADAPTER",
+        value_name = "NAME",
+        value_delimiter = ','
+    )]
+    connect_adapter: Vec<String>,
 
     /// The address of the page and the API.
     #[arg(long, env = "THERMOPRO_LISTEN", default_value = "0.0.0.0:8080")]
@@ -196,7 +212,7 @@ async fn main() -> Result<()> {
         config,
         known_only: args.known_only,
         scanner: args.scanner.clone(),
-        adapter: args.adapter.clone(),
+        adapters: Adapters::new(args.adapter.clone(), args.connect_adapter.clone())?,
         no_thermometer_history: args.no_thermometer_history,
         sync_thermometer_clocks: args.sync_thermometer_clocks,
         temtop,
@@ -279,6 +295,12 @@ async fn run_collector(args: Args) -> Result<()> {
     );
     let (id, token) = collector_credentials(&args)?;
     let temtop = temtop_options(&args)?;
+    let adapters = Adapters::new(args.adapter, args.connect_adapter)?;
+    anyhow::ensure!(
+        args.controller_recovery_socket.is_none() || !adapters.several(),
+        "the controller recovery socket works with one adapter only; with a second one, let that \
+         one connect (--connect-adapter) and leave the socket out"
+    );
     let spool = args
         .collector_spool
         .as_deref()
@@ -296,7 +318,7 @@ async fn run_collector(args: Args) -> Result<()> {
     collector.start();
     tokio::spawn(thermopro_core::scanner::run_collector(
         collector.clone(),
-        args.adapter,
+        adapters,
         !args.no_thermometer_history,
         args.sync_thermometer_clocks,
         temtop,

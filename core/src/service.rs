@@ -20,6 +20,8 @@ use crate::model::{Bucket, Reading};
 use crate::remote;
 use crate::scanner;
 use crate::store::{self, Store};
+use crate::view::{self, OutdoorAnswer};
+use crate::weather::Weather;
 
 /// The most points one history answer holds.
 pub const MAX_POINTS: i64 = 2000;
@@ -52,6 +54,7 @@ pub struct Service {
     pub ingestion: Arc<Ingestion>,
     pub config: Arc<Config>,
     pub aircon: Arc<Aircon>,
+    pub weather: Arc<Weather>,
     pub interval: i64,
 }
 
@@ -218,6 +221,7 @@ impl Service {
             live,
             ingestion,
             store,
+            weather: Weather::new(config.weather.clone()),
             config: Arc::new(config),
             aircon,
             interval,
@@ -542,6 +546,23 @@ impl Service {
             sensors,
             humidity,
         })
+    }
+
+    /// The forecast of the chosen weather service and what follows from it.
+    /// Asks the service only when somebody looks.
+    pub async fn outdoor(&self) -> Result<OutdoorAnswer, Error> {
+        let weather = self.weather.answer();
+        if !weather.enabled {
+            return Ok(OutdoorAnswer::default());
+        }
+        let config = serde_json::to_value(&*self.config).and_then(serde_json::from_value);
+        let sensors = serde_json::to_value(self.sensors().await?).and_then(serde_json::from_value);
+        Ok(view::outdoor(&view::Input {
+            config: config.map_err(anyhow::Error::from)?,
+            sensors: sensors.map_err(anyhow::Error::from)?,
+            weather: Some(weather),
+            ..Default::default()
+        }))
     }
 
     /// The air conditioners as the API lists them.

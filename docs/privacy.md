@@ -4,7 +4,25 @@ This is the privacy policy of HeatPlan for Mac, iPhone, iPad, and Android.
 
 **The developer receives no data from HeatPlan.** HeatPlan has no developer
 account, ads, analytics, or tracking. If you connect to a server, its operator
-handles the data exchanged with that server.
+handles the data exchanged with that server. If you add a weather service, that
+service gets the place of your home.
+
+## If you add a weather service
+
+The weather is off until you enter the address of a weather service in Settings
+or in the config file of your server. HeatPlan has no service of its own and
+suggests none.
+
+HeatPlan then sends that service the coordinates you entered, rounded to two
+decimals, which is about 1 km. It does not ask your device where you are. As
+with every request on the internet, the service also sees the IP address of the
+device or the server that asks, and the name and the version of the app. It
+gets no readings and nothing else about your home. HeatPlan asks only while you
+look at the plan.
+
+You choose the service, and its own terms and privacy policy apply to what it
+gets. The address and the coordinates stay in the settings of the app or in the
+config file of the server. **Turn off** in Settings deletes them from the app.
 
 ## On Mac, iPhone, and iPad
 
@@ -30,8 +48,9 @@ In the advanced settings you can point the app to a
 that you or someone you know runs. The app then exchanges readings and air
 conditioner commands with that server, and keeps the cookies of its sign-in
 page if it has one. Whoever runs the server is responsible for the data on
-it. The widgets ask the server too. Without a server the app itself makes no
-network connections, except to the App Store for the purchase.
+it. The widgets ask the server too. Without a server and a weather service the
+app itself makes no network connections, except to the App Store for the
+purchase.
 
 ### If you buy the Apple full version
 

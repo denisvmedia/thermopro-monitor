@@ -95,6 +95,9 @@ Tap the face on a room to see its temperature, humidity and CO₂, and
 the tips of all rooms. Tips need current readings, so the faces and the bulb are
 hidden while the server is unavailable.
 
+Add a [weather service](../docs/weather.md) in Settings to see how it is outside
+and what to wear: tap the **Outside** tile.
+
 ## Explore history
 
 Select a thermometer to open its history. Choose a preset or **Choose dates…**

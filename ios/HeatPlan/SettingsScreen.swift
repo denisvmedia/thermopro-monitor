@@ -46,6 +46,9 @@ struct SettingsScreen: View {
                 if store.source == .local, !store.demo {
                     Section("Air monitors") { AirMonitors(store: store) }
                 }
+                if !store.demo {
+                    Section("Weather") { WeatherSettings(store: store) }
+                }
                 if store.source == .local {
                     Section("History") {
                         if !store.full, !store.demo {

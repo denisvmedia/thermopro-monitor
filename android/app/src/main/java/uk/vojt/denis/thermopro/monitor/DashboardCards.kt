@@ -3,6 +3,7 @@ package uk.vojt.denis.thermopro.monitor
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,7 +48,9 @@ private val webCool = Color(0xff5cc8ff)
 private val webGood = Color(0xff6fe0b0)
 
 @Composable
-internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean) {
+internal fun DashboardStats(
+    tiles: List<JSONObject>, serverUnavailable: Boolean, outdoor: JSONObject? = null, openOutdoor: () -> Unit = {},
+) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Five tiles, with an air monitor, need more room in one row.
         val columns = when {
@@ -59,9 +62,13 @@ internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean)
             tiles.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { tile ->
+                        val weather = outdoor?.takeIf { tile.optString("icon") == "i-cloud" }
                         Row(
                             Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 10.dp),
+                                .background(MaterialTheme.colorScheme.surface)
+                                .then(if (weather == null) Modifier else Modifier.clickable(
+                                    onClickLabel = "Show how it is outside and what to wear", role = Role.Button, onClick = openOutdoor))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -80,7 +87,7 @@ internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean)
                                 Icon(painterResource(statIcon(icon)), contentDescription = null,
                                     tint = color, modifier = Modifier.size(18.dp))
                             }
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(if (unavailable) "–" else tile.optString("value"), fontSize = 20.sp, lineHeight = 22.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val label = when {
@@ -90,6 +97,10 @@ internal fun DashboardStats(tiles: List<JSONObject>, serverUnavailable: Boolean)
                                 }
                                 Text(label, fontSize = 12.sp, lineHeight = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            weather?.optJSONArray("wear")?.optJSONObject(0)?.let {
+                                Icon(painterResource(comfortIcon(it.optString("icon"))), contentDescription = it.optString("title"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                         }
                     }

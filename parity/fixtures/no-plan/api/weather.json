@@ -1,0 +1,441 @@
+{
+  "enabled": true,
+  "forecast": {
+    "credit": {
+      "text": "Based on data from MET Norway",
+      "link": "https://www.met.no/en",
+      "license": "CC BY 4.0",
+      "license_link": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "hours": [
+      {
+        "time": 1796850000.0,
+        "temperature": 12.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796853600.0,
+        "temperature": 12.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796857200.0,
+        "temperature": 12.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796860800.0,
+        "temperature": 11.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796864400.0,
+        "temperature": 11.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796868000.0,
+        "temperature": 11.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796871600.0,
+        "temperature": 11.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796875200.0,
+        "temperature": 11.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796878800.0,
+        "temperature": 10.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796882400.0,
+        "temperature": 10.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796886000.0,
+        "temperature": 10.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796889600.0,
+        "temperature": 10.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796893200.0,
+        "temperature": 10.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796896800.0,
+        "temperature": 9.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796900400.0,
+        "temperature": 9.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796904000.0,
+        "temperature": 9.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796907600.0,
+        "temperature": 9.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796911200.0,
+        "temperature": 9.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796914800.0,
+        "temperature": 8.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796918400.0,
+        "temperature": 8.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796922000.0,
+        "temperature": 8.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796925600.0,
+        "temperature": 8.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796929200.0,
+        "temperature": 8.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796932800.0,
+        "temperature": 7.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796936400.0,
+        "temperature": 7.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796940000.0,
+        "temperature": 7.4,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796943600.0,
+        "temperature": 7.2,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796947200.0,
+        "temperature": 7.0,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796950800.0,
+        "temperature": 6.8,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      },
+      {
+        "time": 1796954400.0,
+        "temperature": 6.6,
+        "humidity": 70.0,
+        "wind": 2.0,
+        "gust": null,
+        "rain": 0.0,
+        "rain_chance": null,
+        "thunder": null,
+        "uv": null,
+        "snow": false
+      }
+    ]
+  },
+  "outdoor": {
+    "level": "good",
+    "title": "Cool",
+    "value": "12.4°",
+    "factors": [
+      {
+        "kind": "feels",
+        "icon": "i-therm",
+        "name": "Feels like",
+        "state": "ok",
+        "value": "10°",
+        "feel": "cool",
+        "mark": 50.5336,
+        "from": 41.6667,
+        "to": 78.3333
+      },
+      {
+        "kind": "wind",
+        "icon": "i-wind",
+        "name": "Gusts",
+        "state": "ok",
+        "value": "7 km/h",
+        "feel": "calm",
+        "mark": 8.0,
+        "from": 0.0,
+        "to": 40.0
+      },
+      {
+        "kind": "rain",
+        "icon": "i-umbrella",
+        "name": "Rain",
+        "state": "ok",
+        "value": "0.0 mm/h",
+        "feel": "dry",
+        "mark": 0.0,
+        "from": 0.0,
+        "to": 2.5
+      },
+      {
+        "kind": "sun",
+        "icon": "i-sun",
+        "name": "UV index",
+        "state": "ok",
+        "value": "0",
+        "feel": "low",
+        "mark": 0.0,
+        "from": 0.0,
+        "to": 27.2727
+      }
+    ],
+    "wear": [
+      {
+        "act": "clothes",
+        "icon": "i-coat",
+        "title": "A light jacket",
+        "text": "It feels like 10°. Over a shirt or a thin sweater.",
+        "urgent": false,
+        "warm": true
+      }
+    ],
+    "note": "The temperature is from the forecast.",
+    "credit": {
+      "text": "Based on data from MET Norway",
+      "link": "https://www.met.no/en",
+      "license": "CC BY 4.0",
+      "license_link": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  }
+}

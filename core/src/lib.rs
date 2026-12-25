@@ -10,6 +10,7 @@
 )]
 
 pub mod aircon;
+pub mod clothes;
 pub mod collector;
 pub mod config;
 pub mod demo;
@@ -27,3 +28,4 @@ pub mod service;
 pub mod store;
 pub mod temtop;
 pub mod view;
+pub mod weather;

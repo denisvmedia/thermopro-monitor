@@ -3721,6 +3721,106 @@
    }
   ]
  },
+ "outdoor": {
+  "level": "fair",
+  "title": "Pleasant, strong sun",
+  "value": "24.6°",
+  "factors": [
+   {
+    "kind": "feels",
+    "icon": "i-therm",
+    "name": "Feels like",
+    "state": "ok",
+    "value": "24°",
+    "feel": "pleasant",
+    "mark": 73.9416,
+    "from": 41.6667,
+    "to": 78.3333
+   },
+   {
+    "kind": "wind",
+    "icon": "i-wind",
+    "name": "Gusts",
+    "state": "ok",
+    "value": "14 km/h",
+    "feel": "calm",
+    "mark": 15.2,
+    "from": 0,
+    "to": 40
+   },
+   {
+    "kind": "rain",
+    "icon": "i-umbrella",
+    "name": "Rain",
+    "state": "ok",
+    "value": "0.0 mm/h",
+    "feel": "dry",
+    "mark": 0,
+    "from": 0,
+    "to": 2.5
+   },
+   {
+    "kind": "sun",
+    "icon": "i-sun",
+    "name": "UV index",
+    "state": "warn",
+    "value": "6",
+    "feel": "strong sun",
+    "mark": 58.1818,
+    "from": 0,
+    "to": 27.2727
+   }
+  ],
+  "wear": [
+   {
+    "act": "clothes",
+    "icon": "i-shirt",
+    "title": "A T-shirt",
+    "text": "It feels like 24°. With light trousers or a skirt.",
+    "urgent": false,
+    "warm": false
+   },
+   {
+    "act": "layer",
+    "icon": "i-coat",
+    "title": "Take a warmer layer",
+    "text": "It feels like 18° in about 10 hours.",
+    "urgent": false,
+    "warm": true
+   },
+   {
+    "act": "rain",
+    "icon": "i-umbrella",
+    "title": "An umbrella",
+    "text": "Rain in about 7 hours.",
+    "urgent": false,
+    "warm": false
+   },
+   {
+    "act": "sun",
+    "icon": "i-sun",
+    "title": "Sunscreen and sunglasses",
+    "text": "The UV index is 6 now.",
+    "urgent": false,
+    "warm": true
+   },
+   {
+    "act": "thunder",
+    "icon": "i-bolt",
+    "title": "Thunderstorms",
+    "text": "Possible in about 7 hours. Stay near a building.",
+    "urgent": true,
+    "warm": false
+   }
+  ],
+  "note": "Your sensor outside shows 32°, the forecast 25°. This uses the forecast: a closed balcony or the sun makes a difference.",
+  "credit": {
+   "text": "Based on data from MET Norway",
+   "link": "https://www.met.no/en",
+   "license": "CC BY 4.0",
+   "license_link": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ },
  "top": [
   {
    "icon": "i-home",

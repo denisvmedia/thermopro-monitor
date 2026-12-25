@@ -71,8 +71,14 @@ fn scenes_match_the_web_page() {
             timeline: read(&api.join("timeline.json")),
             ac: read(&api.join("ac.json")),
             history: read(&api.join("history.json")),
+            weather: read(&api.join("weather.json")),
             view: read(&dir.join("view.json")).unwrap_or_default(),
         };
+        // The page takes the finished card from the server's answer.
+        if input.weather.is_some() && std::env::var_os("PARITY_WEATHER").is_some() {
+            let answer = serde_json::to_string_pretty(&view::outdoor(&input)).unwrap();
+            fs::write(api.join("weather.json"), answer + "\n").unwrap();
+        }
         let got = serde_json::to_value(view::scene(&input)).unwrap();
         let want: Value =
             read(&dir.join("scene.json")).expect("scene.json: run node parity/web.mjs --update");
@@ -103,6 +109,7 @@ fn a_sensor_id_selects_that_sensor() {
         timeline: read(&api.join("timeline.json")),
         ac: read(&api.join("ac.json")),
         history: read(&api.join("history.json")),
+        weather: None,
         view: serde_json::from_value(view).unwrap(),
     };
     let scene = serde_json::to_value(view::scene(&input)).unwrap();

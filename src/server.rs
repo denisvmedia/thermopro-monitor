@@ -15,6 +15,8 @@ use thermopro_core::service::{
     self, DiscoverAnswer, HistoryAnswer, LiveAnswer, SensorsAnswer, Service, TimelineAnswer,
 };
 
+use thermopro_core::view::OutdoorAnswer;
+
 const INDEX: &str = include_str!("../web/index.html");
 
 /// Who may change the air conditioners.
@@ -49,6 +51,7 @@ pub fn router(app: App) -> Router {
         .route("/api/history/view", get(close_history_view))
         .route("/api/history/retry", post(retry_history))
         .route("/api/timeline", get(timeline))
+        .route("/api/weather", get(weather))
         .route("/api/ac", get(ac_list))
         .route("/api/ac/{name}", post(ac_change))
         .merge(metrics_router(app.clone()))
@@ -103,12 +106,20 @@ async fn config(State(app): State<App>) -> Json<ConfigAnswer> {
         Control::Off => ("off", None, None),
     };
     Json(ConfigAnswer {
-        config: (*app.svc.config).clone(),
+        config: Config {
+            // It says where home is.
+            weather: None,
+            ..(*app.svc.config).clone()
+        },
         control,
         sign_in,
         user_info,
         interval: app.svc.interval,
     })
+}
+
+async fn weather(State(app): State<App>) -> Result<Json<OutdoorAnswer>, AppError> {
+    Ok(Json(app.svc.outdoor().await?))
 }
 
 async fn live(State(app): State<App>) -> Json<LiveAnswer> {
@@ -453,6 +464,15 @@ mod tests {
         assert_eq!(v["sensors"]["A1B2"].as_array().unwrap().len(), 1);
         assert!(v["sensors"]["C3D4"].as_array().unwrap().is_empty());
 
+        // No weather service is chosen, and none is asked.
+        let res = app.clone().oneshot(get("/api/weather")).await.unwrap();
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["enabled"], false);
+        assert!(v["outdoor"].is_null());
+
         let res = app.clone().oneshot(get("/api/ac")).await.unwrap();
         let body = axum::body::to_bytes(res.into_body(), 1 << 20)
             .await
@@ -577,5 +597,41 @@ mod tests {
             ("host", "climate.example")
         ])));
         assert!(!same_origin(&h(&[])));
+    }
+
+    /// Anybody who can open the page can read the config: it must not say
+    /// where home is.
+    #[tokio::test]
+    async fn the_place_of_the_weather_stays_on_the_server() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let config = Config::parse(
+            r#"{ "title": "Home", "weather": { "url": "http://127.0.0.1:1/key", "latitude": 59.91, "longitude": 10.75 } }"#,
+        )
+        .unwrap();
+        let store = Arc::new(Store::open("sqlite::memory:").await.unwrap());
+        let live = Live::new(BTreeMap::new(), true);
+        let app = router(App {
+            svc: Service::new(live, store, config, Aircon::new(None), 60),
+            control: Control::Off,
+        });
+        for uri in ["/api/config", "/api/weather"] {
+            let request = Request::get(uri).body(Body::empty()).unwrap();
+            let res = app.clone().oneshot(request).await.unwrap();
+            let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let text = String::from_utf8_lossy(&body);
+            assert!(
+                !text.contains("59.91") && !text.contains("127.0.0.1"),
+                "{uri}: {text}"
+            );
+            assert!(
+                uri != "/api/weather" || text.contains("\"enabled\":true"),
+                "{text}"
+            );
+        }
     }
 }

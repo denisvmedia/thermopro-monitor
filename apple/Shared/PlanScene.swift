@@ -17,6 +17,8 @@ struct PlanScene: Decodable {
     let airConditioners: [AirConditioner]
     /// What to do in the whole home.
     let tips: HomeTips
+    /// How it is outside and what to wear, with a weather service.
+    let outdoor: Outdoor?
     let top: [Tile]
     let legend: Legend
     let timeline: Timeline?
@@ -44,7 +46,34 @@ struct Room: Decodable, Identifiable {
     let comfort: Comfort?
 }
 
-struct Comfort: Decodable {
+/// What a face shows: a room or the outside.
+protocol Feeling {
+    /// "good", "fair", "poor", or "unknown" without a reading.
+    var level: String { get }
+    var title: String { get }
+    var factors: [Factor] { get }
+}
+
+struct Outdoor: Decodable, Feeling {
+    let level: String
+    let title: String
+    let value: String
+    /// What it feels like, wind, rain and sun, in this order.
+    let factors: [Factor]
+    let wear: [Tip]
+    /// Where the temperature is from, or why there is no forecast.
+    let note: String
+    let credit: Credit?
+
+    struct Credit: Decodable {
+        let text: String
+        let link: String
+        let license: String
+        let licenseLink: String
+    }
+}
+
+struct Comfort: Decodable, Feeling {
     /// "good", "fair", "poor", or "unknown" without a reading.
     let level: String
     let title: String

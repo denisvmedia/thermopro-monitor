@@ -31,6 +31,7 @@ import uniffi.thermopro_ffi.Monitor
 import uniffi.thermopro_ffi.PlanEditor
 import uniffi.thermopro_ffi.checkConfig
 import uniffi.thermopro_ffi.checkServer
+import uniffi.thermopro_ffi.checkWeather
 
 internal enum class DataSource { Bluetooth, Server, Demo }
 internal enum class Appearance { System, Light, Dark }
@@ -118,6 +119,8 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         )
     )
     val view = viewUpdates.asStateFlow()
+    private val weatherUpdates = MutableStateFlow(WeatherChoice.read(preferences))
+    val weather = weatherUpdates.asStateFlow()
 
     init {
         if (preferences.contains(PENDING_RESET)) {
@@ -260,6 +263,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                         }
                         exampleTrace = null
                         viewUpdates.value = PlanView()
+                        weatherUpdates.value = WeatherChoice()
                         updates.value = Dashboard()
                     }
                 }
@@ -601,6 +605,31 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
     fun appearance(appearance: Appearance) {
         preferences.edit().putString("appearance", appearance.name).apply()
         viewUpdates.update { it.copy(appearance = appearance) }
+    }
+
+    /** Keeps the service after it has answered once; an empty address turns the weather off. */
+    fun useWeather(url: String, home: String) {
+        if (weather.value.checking) return
+        val before = weather.value.copy(error = null)
+        weatherUpdates.value = before.copy(checking = true)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (url.isNotEmpty()) checkWeather(url, home)
+                    nativeLock.withLock {
+                        WeatherChoice(url, home).write(preferences)
+                        bluetooth.monitor?.setWeather(url, home)
+                    }
+                }
+                weatherUpdates.value = WeatherChoice(url, home)
+                refresh()
+            } catch (e: CancellationException) {
+                weatherUpdates.value = before
+                throw e
+            } catch (e: Exception) {
+                weatherUpdates.value = before.copy(error = e.message ?: "Could not ask the weather service.")
+            }
+        }
     }
 
     private var viewRefresh: Job? = null

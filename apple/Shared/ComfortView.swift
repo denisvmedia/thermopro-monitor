@@ -8,10 +8,11 @@ import SwiftUI
 enum ComfortCard: Hashable, Identifiable {
     case room(String)
     case home
+    case outdoor
     var id: Self { self }
 }
 
-extension Comfort {
+extension Feeling {
     /// The page's colors for data: the badge is dark in both appearances.
     var color: Color {
         switch level {
@@ -68,6 +69,12 @@ func comfortSymbol(_ icon: String) -> String {
     case "i-drop": "humidity.fill"
     case "i-co2": "carbon.dioxide.cloud.fill"
     case "i-cloud": "cloud.sun.fill"
+    case "i-shirt": "tshirt.fill"
+    case "i-coat": "jacket.fill"
+    case "i-umbrella": "umbrella.fill"
+    case "i-wind": "wind"
+    case "i-sun": "sun.max.fill"
+    case "i-bolt": "cloud.bolt.fill"
     case "i-bat": "battery.25percent"
     default: "lightbulb"
     }
@@ -75,7 +82,7 @@ func comfortSymbol(_ icon: String) -> String {
 
 /// The face in its ring, 22 units across.
 struct ComfortFace: View {
-    let comfort: Comfort
+    let comfort: any Feeling
     var size = 22.0
 
     var body: some View {
@@ -84,8 +91,10 @@ struct ComfortFace: View {
             c.translateBy(x: area.width / 2, y: area.height / 2)
             c.scaleBy(x: area.width / 22, y: area.height / 22)
             c.fill(Path(ellipseIn: CGRect(x: -11, y: -11, width: 22, height: 22)), with: .color(Color(css: "rgba(10,16,26,.86)")))
-            // Temperature, humidity and CO₂, clockwise from the left.
-            for (factor, (from, to)) in zip(comfort.factors, [(158.0, 262.0), (278, 382), (38, 142)]) {
+            // A room's temperature, humidity and CO₂, clockwise from the left,
+            // or the four parts of the weather.
+            let parts = comfort.factors.count == 4 ? [(188.0, 262.0), (278, 352), (8, 82), (98, 172)] : [(158.0, 262.0), (278, 382), (38, 142)]
+            for (factor, (from, to)) in zip(comfort.factors, parts) {
                 var arc = Path()
                 arc.addArc(center: .zero, radius: 8.6, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false)
                 c.stroke(arc, with: .color(factor.color), style: StrokeStyle(lineWidth: 2.1, lineCap: .round))
@@ -177,9 +186,40 @@ struct ComfortDetails: View {
                 } else {
                     Text("This room is no longer on the plan.").foregroundStyle(.secondary)
                 }
+            case .outdoor:
+                if let outdoor = scene.outdoor {
+                    HStack(spacing: 12) {
+                        ComfortFace(comfort: outdoor, size: 46)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Outside").font(.headline)
+                            Text(outdoor.title).font(.callout.weight(.semibold)).foregroundStyle(outdoor.ink)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    ForEach(outdoor.factors) { FactorRow(factor: $0) }
+                    if !outdoor.wear.isEmpty {
+                        heading("What to wear")
+                        ForEach(outdoor.wear) { TipRow(tip: $0, word: "careful") }
+                    }
+                    Text(outdoor.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let credit = outdoor.credit {
+                        VStack(alignment: .leading, spacing: 2) {
+                            source(credit.text, credit.link)
+                            source(credit.license, credit.licenseLink)
+                        }
+                        .font(.caption)
+                    }
+                } else {
+                    Text("There is no forecast now.").foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The credit of the weather data, as its license asks.
+    @ViewBuilder private func source(_ text: String, _ link: String) -> some View {
+        if let url = URL(string: link), url.scheme == "https" { Link(text, destination: url) } else { Text(text).foregroundStyle(.secondary) }
     }
 
     private func heading(_ text: String) -> some View {
@@ -235,9 +275,11 @@ struct FactorRow: View {
 
 struct TipRow: View {
     let tip: Tip
+    /// What an urgent one says.
+    var word = "now"
 
     var body: some View {
-        AdviceRow(symbol: comfortSymbol(tip.icon), color: tip.warm ? Palette.warm : Palette.cool, title: tip.title, rooms: tip.rooms, text: tip.text, urgent: tip.urgent)
+        AdviceRow(symbol: comfortSymbol(tip.icon), color: tip.warm ? Palette.warm : Palette.cool, title: tip.title, rooms: tip.rooms, text: tip.text, urgent: tip.urgent ? word : nil)
             .padding(10)
             .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
@@ -249,7 +291,7 @@ private struct AdviceRow: View {
     let title: String
     let rooms: [String]?
     let text: String
-    var urgent = false
+    var urgent: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -262,7 +304,7 @@ private struct AdviceRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title).font(.callout.weight(.semibold))
-                    if urgent { Text("now").font(.caption.weight(.bold)).foregroundStyle(Palette.bad) }
+                    if let urgent { Text(urgent).font(.caption.weight(.bold)).foregroundStyle(Palette.bad) }
                 }
                 if let rooms, !rooms.isEmpty { Text(rooms.joined(separator: ", ")).font(.caption.weight(.semibold)) }
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(.secondary) }

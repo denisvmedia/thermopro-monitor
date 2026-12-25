@@ -15,11 +15,12 @@ use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use thermopro_core::config::Config;
+use thermopro_core::config::{Config, WeatherPlace};
 use thermopro_core::service::{Options, Service, Span};
 use thermopro_core::view::{
     self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
 };
+use thermopro_core::weather;
 
 mod plan_editor;
 pub use plan_editor::PlanEditor;
@@ -278,6 +279,20 @@ impl Monitor {
         let options = thermopro_core::temtop::Options::new(&ids, Duration::from_secs(300));
         if let Source::Local(svc) = &self.source {
             svc.live.temtop.send_replace(options.map_err(failed)?);
+        }
+        Ok(())
+    }
+
+    /// The weather service that the person chose, and the coordinates of home
+    /// as they wrote them. An empty address turns the weather off. With a
+    /// server its config says this.
+    pub fn set_weather(&self, url: String, home: String) -> Result<(), MonitorError> {
+        if let Source::Local(svc) = &self.source {
+            let place = match url.trim() {
+                "" => None,
+                _ => Some(weather_place(&url, &home)?),
+            };
+            svc.weather.set(place);
         }
         Ok(())
     }
@@ -593,6 +608,36 @@ impl Monitor {
     }
 }
 
+fn weather_place(url: &str, home: &str) -> Result<WeatherPlace, MonitorError> {
+    let (latitude, longitude) = weather::coordinates(home)
+        .ok_or_else(|| failed("Write the coordinates of your home as 59.91, 10.75."))?;
+    let place = WeatherPlace {
+        url: url.trim().into(),
+        latitude,
+        longitude,
+    };
+    place.check().map_err(failed)?;
+    Ok(place)
+}
+
+/// What the person confirms by adding the address of a weather service. The
+/// apps show it before they keep the address.
+#[uniffi::export]
+pub fn weather_notice(url: String) -> String {
+    weather::notice(&url)
+}
+
+/// Asks a weather service once, before the app keeps its address. Gives the
+/// credit of its data; the error is a sentence for the person.
+#[uniffi::export]
+pub fn check_weather(url: String, home: String) -> Result<String, MonitorError> {
+    let place = weather_place(&url, &home)?;
+    let forecast = runtime()?
+        .block_on(weather::check(&place))
+        .map_err(failed)?;
+    Ok(forecast.credit.text)
+}
+
 /// What a checked server has, see [`check_server`].
 #[derive(Debug, uniffi::Record)]
 pub struct ServerInfo {
@@ -841,10 +886,13 @@ impl Monitor {
         database_path: String,
         app_scanner: bool,
     ) -> Result<Arc<Self>, MonitorError> {
-        let config = match config_path.map(PathBuf::from) {
+        let mut config = match config_path.map(PathBuf::from) {
             Some(p) if p.exists() => Config::load(&p).map_err(failed)?,
             _ => Config::default(),
         };
+        // A plan file from somebody else must not choose a weather service:
+        // see `set_weather`.
+        config.weather = None;
         let rt = runtime()?;
         let svc = rt
             .block_on(Service::start(Options {
@@ -952,6 +1000,7 @@ impl Monitor {
                             .map_err(failed)?,
                     ),
                     "/api/ac" => Ok(svc.ac()),
+                    "/api/weather" => serde_json::to_value(svc.weather.answer()),
                     "/api/discover" => serde_json::to_value(svc.discover()),
                     other => return Err(failed(format!("no local answer for {other}"))),
                 }
@@ -1061,6 +1110,11 @@ impl Monitor {
                 .transpose()?
                 .filter(|a| a.enabled),
             history: None,
+            // Servers of older versions do not have it.
+            weather: match self.get("/api/weather").await {
+                Ok(v) => serde_json::from_value(v).ok(),
+                Err(_) => None,
+            },
             view,
         };
         let all = extra

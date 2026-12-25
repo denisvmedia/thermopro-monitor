@@ -154,7 +154,10 @@ What to check on a device:
 **Category:** Utilities. **Age rating:** none of the listed content.
 
 **Privacy policy:** `https://github.com/denisvmedia/thermopro-monitor/blob/main/docs/privacy.md`.
-**App privacy:** Data Not Collected.
+**App privacy:** Data Not Collected. Check this answer again before the first
+release with the weather: the app sends the rounded coordinates of home to a
+weather service that the person adds, after a notice, and never to the
+developer. See [privacy.md](privacy.md#if-you-add-a-weather-service).
 
 **Support URL:** `https://github.com/denisvmedia/thermopro-monitor/issues`
 

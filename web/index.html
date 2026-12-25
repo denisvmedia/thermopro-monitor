@@ -25,6 +25,10 @@
   /* top strip */
   .top { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .stat { background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; }
+  button.stat { font: inherit; color: inherit; text-align: left; border: 0; cursor: pointer; position: relative; }
+  button.stat:hover, button.stat:focus-visible { background: var(--panel2); }
+  .stat .more { position: absolute; right: 10px; top: 9px; color: var(--muted); }
+  .lost button.stat { pointer-events: none; } .lost .stat .more { display: none; }
   .stat .ic { grid-row: span 2; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; }
   .stat .v { font: 700 20px/1.1 var(--num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   .stat .k { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -88,6 +92,7 @@
   .tipli.get { background: none; border: 1px dashed var(--line); } .tipli.get .ti { background: none; color: var(--muted); }
   .tipli b { display: block; font-size: 14px; font-weight: 650; color: var(--ink); } .tipli span { font-size: 12.5px; color: var(--muted); display: block; }
   .tipli .now { display: inline; color: var(--bad); font-weight: 700; margin-left: 6px; font-size: 12px; }
+  .ccard .src { font-size: 12px; color: var(--muted); margin: 10px 0 0; } .ccard .src a { color: inherit; }
   .tipli .where { color: var(--ink); font-weight: 600; }
   .cbar { display: grid; gap: 8px; }
   .lost .cf, .lost .cbar, .lost #tips { display: none; }
@@ -491,6 +496,10 @@
   <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.3 1 2.1V17h6v-.8c0-.8.3-1.5 1-2.1a6.5 6.5 0 0 0-4-11.6z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8.5 3 3 6.2l2 4.3 2.5-1.1V21h9V9.4l2.5 1.1 2-4.3L15.5 3a3.5 3.5 0 0 1-7 0z"/></symbol>
+  <symbol id="i-coat" viewBox="0 0 24 24"><path d="M8.5 3 5 5 2.8 17l3 .6L7 11v10h10V11l1.2 6.6 3-.6L19 5l-3.5-2L12 7zM12 7v14M9.3 15.5h.1M14.7 15.5h.1"/></symbol>
+  <symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M12 2v2M3 13a9 9 0 0 1 18 0zM12 13v6.5a2.2 2.2 0 0 1-4.4 0"/></symbol>
+  <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-2.8-4M3 13h15.5a2.8 2.8 0 1 1-2.6 3.8M3 17h7.5a2.2 2.2 0 1 1-2 3"/></symbol>
   <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 4l3 2 3-2M9 20l3-2 3 2"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 20l6-16h4l6 16M7 13h10"/></symbol>
   <symbol id="i-dry" viewBox="0 0 24 24"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/><path d="M8 14h8"/></symbol>
@@ -1087,7 +1096,8 @@ function comfortAt(room, sensed, wide) {
 const STATE_INK = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", none: "rgba(255,255,255,.28)" };
 function faceSVG(cv) {
   const pt = (d) => [8.6 * Math.cos((d * Math.PI) / 180), 8.6 * Math.sin((d * Math.PI) / 180)].map((v) => v.toFixed(2)).join(",");
-  const arcs = [[158, 262], [278, 382], [38, 142]].map(([a, b], i) => `<path class="arc" d="M${pt(a)} A8.6,8.6 0 0 1 ${pt(b)}" stroke="${STATE_INK[cv.factors[i].state]}"/>`).join("");
+  const parts = cv.factors.length === 4 ? [[188, 262], [278, 352], [8, 82], [98, 172]] : [[158, 262], [278, 382], [38, 142]];
+  const arcs = parts.slice(0, cv.factors.length).map(([a, b], i) => `<path class="arc" d="M${pt(a)} A8.6,8.6 0 0 1 ${pt(b)}" stroke="${STATE_INK[cv.factors[i].state]}"/>`).join("");
   const mouth = { good: "M-3.2,1.5 Q0,5.2 3.2,1.5", fair: "M-2.8,2.7 H2.8", poor: "M-3.2,4 Q0,.5 3.2,4" }[cv.level];
   return arcs + (mouth ? `<circle class="eye" cx="-2.5" cy="-1.8" r="1.1"/><circle class="eye" cx="2.5" cy="-1.8" r="1.1"/><path class="face" d="${mouth}"/>` : `<path class="face" d="M0,-3 V3 M-3,0 H3"/>`);
 }
@@ -1126,9 +1136,11 @@ function homeTips() {
   if (bare.length) needs.push({ ...need("thermometer"), rooms: bare });
   return { tips, needs };
 }
-const tipHTML = (t, get) => `<div class="tipli${get ? " get" : ""}${t.warm ? " warmth" : ""}"><div class="ti">${icon(t.icon)}</div><div><b>${esc(t.title)}${t.urgent ? '<span class="now">now</span>' : ""}</b>${t.rooms?.length ? `<span class="where">${esc(t.rooms.join(", "))}</span>` : ""}${t.text ? `<span>${esc(t.text)}</span>` : ""}</div></div>`;
+const tipHTML = (t, get, word = "now") => `<div class="tipli${get ? " get" : ""}${t.warm ? " warmth" : ""}"><div class="ti">${icon(t.icon)}</div><div><b>${esc(t.title)}${t.urgent ? `<span class="now">${word}</span>` : ""}</b>${t.rooms?.length ? `<span class="where">${esc(t.rooms.join(", "))}</span>` : ""}${t.text ? `<span>${esc(t.text)}</span>` : ""}</div></div>`;
 const factorHTML = (f) => `<div class="cfact">${icon(f.icon)}<span>${f.name}</span><b>${f.value}</b><em style="color:${STATE_INK[f.state]}">${f.feel}</em>
     <div class="cscale" style="color:${STATE_INK[f.state]}"><i style="left:${f.from}%;width:${f.to - f.from}%"></i>${f.mark == null ? "" : `<u style="left:${f.mark}%"></u>`}</div></div>`;
+// How it is outside, ready made by the server from its weather service.
+const outdoorNow = () => (isLive() && state.sky?.outdoor) || null;
 let comfortOpen = null;
 function openComfort(id) { comfortOpen = id; drawCard(true); }
 function closeComfort() { comfortOpen = null; $("#comfort").hidden = true; }
@@ -1143,6 +1155,16 @@ function drawCard(place) {
       (tips.map((t) => tipHTML(t)).join("") || `<p class="empty">Nothing to do: every room with a sensor is comfortable.</p>`) +
       (needs.length ? `<h4>To know more</h4>` + needs.map((n) => tipHTML(n, true)).join("") : "");
     anchor = $("#tips");
+  } else if (comfortOpen === "outdoor") {
+    const o = outdoorNow();
+    if (!o) return closeComfort();
+    const link = (href, text) => /^https?:/.test(href) ? `<a href="${esc(href)}" target="_blank" rel="noreferrer">${esc(text)}</a>` : esc(text);
+    box.innerHTML = `<div class="chead">${bigFace(o)}<div><h3>Outside</h3><p class="${o.level}">${esc(o.title)}</p></div>${x}</div>` +
+      o.factors.map(factorHTML).join("") +
+      (o.wear.length ? `<h4>What to wear</h4>` + o.wear.map((t) => tipHTML(t, false, "careful")).join("") : "") +
+      `<p class="src">${esc(o.note)}</p>` +
+      (o.credit ? `<p class="src">${link(o.credit.link, o.credit.text)} (${link(o.credit.license_link, o.credit.license)})</p>` : "");
+    anchor = $("#outdoor");
   } else {
     const room = state.plan.rooms.find((r) => r.id === comfortOpen), cv = room && comfortView(room);
     if (!cv) return closeComfort();
@@ -1170,8 +1192,11 @@ function drawTipsButton() {
 
 // ---------- top tiles ----------
 function drawTop() {
-  $("#top").innerHTML = topItems().map(([ic, bg, fg, v, k]) =>
-    `<div class="stat"><div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+  const o = outdoorNow();
+  $("#top").innerHTML = topItems().map(([ic, bg, fg, v, k]) => {
+    const inner = `<div class="ic" style="background:${bg};color:${fg}">${icon(ic)}</div><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div>`;
+    return ic === "i-cloud" && o ? `<button class="stat" id="outdoor" aria-haspopup="dialog">${inner}<span class="more">${icon(o.wear[0]?.icon ?? "i-cloud")}</span></button>` : `<div class="stat">${inner}</div>`;
+  }).join("");
 }
 const co2Text = (c) => fmt(c, 0) + " ppm";
 const co2Feel = (c) => (c < 1000 ? "fresh" : c <= 2000 ? "stuffy" : "bad");
@@ -1182,9 +1207,12 @@ function topItems() {
   const tin = avg(vals("t", false)), tout = avg(vals("t", true)), hin = avg(vals("h", false)), cin = avg(vals("c", false));
   const on = state.acs.filter((a) => a.status === "ON");
   const low = state.sensors.filter((s) => s.reading?.battery === 1);
+  // Without a sensor outside the forecast has the temperature.
+  // Its word goes only with the temperature that it is about.
+  const sky = outdoorNow(), shown = tout == null ? null : fmt(tout) + "°", feel = shown == null || shown === sky?.value ? sky?.factors[0]?.feel : null;
   const items = [
     ["i-home", "#2a3f58", "var(--warm)", tin == null ? "–" : fmt(tin) + "°", "Inside, average"],
-    ["i-cloud", "#22385a", "var(--cool)", tout == null ? "–" : fmt(tout) + "°", tout == null ? "No outside sensor" : "Outside"],
+    ["i-cloud", "#22385a", "var(--cool)", shown ?? (feel ? sky.value : "–"), (shown != null ? "Outside" : feel ? "Forecast" : "No outside sensor") + (feel ? ", " + feel : "")],
     ["i-drop", "#1f4050", hin == null ? "var(--muted)" : hin >= 40 && hin <= 60 ? "var(--ok)" : "var(--warn)", hin == null ? "–" : fmt(hin, 0) + "%", hin == null ? "Humidity" : hin < 40 ? "Humidity, dry" : hin > 60 ? "Humidity, damp" : "Humidity, comfy"],
   ];
   if (cin != null) items.push(["i-co2", "#33294d", { fresh: "var(--ok)", stuffy: "var(--warn)", bad: "var(--bad)" }[co2Feel(cin)], co2Text(cin), "CO₂, " + co2Feel(cin)]);
@@ -2688,6 +2716,11 @@ async function loadAc() {
     applyLocal();
   } catch { state.acConnected = false; }
 }
+// Servers without a weather service answer that there is none, older ones
+// do not answer.
+async function loadWeather() {
+  try { state.sky = await getJSON("api/weather"); } catch { state.sky = null; }
+}
 async function loadUser() {
   if (state.cfg.control !== "sign-in") return;
   try { const r = await fetch(state.cfg.user_info, { cache: "no-store", credentials: "same-origin" }); state.signedIn = r.ok; } catch { state.signedIn = false; }
@@ -2782,6 +2815,7 @@ async function scene() {
     pins: state.sensors.map((s) => [s, pinView(s)]).filter(([, p]) => p).map(([s, p]) => ({ sensor: s.sensor, room: p.pl.room ?? null, at: pt4(p.pl.at), text: p.text, sub: p.sub, dot: p.dot, stale: p.stale, low_battery: p.low, battery: state.sensors.find((x) => x.sensor === s.sensor)?.reading?.battery ?? null, co2: valueAt(s.sensor, "c") == null ? null : co2Text(valueAt(s.sensor, "c")), title: p.title })),
     air_conditioners: state.acs.map((a) => [a, acView(a)]).filter(([, v]) => v).map(([a, v]) => ({ name: a.name, room: v.pl.room ?? null, at: pt4(v.pl.at), angle: v.pl.angle, on: v.on, past: v.past, cool: v.cool, title: v.title })),
     tips: homeTips(),
+    outdoor: outdoorNow(),
     top: topItems().map(([ic, bg, fg, v, k]) => ({ icon: ic, background: bg, color: fg, value: v, label: k })),
     legend: { min: sc.min + sc.unit, max: sc.max + sc.unit, stops: sc.stops.map(([v, c]) => [r4(((v - sc.min) / (sc.max - sc.min)) * 100), c]) },
     timeline: tl && { n: tl.n, from: tl.from, step: tl.step, idx: state.idx, live: state.idx >= tl.n - 1, series: sp.series.map(r4), lo: r4(sp.lo), hi: r4(sp.hi) },
@@ -2808,7 +2842,7 @@ async function start() {
   if (localStorage.getItem("layout") && !layoutDiffers()) localStorage.removeItem("layout");
   document.title = state.cfg.title || "Thermometers";
   $("#title").textContent = state.cfg.title || "Thermometers";
-  await Promise.all([loadSensors(), loadAc(), loadUser(), loadTimeline().catch(() => {})]);
+  await Promise.all([loadSensors(), loadAc(), loadUser(), loadWeather(), loadTimeline().catch(() => {})]);
   state.plan = buildPlan();
   const asked = new URLSearchParams(location.search).get("room");
   if (asked && state.plan.rooms.some((r) => r.id === asked)) state.sel = asked;
@@ -2828,6 +2862,7 @@ async function start() {
       drawAll();
     });
   }
+  $("#top").addEventListener("click", (e) => { if (e.target.closest("#outdoor")) { e.stopPropagation(); openComfort("outdoor"); } });
   $("#tips").addEventListener("click", (e) => { e.stopPropagation(); openComfort("home"); });
   document.addEventListener("click", (e) => { if (comfortOpen && !$("#comfort").contains(e.target)) closeComfort(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && comfortOpen) closeComfort(); });
@@ -2871,7 +2906,7 @@ async function start() {
       drawHeat(); drawPlan(); renderDevices();
       return;
     }
-    try { await Promise.all([loadSensors(), loadAc()]); } catch {
+    try { await Promise.all([loadSensors(), loadAc(), state.sky?.enabled && loadWeather()]); } catch {
       $("#status").textContent = "Offline"; $("#status").classList.add("bad");
       // Tips follow from what is measured now.
       closeComfort(); document.body.classList.add("lost");

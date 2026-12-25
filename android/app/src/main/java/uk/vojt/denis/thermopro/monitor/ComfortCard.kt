@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,6 +58,9 @@ import org.json.JSONObject
 
 /** The card with the tips of the whole home, where a room's card has the room's ID. */
 internal const val HomeTips = ""
+
+/** The card about the weather outside. No room has such an ID. */
+internal const val OutdoorCard = "\noutdoor"
 
 private val badge = Color(0xdb0a101a)
 
@@ -82,7 +86,7 @@ private fun inkColor(level: String): Color {
 }
 
 @DrawableRes
-private fun comfortIcon(icon: String): Int = when (icon) {
+internal fun comfortIcon(icon: String): Int = when (icon) {
     "i-window" -> R.drawable.ic_dashboard_window
     "i-flame" -> R.drawable.ic_dashboard_flame
     "i-cooler" -> R.drawable.ic_dashboard_cooler
@@ -96,6 +100,12 @@ private fun comfortIcon(icon: String): Int = when (icon) {
     "i-co2" -> R.drawable.ic_dashboard_co2
     "i-cloud" -> R.drawable.ic_dashboard_cloud
     "i-bat" -> R.drawable.ic_dashboard_battery
+    "i-shirt" -> R.drawable.ic_dashboard_shirt
+    "i-coat" -> R.drawable.ic_dashboard_coat
+    "i-umbrella" -> R.drawable.ic_dashboard_umbrella
+    "i-wind" -> R.drawable.ic_dashboard_wind
+    "i-sun" -> R.drawable.ic_dashboard_sun
+    "i-bolt" -> R.drawable.ic_dashboard_bolt
     else -> R.drawable.ic_dashboard_bulb
 }
 
@@ -105,7 +115,7 @@ private fun JSONArray?.names(): String = this?.let { (0 until it.length()).joinT
 internal fun JSONObject.roomComfort(id: String): JSONObject? =
     list("rooms").firstOrNull { it.optString("id") == id }?.optJSONObject("comfort")
 
-/** The face in a ring of three parts: temperature, humidity and CO₂. */
+/** The face in a ring: a room's temperature, humidity and CO₂, or the four parts of the weather. */
 @Composable
 internal fun ComfortFace(comfort: JSONObject, size: Dp) {
     val level = comfort.optString("level")
@@ -116,8 +126,10 @@ internal fun ComfortFace(comfort: JSONObject, size: Dp) {
         translate(center.x, center.y) {
             scale(unit, unit, Offset.Zero) {
                 drawCircle(badge, 11f, Offset.Zero)
-                for ((index, start) in listOf(158f, 278f, 38f).withIndex()) {
-                    drawArc(faceColor(factors.getOrNull(index)?.optString("state").orEmpty()), start, 104f, false,
+                val weather = factors.size == 4
+                val starts = if (weather) listOf(188f, 278f, 8f, 98f) else listOf(158f, 278f, 38f)
+                for ((factor, start) in factors.zip(starts)) {
+                    drawArc(faceColor(factor.optString("state")), start, if (weather) 74f else 104f, false,
                         Offset(-8.6f, -8.6f), Size(17.2f, 17.2f), style = Stroke(2.1f, cap = StrokeCap.Round))
                 }
                 val mouth = Path().apply {
@@ -218,6 +230,10 @@ internal fun ComfortDetails(scene: JSONObject, card: String, modifier: Modifier 
             Needs(home.list("needs"))
             return@Column
         }
+        if (card == OutdoorCard) {
+            Outdoor(scene.optJSONObject("outdoor"))
+            return@Column
+        }
         val comfort = scene.roomComfort(card)
         if (comfort == null) {
             Text("This room is no longer on the plan.")
@@ -241,6 +257,48 @@ internal fun ComfortDetails(scene: JSONObject, card: String, modifier: Modifier 
         }
         Needs(comfort.list("needs"))
     }
+}
+
+@Composable
+private fun Outdoor(outdoor: JSONObject?) {
+    if (outdoor == null) {
+        Text("There is no forecast now.")
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ComfortFace(outdoor, 46.dp)
+        Column {
+            Text("Outside", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            Text(outdoor.optString("title"), color = inkColor(outdoor.optString("level")),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    outdoor.list("factors").forEach { FactorRow(it) }
+    val wear = outdoor.list("wear")
+    if (wear.isNotEmpty()) {
+        Heading("What to wear")
+        wear.forEach { Advice(it, word = "careful") }
+    }
+    Text(outdoor.optString("note"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall)
+    // The credit of the weather data, as its license asks.
+    outdoor.optJSONObject("credit")?.let {
+        Column {
+            Source(it.optString("text"), it.optString("link"))
+            Source(it.optString("license"), it.optString("license_link"))
+        }
+    }
+}
+
+@Composable
+private fun Source(text: String, link: String) {
+    val uriHandler = LocalUriHandler.current
+    val open = if (link.startsWith("https://")) Modifier.clickable(role = Role.Button) {
+        runCatching { uriHandler.openUri(link) }
+    } else Modifier
+    Text(text, open.padding(vertical = 3.dp), color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -291,7 +349,7 @@ private fun FactorRow(factor: JSONObject) {
 
 /** One thing to do, or a sensor that is missing. */
 @Composable
-private fun Advice(item: JSONObject, missing: Boolean = false) {
+private fun Advice(item: JSONObject, missing: Boolean = false, word: String = "now") {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     val ink = when {
@@ -313,7 +371,7 @@ private fun Advice(item: JSONObject, missing: Boolean = false) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(item.optString("title"), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold)
-                if (item.optBoolean("urgent")) Text("now", color = colors.error, style = MaterialTheme.typography.labelMedium,
+                if (item.optBoolean("urgent")) Text(word, color = colors.error, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold)
             }
             val rooms = item.optJSONArray("rooms").names()

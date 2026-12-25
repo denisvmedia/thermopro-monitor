@@ -8,6 +8,7 @@ enum Palette {
     static let warm = Color.orange
     static let cool = Color.blue
     static let water = Color.teal
+    static let air = Color.purple
     static let ok = Color.green
     static let warn = Color.yellow
     static let bad = Color.red

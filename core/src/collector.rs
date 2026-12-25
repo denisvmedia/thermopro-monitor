@@ -5,7 +5,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -47,6 +47,7 @@ pub struct Collector {
     radio: Mutex<Radio>,
     check: Notify,
     send: Notify,
+    accepts_records: AtomicBool,
     lost: AtomicU64,
     rejected: AtomicU64,
 }
@@ -90,6 +91,7 @@ impl Collector {
             }),
             check: Notify::new(),
             send: Notify::new(),
+            accepts_records: AtomicBool::new(false),
             lost: AtomicU64::new(0),
             rejected: AtomicU64::new(0),
         }))
@@ -146,6 +148,23 @@ impl Collector {
                 readings: vec![reading],
             },
         };
+        self.enqueue(batch, false).await;
+    }
+
+    /// Whether to take the stored records of an air monitor. It gives each only
+    /// once, and an older server would refuse them.
+    pub fn takes_records(&self) -> bool {
+        self.accepts_records.load(Ordering::Relaxed)
+    }
+
+    /// Queues stored records of an air monitor.
+    pub async fn save_records(&self, readings: Vec<Reading>) {
+        let batch = Batch {
+            id: Uuid::new_v4(),
+            payload: Payload::Records { readings },
+        };
+        // Few and small, and there is no way to get them again: they go with
+        // the live readings, not after them.
         self.enqueue(batch, false).await;
     }
 
@@ -264,6 +283,8 @@ impl Collector {
             .await;
             match answer {
                 Ok(answer) => {
+                    self.accepts_records
+                        .store(answer.accepts_records, Ordering::Relaxed);
                     let mut radio = self.radio.lock().unwrap();
                     if radio.progress.is_none() && radio.scanning {
                         radio.assignment = answer.assignment;

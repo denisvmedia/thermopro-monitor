@@ -275,6 +275,7 @@ mod tests {
             seen: live::now() - 180.0,
             temperature: 22.0,
             humidity: 55.0,
+            co2: None,
             battery: Some(50),
             rssi: Some(-65),
         };

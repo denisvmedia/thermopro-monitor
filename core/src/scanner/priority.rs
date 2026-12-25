@@ -52,6 +52,15 @@ impl LiveFirst {
             })
     }
 
+    /// Whether an air monitor may be connected to. Without any thermometer in
+    /// range there is nobody to wait for.
+    pub(super) fn can_ask(&self, now: Instant) -> bool {
+        self.can_read(now)
+            || (self.last_seen.is_empty()
+                && now >= self.history_after
+                && now.duration_since(self.scanning_since) >= READY_TO_RESET)
+    }
+
     pub(super) fn protected_read_deadline(&self, now: Instant, prepared: bool) -> Option<Instant> {
         let oldest = self
             .last_seen
@@ -108,6 +117,22 @@ mod tests {
         assert!(!health.stalled(at(84)));
         assert!(!health.can_read(at(339)));
         assert!(health.can_read(at(340)));
+    }
+
+    #[test]
+    fn asks_an_air_monitor_between_live_readings_or_when_it_is_alone() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut health = LiveFirst::new(start);
+        assert!(!health.can_ask(at(5)));
+        assert!(health.can_ask(at(12)));
+        health.finished(at(12));
+        assert!(!health.can_ask(at(56)));
+        assert!(health.can_ask(at(57)));
+        health.heard("AB01", at(58));
+        assert!(!health.can_ask(at(59)));
+        health.heard("AB01", at(88));
+        assert!(health.can_ask(at(88)));
     }
 
     #[test]

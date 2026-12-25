@@ -13,6 +13,7 @@ fn reading(sensor: &str, seen: f64, temperature: f64) -> Reading {
         seen,
         temperature,
         humidity: 50.0,
+        co2: None,
         battery: Some(100),
         rssi: Some(-70),
     }
@@ -771,4 +772,99 @@ async fn coalesces_multiple_live_observations_in_the_same_batch_and_bucket() {
             .added_history_rows,
         0
     );
+}
+
+fn stored(minutes_ago: i64, co2: u16) -> Reading {
+    Reading {
+        co2: Some(co2),
+        battery: None,
+        rssi: None,
+        ..reading("9012", (NOW - minutes_ago * 60) as f64, 23.0)
+    }
+}
+
+#[tokio::test]
+async fn stored_records_fill_gaps_and_leave_the_live_reading_alone() {
+    let ingest = setup().await;
+    assert!(
+        ingest
+            .poll(OWNER, poll(SENSOR, NOW), NOW)
+            .await
+            .unwrap()
+            .accepts_records
+    );
+    let live = Reading {
+        co2: Some(700),
+        ..reading("9012", NOW as f64, 21.0)
+    };
+    ingest
+        .ingest(OWNER, &live_batch(vec![live]), NOW)
+        .await
+        .unwrap();
+    let batch = |readings| {
+        serde_json::to_vec(&Batch {
+            id: Uuid::new_v4(),
+            payload: Payload::Records { readings },
+        })
+        .unwrap()
+    };
+    // Older than what a live reading may be: the monitor was away for days.
+    let week = 7 * 24 * 60;
+    let raw = batch(vec![stored(week, 640), stored(30, 792), stored(0, 801)]);
+    for _ in 0..2 {
+        let ack = ingest.ingest(OWNER, &raw, NOW).await.unwrap();
+        assert_eq!(ack.added_history_rows, 2);
+    }
+    let rows = ingest.store.samples("9012", 0, 20).await.unwrap();
+    assert_eq!(
+        rows.iter().map(|r| (NOW - r.ts, r.co2)).collect::<Vec<_>>(),
+        [(week * 60, Some(640)), (1800, Some(792)), (0, Some(700))]
+    );
+    assert_eq!(ingest.live.readings()[0].co2, Some(700));
+
+    for wrong in [
+        vec![],
+        vec![stored(-10, 640)],
+        vec![stored(400 * 24 * 60, 640)],
+    ] {
+        assert!(matches!(
+            ingest.ingest(OWNER, &batch(wrong), NOW).await,
+            Err(Reject::Invalid(_))
+        ));
+    }
+    ingest.forget("9012", NOW as f64).await.unwrap();
+    let ack = ingest
+        .ingest(OWNER, &batch(vec![stored(60, 640)]), NOW)
+        .await
+        .unwrap();
+    assert_eq!(ack.added_history_rows, 0);
+}
+
+#[tokio::test]
+async fn local_records_wait_for_a_store_that_is_down() {
+    let temp = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", temp.path().join("main.db").display());
+    let ingest = Ingestion::new(
+        Arc::new(Store::open(&url).await.unwrap()),
+        Live::new(BTreeMap::new(), false),
+        60,
+    );
+    let other = sqlx::SqlitePool::connect(&url).await.unwrap();
+    let rename = async |from: &str, to: &str| {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE {from} RENAME TO {to}"
+        )))
+        .execute(&other)
+        .await
+        .unwrap();
+    };
+    assert!(ingest.takes_records());
+    rename("samples", "away").await;
+    assert!(ingest.save_records(vec![stored(60, 640)]).await.is_err());
+    assert!(!ingest.takes_records());
+    rename("away", "samples").await;
+    // The next visit asks for none, and saves the ones from before.
+    assert_eq!(ingest.save_records(vec![]).await.unwrap(), 1);
+    assert!(ingest.takes_records());
+    assert_eq!(ingest.save_records(vec![]).await.unwrap(), 0);
 }

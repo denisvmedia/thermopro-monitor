@@ -142,6 +142,13 @@ struct Panel: Decodable {
     let rssi: Int?
     let dewPoint: String?
     let water: String?
+    struct CO2: Decodable {
+        let text: String
+        /// "fresh", "stuffy" or "bad".
+        let feel: String
+    }
+    /// Only from an air monitor.
+    let co2: CO2?
 }
 
 /// What can be chosen on the plan.

@@ -6,7 +6,7 @@
 //! sensors (id TEXT PRIMARY KEY, name TEXT NOT NULL)
 //! samples (sensor TEXT, ts BIGINT, temperature DOUBLE PRECISION,
 //!          humidity DOUBLE PRECISION, battery SMALLINT, rssi SMALLINT,
-//!          PRIMARY KEY (sensor, ts))
+//!          co2 INTEGER, PRIMARY KEY (sensor, ts))
 //! memory_reads (sensor TEXT PRIMARY KEY, ts BIGINT)
 //! ```
 //!
@@ -310,8 +310,9 @@ pub(crate) fn history_sql(dollar: bool) -> String {
     // Parameters in order: step, sensor, from, to. The bucket is computed
     // once in the subquery, so GROUP BY names a plain column everywhere.
     format!(
-        "SELECT bucket, avg(temperature), min(temperature), max(temperature), avg(humidity) \
-         FROM (SELECT ts - ts % {step} AS bucket, temperature, humidity FROM samples \
+        "SELECT bucket, avg(temperature), min(temperature), max(temperature), avg(humidity), \
+                avg(CAST(co2 AS DOUBLE PRECISION)) \
+         FROM (SELECT ts - ts % {step} AS bucket, temperature, humidity, co2 FROM samples \
                WHERE sensor = {sensor} AND ts >= {from} AND ts < {to}) b \
          GROUP BY bucket ORDER BY bucket",
         step = p(1),
@@ -325,7 +326,7 @@ macro_rules! select_latest {
     ($prefix:literal, $source:literal) => {
         concat!(
             $prefix,
-            "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi,
+            "SELECT s.sensor, s.ts, s.temperature, s.humidity, s.battery, s.rssi, s.co2,
              CASE WHEN s.source = 'live' THEN s.observed_at
                   WHEN s.source = 'device_history' THEN
                       (SELECT COALESCE(p.observed_at, CAST(p.ts AS DOUBLE PRECISION)) FROM samples p
@@ -369,6 +370,7 @@ pub(crate) mod tests {
             ts,
             temperature: t,
             humidity: 50.0,
+            co2: None,
             battery: Some(100),
             rssi: Some(-70),
         }
@@ -483,6 +485,28 @@ pub(crate) mod tests {
         store.set_memory_read("C3D4", 120).await.unwrap();
         assert_eq!(store.memory_read("C3D4").await.unwrap(), Some(120));
 
+        // An air monitor also has carbon dioxide; a gap in it stays out of the
+        // average.
+        let air = |ts, co2| Sample {
+            co2,
+            ..sample("9012", ts, 21.0)
+        };
+        let rows = [air(0, Some(600)), air(60, None), air(120, Some(901))];
+        store.put_samples(&rows[..2]).await.unwrap();
+        store.add_samples(&rows[2..]).await.unwrap();
+        assert_eq!(store.samples("9012", 0, 9).await.unwrap(), rows);
+        store.put_samples(&[air(120, Some(41_000))]).await.unwrap();
+        let latest = store.latest().await.unwrap();
+        let latest = latest.iter().find(|r| r.sample.sensor == "9012").unwrap();
+        assert_eq!((latest.sample.co2, latest.seen), (Some(41_000), 120.0));
+        let co2 = async |step| -> Vec<_> {
+            let h = store.history("9012", 0, 300, step).await.unwrap();
+            h.iter().map(|b| b.co2).collect()
+        };
+        assert_eq!(co2(60).await, [Some(600.0), None, Some(41_000.0)]);
+        assert_eq!(co2(300).await, [Some(20_800.0)]);
+        store.forget("9012").await.unwrap();
+
         store.forget("C3D4").await.unwrap();
         assert_eq!(store.first_ts("C3D4").await.unwrap(), None);
         assert_eq!(store.sensors().await.unwrap().len(), 1);
@@ -521,6 +545,8 @@ pub(crate) mod tests {
             12.5
         );
         assert_eq!(store.latest().await.unwrap()[0].seen, 60.0);
+        let old = store.history("AC12", 0, 120, 60).await.unwrap();
+        assert_eq!((old.len(), old[0].co2), (1, None));
         assert_eq!(store.count_ac().await, 1);
         assert_eq!(store.memory_read("AC12").await.unwrap(), Some(61));
         assert!(store.recovery_states().await.unwrap().is_empty());
@@ -531,7 +557,10 @@ pub(crate) mod tests {
 
         let put = |sensor, bucket, seen, t, history, receipt: Option<Receipt>| Write {
             observations: vec![Observation {
-                sample: sample(sensor, bucket, t),
+                sample: Sample {
+                    co2: Some(t as u16 * 10),
+                    ..sample(sensor, bucket, t)
+                },
                 observed_at: seen,
             }],
             history,
@@ -605,6 +634,7 @@ pub(crate) mod tests {
             .find(|r| r.sample.sensor == id)
             .unwrap();
         assert_eq!(latest.sample.temperature, 21.0);
+        assert_eq!(latest.sample.co2, Some(210));
         assert_eq!(latest.seen, 75.0);
     }
 }

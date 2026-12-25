@@ -39,6 +39,8 @@ pub struct Options {
     pub no_thermometer_history: bool,
     /// Allow the local scanner to set thermometer clocks on history reads.
     pub sync_thermometer_clocks: bool,
+    /// The Temtop air monitors to ask, for the local scanner.
+    pub temtop: crate::temtop::Options,
     pub aircon_url: Option<String>,
     /// Seconds between stored samples.
     pub interval: i64,
@@ -256,6 +258,7 @@ impl Service {
         let live = Live::ignoring(names, o.known_only, o.config.ignored.clone());
         live.thermometer_clock_updates
             .send_replace(o.sync_thermometer_clocks);
+        live.temtop.send_replace(o.temtop);
         let aircon = Aircon::new(o.aircon_url.clone());
         let svc = Service::new(live, store, o.config, aircon, o.interval);
         match o.scanner.as_str() {
@@ -362,6 +365,7 @@ impl Service {
                             name: name.clone(),
                             temperature: s.sample.temperature,
                             humidity: s.sample.humidity,
+                            co2: s.sample.co2,
                             battery: s.sample.battery,
                             rssi: s.sample.rssi,
                             seen: s.seen,
@@ -428,14 +432,21 @@ impl Service {
         let view = uuid::Uuid::parse_str(view)
             .map_err(|_| Error::BadRequest("invalid history view".into()))?;
         let now = now() as i64;
-        let gaps = crate::history_view::visible_gaps(
-            visible.0.max(loaded.0),
-            visible.1.min(loaded.1),
-            answer.step,
-            self.interval,
-            &answer.points,
-            now,
-        );
+        // After a restart an air monitor may not have been read yet.
+        let air_monitor = self.live.is_air_monitor(&answer.sensor)
+            || answer.points.iter().any(|p| p.co2.is_some());
+        let gaps = if air_monitor {
+            Vec::new()
+        } else {
+            crate::history_view::visible_gaps(
+                visible.0.max(loaded.0),
+                visible.1.min(loaded.1),
+                answer.step,
+                self.interval,
+                &answer.points,
+                now,
+            )
+        };
         let count = gaps.len();
         self.ingestion.update_view(
             view,
@@ -446,11 +457,13 @@ impl Service {
         if count == 0 {
             answer.thermometer_history = None;
         }
-        answer.history_recovery = Some(
-            self.ingestion
-                .history_recovery(&answer.sensor, count, now)
-                .await?,
-        );
+        if !air_monitor {
+            answer.history_recovery = Some(
+                self.ingestion
+                    .history_recovery(&answer.sensor, count, now)
+                    .await?,
+            );
+        }
         Ok(())
     }
 
@@ -590,6 +603,7 @@ mod tests {
             temperature_min: t,
             temperature_max: t,
             humidity: 50.0,
+            co2: None,
         }
     }
 

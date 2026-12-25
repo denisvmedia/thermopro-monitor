@@ -108,6 +108,8 @@ pub struct ReadingIn {
     pub temperature: f64,
     pub humidity: f64,
     #[serde(default)]
+    pub co2: Option<f64>,
+    #[serde(default)]
     pub battery: Option<f64>,
     #[serde(default)]
     pub rssi: Option<f64>,
@@ -164,6 +166,8 @@ pub struct HistoryPoint {
     pub ts: f64,
     pub temperature: f64,
     pub humidity: f64,
+    #[serde(default)]
+    pub co2: Option<f64>,
     pub temperature_min: f64,
     pub temperature_max: f64,
 }
@@ -340,6 +344,18 @@ pub struct Chart {
     pub min: String,
     pub max: String,
     pub water_range: String,
+    /// Carbon dioxide on its own scale, when the sensor measures it.
+    pub co2: Option<Co2Chart>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Co2Chart {
+    /// Parts per million per slot, and the same joined for the line.
+    pub values: Vec<Option<f64>>,
+    pub line: Vec<Option<f64>>,
+    pub lo: f64,
+    pub hi: f64,
+    pub range: String,
 }
 
 /// A chart to zoom and move in: the scene's chart, with what an app needs
@@ -580,6 +596,7 @@ struct Timeline {
     step: f64,
     t: Vec<(String, Vec<Option<f64>>)>,
     h: Vec<(String, Vec<Option<f64>>)>,
+    c: Vec<(String, Vec<Option<f64>>)>,
 }
 
 /// The state of the page after loading, as `state` in `web/index.html`.
@@ -659,19 +676,23 @@ impl<'a> Model<'a> {
             let n = js_round((d.to - d.from) / d.step).max(0.0) as usize;
             let mut t = Vec::new();
             let mut h = Vec::new();
+            let mut c = Vec::new();
             for (id, buckets) in &d.sensors {
                 let mut ta = vec![None; n];
                 let mut ha = vec![None; n];
+                let mut ca = vec![None; n];
                 for b in buckets.as_array().into_iter().flatten() {
                     let ts = b.get("ts").and_then(Value::as_f64).unwrap_or(f64::NAN);
                     let i = ((ts - d.from) / d.step).floor();
                     if i >= 0.0 && (i as usize) < n {
                         ta[i as usize] = b.get("temperature").and_then(Value::as_f64);
                         ha[i as usize] = b.get("humidity").and_then(Value::as_f64);
+                        ca[i as usize] = b.get("co2").and_then(Value::as_f64);
                     }
                 }
                 t.push((id.clone(), ta));
                 h.push((id.clone(), ha));
+                c.push((id.clone(), ca));
             }
             Timeline {
                 n,
@@ -679,6 +700,7 @@ impl<'a> Model<'a> {
                 step: d.step,
                 t,
                 h,
+                c,
             }
         });
         let mut m = Model {
@@ -898,14 +920,18 @@ impl<'a> Model<'a> {
     pub fn value_at(&self, id: &str, layer: &str) -> Option<f64> {
         if self.live() {
             let r = self.reading(id)?;
-            return Some(if layer == "t" {
-                r.temperature
-            } else {
-                r.humidity
-            });
+            return match layer {
+                "t" => Some(r.temperature),
+                "c" => r.co2,
+                _ => Some(r.humidity),
+            };
         }
         let tl = self.timeline.as_ref()?;
-        let arrs = if layer == "t" { &tl.t } else { &tl.h };
+        let arrs = match layer {
+            "t" => &tl.t,
+            "c" => &tl.c,
+            _ => &tl.h,
+        };
         let arr = &arrs.iter().find(|(k, _)| k == id)?.1;
         let idx = self.idx?;
         (0..=idx.min(arr.len().saturating_sub(1)))
@@ -1361,6 +1387,17 @@ impl<'a> Model<'a> {
             "water".into(),
             ah.map_or("–".into(), |a| fmt(Some(a), 1) + " g/m³").into(),
         );
+        o.insert(
+            "co2".into(),
+            self.value_at(&s.sensor, "c").map_or(Value::Null, |c| {
+                let feel = match c {
+                    c if c < 1000.0 => "fresh",
+                    c if c <= 2000.0 => "stuffy",
+                    _ => "bad",
+                };
+                serde_json::json!({ "text": fmt(Some(c), 0) + " ppm", "feel": feel })
+            }),
+        );
         (Some(panel), self.input.history.as_ref().and_then(chart))
     }
 
@@ -1527,6 +1564,28 @@ impl<'a> Model<'a> {
     }
 }
 
+/// The longest gap that the line of an air monitor crosses, in seconds. What
+/// it stores by itself is half an hour apart.
+const JOIN: f64 = 2100.0;
+
+/// Joins the readings of an air monitor for the line, as `bridge` on the page.
+/// It is asked only every few minutes, so on a short range most slots between
+/// two readings are empty. A gap longer than [`JOIN`] stays a gap.
+fn bridge(line: &mut [Option<f64>], step: f64) {
+    let mut last: Option<(usize, f64)> = None;
+    for b in 0..line.len() {
+        let Some(v) = line[b] else { continue };
+        if let Some((a, from)) = last
+            && (b - a) as f64 * step <= JOIN
+        {
+            for (k, slot) in line.iter_mut().enumerate().take(b).skip(a + 1) {
+                *slot = Some(from + ((v - from) * (k - a) as f64) / (b - a) as f64);
+            }
+        }
+        last = Some((b, v));
+    }
+}
+
 /// A room chart's series from `/api/history`, as `chartView` on the page.
 pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
     let p = &data.points;
@@ -1538,6 +1597,7 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
     let mut ha = vec![None; n];
     let mut ts_ = vec![None; n];
     let mut hs_ = vec![None; n];
+    let mut ca = vec![None; n];
     let smooth = data.smooth.len() == p.len();
     for (k, b) in p.iter().enumerate() {
         // The page writes a negative index as a property, outside the array.
@@ -1553,8 +1613,29 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
             };
             ts_[i] = Some(t);
             hs_[i] = Some(h);
+            if b.co2.is_some() {
+                ca[i] = b.co2;
+            }
         }
     }
+    let cs: Vec<f64> = p.iter().filter_map(|b| b.co2).collect();
+    let mut cs_ = ca.clone();
+    if !cs.is_empty() {
+        for line in [&mut ts_, &mut hs_, &mut cs_] {
+            bridge(line, data.step);
+        }
+    }
+    let co2 = (!cs.is_empty()).then(|| {
+        let lo = cs.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = cs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        Co2Chart {
+            values: ca.into_iter().map(|v| v.map(r4)).collect(),
+            line: cs_.into_iter().map(|v| v.map(r4)).collect(),
+            lo: r4(lo),
+            hi: r4(hi),
+            range: format!("CO₂ {}–{} ppm", fmt(Some(lo), 0), fmt(Some(hi), 0)),
+        }
+    });
     let min = |f: fn(&HistoryPoint) -> f64| p.iter().map(f).fold(f64::INFINITY, f64::min);
     let max = |f: fn(&HistoryPoint) -> f64| p.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
     let (lo, hi) = (min(|b| b.temperature_min), max(|b| b.temperature_max));
@@ -1602,6 +1683,7 @@ pub fn chart(data: &HistoryAnswer) -> Option<Chart> {
         min: fmt(Some(lo), 1) + "° min",
         max: fmt(Some(hi), 1) + "° max",
         water_range,
+        co2,
     })
 }
 

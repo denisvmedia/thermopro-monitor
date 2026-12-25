@@ -49,6 +49,10 @@ pub struct Live {
     pub(crate) history_rescan: tokio::sync::Notify,
     /// The app is in the background: thermometers are not connected to.
     pub away: tokio::sync::watch::Sender<bool>,
+    /// The Temtop air monitors to ask for their readings, and how often.
+    pub temtop: tokio::sync::watch::Sender<crate::temtop::Options>,
+    /// When each air monitor in range was last heard, asked or not.
+    air_monitors: RwLock<BTreeMap<String, f64>>,
     /// Whether an automatic history read may write the thermometer clock.
     pub thermometer_clock_updates: tokio::sync::watch::Sender<bool>,
     history_status: RwLock<HashMap<String, HistoryStatus>>,
@@ -136,6 +140,27 @@ impl Live {
         self.history_supported.write().unwrap().remove(sensor);
     }
 
+    /// Remembers an air monitor in range. Returns whether it is one to ask.
+    pub(crate) fn note_air_monitor(&self, id: &str, now: f64) -> bool {
+        let wanted = self.temtop.borrow().wants(id) && !self.ignores(id);
+        let mut heard = self.air_monitors.write().unwrap();
+        if heard.insert(id.to_owned(), now).is_none() && !wanted {
+            tracing::info!("air monitor {id} is in range; it is not one of the chosen ones");
+        }
+        wanted
+    }
+
+    /// The air monitors heard in the last HEARD_FOR seconds.
+    pub fn air_monitors(&self, now: f64) -> Vec<String> {
+        self.air_monitors
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|(_, seen)| now - **seen < HEARD_FOR)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     pub(crate) fn note_collector(&self, scanning: bool, at: i64) {
         self.scanning.store(scanning, Ordering::Relaxed);
         self.collector_report_at.store(at as u64, Ordering::Relaxed);
@@ -198,8 +223,18 @@ impl Live {
         }
     }
 
+    /// None if unknown, and for an air monitor: it is read every few minutes,
+    /// so the time in between is no gap to recover.
     pub fn history_supported(&self, sensor: &str) -> Option<bool> {
+        if self.is_air_monitor(sensor) {
+            return None;
+        }
         self.history_supported.read().unwrap().get(sensor).copied()
+    }
+
+    pub(crate) fn is_air_monitor(&self, sensor: &str) -> bool {
+        let latest = self.latest.read().unwrap();
+        latest.get(sensor).is_some_and(|r| r.co2.is_some())
     }
 
     pub(crate) fn last_seen(&self, sensor: &str) -> Option<f64> {
@@ -211,7 +246,9 @@ impl Live {
     }
 
     pub(crate) fn all_history_support(&self) -> HashMap<String, bool> {
-        self.history_supported.read().unwrap().clone()
+        let mut known = self.history_supported.read().unwrap().clone();
+        known.retain(|sensor, _| !self.is_air_monitor(sensor));
+        known
     }
 
     #[cfg(target_vendor = "apple")]
@@ -272,6 +309,7 @@ impl Live {
             sensor: sensor.clone(),
             temperature: f.temperature,
             humidity: f.humidity,
+            co2: None,
             battery: f.battery,
             rssi,
             seen,
@@ -325,6 +363,7 @@ impl Live {
             name,
             temperature: f.temperature,
             humidity: f.humidity,
+            co2: None,
             battery: f.battery,
             rssi,
             seen,
@@ -377,6 +416,7 @@ impl Live {
                 ts,
                 temperature: r.temperature,
                 humidity: r.humidity,
+                co2: r.co2,
                 battery: r.battery,
                 rssi: r.rssi,
             })
@@ -485,9 +525,15 @@ impl Live {
             per(&|r| Some(r.humidity)),
         );
         family(
+            "thermopro_co2_ppm",
+            "gauge",
+            "The carbon dioxide an air monitor reports.",
+            per(&|r| r.co2.map(f64::from)),
+        );
+        family(
             "thermopro_battery_percent",
             "gauge",
-            "The battery level: 1 (low), 50 or 100.",
+            "The battery level; 1 is low.",
             per(&|r| r.battery.map(f64::from)),
         );
         family(
@@ -542,6 +588,24 @@ mod tests {
         assert_eq!(live.history_supported("AA22"), None);
         live.forget("C3D4");
         assert_eq!(live.history_supported("C3D4"), None);
+    }
+
+    #[test]
+    fn an_air_monitor_has_no_history_to_recover() {
+        let live = Live::default();
+        live.note_history_supported("9012", false);
+        live.merge(Reading {
+            sensor: "9012".into(),
+            name: "9012".into(),
+            temperature: 22.0,
+            humidity: 44.0,
+            co2: Some(640),
+            battery: Some(75),
+            rssi: Some(-60),
+            seen: 0.0,
+        });
+        assert_eq!(live.history_supported("9012"), None);
+        assert!(live.all_history_support().is_empty());
     }
 
     #[test]
@@ -645,6 +709,7 @@ mod tests {
             name: "x".into(),
             temperature: t,
             humidity: 50.0,
+            co2: None,
             battery: None,
             rssi: None,
             seen,

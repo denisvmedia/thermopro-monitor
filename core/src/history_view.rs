@@ -212,6 +212,7 @@ mod tests {
             temperature_min: 21.0,
             temperature_max: 21.0,
             humidity: 45.0,
+            co2: None,
         }
     }
 

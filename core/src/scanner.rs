@@ -13,6 +13,9 @@
 //! When a chart requests recovery, the scanner yields discovery for one
 //! short history connection and resumes it before scheduling another read.
 //! The device being read stays in BlueZ's cache during the connection.
+//!
+//! Temtop air monitors do not advertise their readings. The chosen ones are
+//! connected to every few minutes and asked, see `temtop`.
 
 #[cfg(target_vendor = "apple")]
 use std::collections::HashMap;
@@ -21,10 +24,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 #[cfg(not(target_os = "linux"))]
 use std::time::Duration;
+#[cfg(target_vendor = "apple")]
+use std::time::Instant;
 
 #[cfg(not(target_os = "linux"))]
 use crate::ingestion::Ingestion;
 use crate::live::Live;
+#[cfg(target_vendor = "apple")]
+use crate::temtop::{self, Monitor, Visit};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -79,6 +86,15 @@ async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Resu
     // Held during a connection: clearing the devices would end it.
     let connection = Arc::new(tokio::sync::Mutex::new(()));
     let mut newest: HashMap<_, crate::frame::Newest> = HashMap::new();
+    // The same for the air monitors. One place: they are asked rarely.
+    let (in_range, monitors) = tokio::sync::mpsc::channel(1);
+    let _asking = AbortOnDrop(tokio::spawn(ask_monitors(
+        live.clone(),
+        central.clone(),
+        connection.clone(),
+        memory.cloned(),
+        monitors,
+    )));
     let _reading = memory.map(|m| {
         AbortOnDrop(tokio::spawn(fill(
             live.clone(),
@@ -118,6 +134,21 @@ async fn scan(live: &Arc<Live>, memory: Option<&Arc<Ingestion>>) -> anyhow::Resu
                 id,
                 manufacturer_data,
             } => (id, manufacturer_data),
+            // An air monitor sends no manufacturer data, only its name.
+            CentralEvent::DeviceDiscovered(id) | CentralEvent::DeviceUpdated(id) => {
+                if let Ok(p) = central.peripheral(&id).await
+                    && let Ok(Some(props)) = p.properties().await
+                    // After a connection the other name says only the model.
+                    && let Some(monitor) = props
+                        .advertisement_name
+                        .as_deref()
+                        .and_then(Monitor::from_name)
+                    && live.note_air_monitor(&monitor.id(), crate::live::now())
+                {
+                    let _ = in_range.try_send((monitor, id));
+                }
+                continue;
+            }
             _ => continue,
         };
         live.scanning.store(true, Ordering::Relaxed);
@@ -162,6 +193,103 @@ impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
     }
+}
+
+/// Asks the chosen air monitors for a reading when it is time. The
+/// connection is as short as possible: a monitor takes only one.
+#[cfg(target_vendor = "apple")]
+async fn ask_monitors(
+    live: Arc<Live>,
+    central: btleplug::platform::Adapter,
+    connection: Arc<tokio::sync::Mutex<()>>,
+    memory: Option<Arc<Ingestion>>,
+    mut in_range: tokio::sync::mpsc::Receiver<(Monitor, btleplug::platform::PeripheralId)>,
+) {
+    use btleplug::api::{Central, Peripheral};
+
+    let mut schedule = temtop::Schedule::default();
+    let mut away = live.away.subscribe();
+    while let Some((monitor, id)) = in_range.recv().await {
+        let sensor = monitor.id();
+        let due = schedule.due(&live.temtop.borrow(), &sensor, Instant::now());
+        if !due || *away.borrow() {
+            continue;
+        }
+        let _connection = connection.lock().await;
+        let Ok(p) = central.peripheral(&id).await else {
+            continue;
+        };
+        let records = live.records(&sensor) && memory.as_ref().is_some_and(|m| m.takes_records());
+        let mut visit = Visit::new(monitor, records);
+        let ended = tokio::select! {
+            biased;
+            _ = away.wait_for(|a| *a) => None,
+            ended = ask_monitor(&p, &mut visit) => Some(ended),
+        };
+        // Also takes back a connection that was never made.
+        let _ = tokio::time::timeout(Duration::from_secs(5), p.disconnect()).await;
+        let read = visit.reading.is_some();
+        if read || ended.is_some() {
+            schedule.finished(&sensor, read, Instant::now());
+        }
+        if let Some(Err(e)) = ended {
+            let what = if read {
+                "gave no stored records"
+            } else {
+                "was not read"
+            };
+            tracing::info!("air monitor {sensor} {what}: {e:#}");
+        }
+        if let Some(reading) = visit.reading {
+            live.merge(reading);
+        }
+        if let Some(memory) = &memory
+            && let Err(e) = memory.save_records(visit.records).await
+        {
+            tracing::warn!("stored records of {sensor} wait for the database: {e:#}");
+        }
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+async fn ask_monitor(p: &btleplug::platform::Peripheral, visit: &mut Visit) -> anyhow::Result<()> {
+    use anyhow::Context;
+    use btleplug::api::{Peripheral, WriteType};
+    use futures::StreamExt;
+    use tokio::time::timeout;
+
+    let (notify, write) = connect(p, temtop::NOTIFY, temtop::WRITE).await?;
+    // The advertisement that brought the monitor here may still have had none.
+    visit.note_rssi(p.properties().await?.and_then(|props| props.rssi));
+    let mut notifications = p.notifications().await?;
+    timeout(Duration::from_secs(10), p.subscribe(&notify))
+        .await
+        .context("no notifications")??;
+    let started = Instant::now();
+    'questions: while let Some((request, tries)) = visit.question() {
+        if visit.reading.is_some() && started.elapsed() > temtop::LONGEST_VISIT {
+            break;
+        }
+        for _ in 0..tries {
+            p.write(&write, &request, WriteType::WithoutResponse)
+                .await?;
+            let answer = timeout(temtop::ANSWER_TIME, async {
+                while let Some(piece) = notifications.next().await {
+                    if visit.answer(&piece.value, crate::live::now()) {
+                        return true;
+                    }
+                }
+                false
+            });
+            match answer.await {
+                Ok(true) => continue 'questions,
+                Ok(false) => anyhow::bail!("disconnected"),
+                Err(_) => {}
+            }
+        }
+        anyhow::bail!("no answer")
+    }
+    Ok(())
 }
 
 /// Fills the holes in the history from the thermometers' memory, one
@@ -399,7 +527,7 @@ async fn ask(
 
     use crate::memory::{self, Answer};
 
-    let (notify, write) = connect_history(p).await?;
+    let (notify, write) = connect(p, crate::memory::NOTIFY, crate::memory::WRITE).await?;
     let mut notifications = p.notifications().await?;
     timeout(Duration::from_secs(10), p.subscribe(&notify))
         .await
@@ -429,10 +557,11 @@ async fn ask(
 }
 
 #[cfg(target_vendor = "apple")]
-async fn connect_history(
+async fn connect(
     p: &btleplug::platform::Peripheral,
+    notify: &str,
+    write: &str,
 ) -> anyhow::Result<(btleplug::api::Characteristic, btleplug::api::Characteristic)> {
-    use crate::memory;
     use anyhow::Context;
     use btleplug::api::Peripheral;
     use tokio::time::timeout;
@@ -452,7 +581,7 @@ async fn connect_history(
             .cloned()
             .with_context(|| format!("no characteristic {uuid}"))
     };
-    Ok((find(memory::NOTIFY)?, find(memory::WRITE)?))
+    Ok((find(notify)?, find(write)?))
 }
 
 #[cfg(target_vendor = "apple")]
@@ -489,7 +618,7 @@ async fn set_clock_once(
         !reply.is_closed() && live.can_set_clock_once(sensor),
         "The manual clock update expired or the setting changed."
     );
-    let (_, write) = connect_history(p).await?;
+    let (_, write) = connect(p, crate::memory::NOTIFY, crate::memory::WRITE).await?;
     anyhow::ensure!(
         !reply.is_closed() && live.can_set_clock_once(sensor),
         "The manual clock update expired or the setting changed."

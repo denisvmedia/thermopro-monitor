@@ -2521,7 +2521,8 @@
   "signal_bars": 3,
   "rssi": -70,
   "dew_point": "9°",
-  "water": "8.7 g/m³"
+  "water": "8.7 g/m³",
+  "co2": null
  },
  "chart": {
   "n": 288,
@@ -4273,6 +4274,7 @@
   "hh": 84.1336,
   "min": "20.5° min",
   "max": "24.9° max",
-  "water_range": "water 8.2–15.6 g/m³"
+  "water_range": "water 8.2–15.6 g/m³",
+  "co2": null
  }
 }

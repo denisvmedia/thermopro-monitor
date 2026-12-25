@@ -57,6 +57,11 @@ send live readings only. Clock writes are off by default. A deployment that
 needs automatic clock writes sets `--sync-thermometer-clocks` on the radio
 host. The one-time clock action in a local Apple app is independent.
 
+A Temtop air monitor is chosen on the collector too, with `--temtop`. Update
+the server first: an older one accepts the readings but drops their CO₂. The
+collector takes the records that a monitor has stored only if the server says
+that it can save them.
+
 The [Compose example](../examples/collector-server.compose.yaml) runs the
 two processes with separate volumes and only publishes the app port. Set
 `THERMOPRO_IMAGE` to an image built from this version and provide the shared
@@ -153,15 +158,16 @@ one request.
 
 | Operation | Request and reply |
 | --- | --- |
-| `POST /internal/collector/v1/jobs` | Adapter state, available sensors, and optional attempt progress. Returns an optional assignment and the next check interval. |
-| `POST /internal/collector/v1/batches` | A UUID and either live readings or an attempt result with the job UUID, time of the request, and slots. A history result uses the attempt UUID as its message ID. Returns HTTP 200 after commit, with the number of inserted history rows. |
+| `POST /internal/collector/v1/jobs` | Adapter state, available sensors, and optional attempt progress. Returns an optional assignment, the next check interval, and whether the server accepts stored records of air monitors. |
+| `POST /internal/collector/v1/batches` | A UUID and either live readings, stored records of an air monitor, or an attempt result with the job UUID, time of the request, and slots. A history result uses the attempt UUID as its message ID. Returns HTTP 200 after commit, with the number of inserted history rows. |
 
 A reused message UUID with different bytes, a superseded attempt, or an
 invalid payload receives a permanent rejection. The collector logs and counts
 rejections, removes those messages from the outbox, and continues. Network
 and server errors, including authorization/configuration failures, retain the
 message for retry. The server rejects observations more than two minutes in
-the future or older than the 48-hour retry horizon. Server receipts are kept
+the future or older than the 48-hour retry horizon. Stored records of an air
+monitor may be up to a year old. Server receipts are kept
 for at least 49 hours.
 
 The spool is limited to 64 MiB of payloads and 48 hours of retention. History

@@ -3,7 +3,7 @@ use crate::model::Sample;
 pub(super) const VERSION_TABLE: &str =
     "CREATE TABLE IF NOT EXISTS thermopro_schema (version INTEGER PRIMARY KEY)";
 
-pub(super) const V1: &[&str] = &[
+const V1: &[&str] = &[
     "ALTER TABLE samples ADD COLUMN source TEXT",
     "ALTER TABLE samples ADD COLUMN observed_at DOUBLE PRECISION",
     "ALTER TABLE samples ADD COLUMN received_at BIGINT",
@@ -17,15 +17,23 @@ pub(super) const V1: &[&str] = &[
     "CREATE INDEX ingestion_receipts_received_at ON ingestion_receipts (received_at)",
 ];
 
+/// Every change of the tables since the first version, in order. A server that
+/// is one version behind still works with the newer tables: it names the
+/// columns it writes.
+pub(super) const MIGRATIONS: &[(i32, &[&str])] = &[
+    (1, V1),
+    (2, &["ALTER TABLE samples ADD COLUMN co2 INTEGER"]),
+];
+
 pub(super) const SAMPLE_INSERT: &str =
-    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, source,
+    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2, source,
                           observed_at, received_at, collector) ";
 
 pub(super) const KEEP_EXISTING: &str = " ON CONFLICT (sensor, ts) DO NOTHING";
 
 pub(super) const PREFER_NEW_LIVE: &str = " ON CONFLICT (sensor, ts) DO UPDATE SET
     temperature = excluded.temperature, humidity = excluded.humidity,
-    battery = excluded.battery, rssi = excluded.rssi, source = excluded.source,
+    battery = excluded.battery, rssi = excluded.rssi, co2 = excluded.co2, source = excluded.source,
     observed_at = excluded.observed_at, received_at = excluded.received_at,
     collector = excluded.collector
     WHERE samples.source IS NULL OR samples.source = 'device_history'

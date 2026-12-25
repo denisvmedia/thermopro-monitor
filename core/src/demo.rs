@@ -109,6 +109,7 @@ pub fn samples(now: i64, offset: i64) -> Vec<Sample> {
                     ts,
                     temperature,
                     humidity,
+                    co2: None,
                     battery: Some(battery),
                     rssi: Some(rssi),
                 }

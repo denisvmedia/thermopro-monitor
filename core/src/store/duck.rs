@@ -26,16 +26,16 @@ impl Duck {
             tx.execute_batch(statement)?;
         }
         tx.execute_batch(ingestion::VERSION_TABLE)?;
-        if tx.query_row(
+        let version: i32 = tx.query_row(
             "SELECT coalesce(max(version), 0) FROM thermopro_schema",
             [],
-            |row| row.get::<_, i32>(0),
-        )? == 0
-        {
-            for statement in ingestion::V1 {
+            |row| row.get(0),
+        )?;
+        for (next, statements) in ingestion::MIGRATIONS.iter().filter(|(v, _)| *v > version) {
+            for statement in *statements {
                 tx.execute_batch(statement)?;
             }
-            tx.execute_batch("INSERT INTO thermopro_schema VALUES (1)")?;
+            tx.execute("INSERT INTO thermopro_schema VALUES (?)", [next])?;
         }
         tx.commit()?;
         Ok(Self {
@@ -105,10 +105,10 @@ impl Duck {
             let tx = c.transaction()?;
             for s in &samples {
                 tx.execute(
-                    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES (?, ?, ?, ?, ?, ?, ?) \
                      ON CONFLICT (sensor, ts) DO UPDATE SET temperature = excluded.temperature, \
-                     humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi",
-                    params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi],
+                     humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi, co2 = excluded.co2",
+                    params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi, s.co2.map(i32::from)],
                 )?;
             }
             tx.commit()?;
@@ -124,9 +124,9 @@ impl Duck {
             let mut added = 0;
             for s in &samples {
                 added += tx.execute(
-                    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                    "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES (?, ?, ?, ?, ?, ?, ?) \
                      ON CONFLICT (sensor, ts) DO NOTHING",
-                    params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi],
+                    params![s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi, s.co2.map(i32::from)],
                 )?;
             }
             tx.commit()?;
@@ -139,7 +139,7 @@ impl Duck {
         let sensor = sensor.to_string();
         self.with(move |c| {
             let mut stmt = c.prepare(
-                "SELECT sensor, ts, temperature, humidity, battery, rssi FROM samples \
+                "SELECT sensor, ts, temperature, humidity, battery, rssi, co2 FROM samples \
                  WHERE sensor = ? AND ts >= ? ORDER BY ts LIMIT ?",
             )?;
             let rows = stmt.query_map(params![sensor, from, limit], |r| {
@@ -150,6 +150,7 @@ impl Duck {
                     humidity: r.get(3)?,
                     battery: r.get::<_, Option<i16>>(4)?.map(|b| b as u8),
                     rssi: r.get(5)?,
+                    co2: r.get::<_, Option<i32>>(6)?.map(|c| c as u16),
                 })
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -234,9 +235,10 @@ impl Duck {
                     humidity: r.get(3)?,
                     battery: r.get::<_, Option<i16>>(4)?.map(|b| b as u8),
                     rssi: r.get(5)?,
+                    co2: r.get::<_, Option<i32>>(6)?.map(|c| c as u16),
                 };
                 Ok(StoredLatest {
-                    seen: r.get::<_, Option<f64>>(6)?.unwrap_or(0.0),
+                    seen: r.get::<_, Option<f64>>(7)?.unwrap_or(0.0),
                     sample,
                 })
             })?;
@@ -274,6 +276,7 @@ impl Duck {
                     temperature_min: r.get(2)?,
                     temperature_max: r.get(3)?,
                     humidity: r.get(4)?,
+                    co2: r.get(5)?,
                 })
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -288,13 +291,13 @@ impl Duck {
             let tx = c.transaction()?;
             let mut added = 0;
             if !write.observations.is_empty() {
-                let sql = format!("{} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?){}",
+                let sql = format!("{} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?){}",
                     ingestion::SAMPLE_INSERT, write.upsert());
                 let mut statement = tx.prepare(&sql)?;
                 for row in &write.observations {
                     let s = &row.sample;
                     added += statement.execute(params![
-                        s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi,
+                        s.sensor, s.ts, s.temperature, s.humidity, s.battery.map(i16::from), s.rssi, s.co2.map(i32::from),
                         write.source(), row.observed_at, write.received_at, write.collector()
                     ])? as u64;
                 }

@@ -28,6 +28,12 @@ struct PanelContent: View {
                 } else {
                     readings
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                        if let co2 = panel.co2 {
+                            GridRow {
+                                Fact(label: "CO₂", value: "\(co2.text), \(co2.feel)", symbol: "carbon.dioxide.cloud.fill", color: color(co2))
+                                    .gridCellColumns(2)
+                            }
+                        }
                         GridRow {
                             Fact(label: "Dew point", value: panel.dewPoint, symbol: "drop.degreesign", color: .blue)
                             Fact(label: "Water in air", value: panel.water, symbol: "drop.fill", color: Palette.water)
@@ -90,6 +96,14 @@ struct PanelContent: View {
 
     private var humidity: Double? {
         Double(panel.humidity?.filter { $0.isNumber || $0 == "." } ?? "")
+    }
+
+    private func color(_ co2: Panel.CO2) -> Color {
+        switch co2.feel {
+        case "fresh": Palette.ok
+        case "stuffy": Palette.warn
+        default: Palette.bad
+        }
     }
 
     private var batteryText: String? {

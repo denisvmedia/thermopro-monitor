@@ -109,6 +109,10 @@ struct SettingsView: View {
                 }
             }
 
+            if store.source == .local, !store.demo {
+                Section("Air monitors") { AirMonitors(store: store) }
+            }
+
             Section("Menu bar") {
                 Toggle("Temperature", isOn: $store.menuTemperature)
                 Toggle("Humidity", isOn: $store.menuHumidity)

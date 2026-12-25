@@ -1,0 +1,105 @@
+{
+ "sensor": "9012",
+ "from": 1796846760,
+ "to": 1796850360,
+ "step": 60,
+ "points": [
+  {
+   "ts": 1796846760,
+   "temperature": 21.03,
+   "temperature_min": 20.93,
+   "temperature_max": 21.13,
+   "humidity": 47.91,
+   "co2": 492.0
+  },
+  {
+   "ts": 1796847000,
+   "temperature": 21.02,
+   "temperature_min": 20.92,
+   "temperature_max": 21.12,
+   "humidity": 47.95,
+   "co2": 487.1
+  },
+  {
+   "ts": 1796847060,
+   "temperature": 21.01,
+   "temperature_min": 20.91,
+   "temperature_max": 21.11,
+   "humidity": 47.98,
+   "co2": 483.5
+  },
+  {
+   "ts": 1796847960,
+   "temperature": 21.0,
+   "temperature_min": 20.9,
+   "temperature_max": 21.1,
+   "humidity": 47.99,
+   "co2": 481.1
+  },
+  {
+   "ts": 1796848020,
+   "temperature": 21.02,
+   "temperature_min": 20.92,
+   "temperature_max": 21.12,
+   "humidity": 47.94
+  },
+  {
+   "ts": 1796850180,
+   "temperature": 21.04,
+   "temperature_min": 20.94,
+   "temperature_max": 21.14,
+   "humidity": 47.89,
+   "co2": 495.4
+  },
+  {
+   "ts": 1796850240,
+   "temperature": 21.05,
+   "temperature_min": 20.95,
+   "temperature_max": 21.15,
+   "humidity": 47.84,
+   "co2": 502.2
+  },
+  {
+   "ts": 1796850300,
+   "temperature": 21.07,
+   "temperature_min": 20.97,
+   "temperature_max": 21.17,
+   "humidity": 47.78,
+   "co2": 510.3
+  }
+ ],
+ "smooth": [
+  [
+   21.03,
+   47.91
+  ],
+  [
+   21.02,
+   47.95
+  ],
+  [
+   21.01,
+   47.98
+  ],
+  [
+   21.0,
+   47.99
+  ],
+  [
+   21.02,
+   47.94
+  ],
+  [
+   21.04,
+   47.89
+  ],
+  [
+   21.05,
+   47.84
+  ],
+  [
+   21.07,
+   47.78
+  ]
+ ]
+}

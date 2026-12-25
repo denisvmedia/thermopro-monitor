@@ -228,6 +228,7 @@ impl Monitor {
             sensor,
             temperature: frame.temperature,
             humidity: frame.humidity,
+            co2: None,
             battery: frame.battery,
             rssi: Some(rssi),
             seen,
@@ -261,6 +262,24 @@ impl Monitor {
         if let Source::Local(svc) = &self.source {
             svc.live.thermometer_clock_updates.send_replace(enabled);
         }
+    }
+
+    /// The IDs of the Temtop air monitors in range of the local scanner.
+    pub fn air_monitors(&self) -> Vec<String> {
+        match &self.source {
+            Source::Local(svc) => svc.live.air_monitors(thermopro_core::live::now()),
+            Source::Server { .. } => Vec::new(),
+        }
+    }
+
+    /// Chooses the air monitors that the local scanner connects to for their
+    /// readings, every five minutes.
+    pub fn set_air_monitors(&self, ids: Vec<String>) -> Result<(), MonitorError> {
+        let options = thermopro_core::temtop::Options::new(&ids, Duration::from_secs(300));
+        if let Source::Local(svc) = &self.source {
+            svc.live.temtop.send_replace(options.map_err(failed)?);
+        }
+        Ok(())
     }
 
     /// Progress of a local history read and whether the selected sensor can
@@ -836,6 +855,7 @@ impl Monitor {
                 adapter: None,
                 no_thermometer_history: app_scanner,
                 sync_thermometer_clocks: false,
+                temtop: Default::default(),
                 aircon_url: None,
                 interval: 60,
             }))
@@ -1092,6 +1112,7 @@ mod tests {
             ts: 60 * (thermopro_core::live::now() as i64 / 60 - 1),
             temperature: 12.0,
             humidity: 45.0,
+            co2: None,
             battery: None,
             rssi: None,
         };

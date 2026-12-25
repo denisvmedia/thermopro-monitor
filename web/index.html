@@ -9,7 +9,7 @@
 <style>
   :root {
     --bg: #0e1622; --panel: #152131; --panel2: #1b2a3d; --line: #263a52; --ink: #eaf1fb; --muted: #8ea3bd; --dim: #5b7089;
-    --warm: #ff8a4c; --cool: #5cc8ff; --ok: #6fe0b0; --warn: #ffcf5a; --bad: #ff5d6c;
+    --warm: #ff8a4c; --cool: #5cc8ff; --ok: #6fe0b0; --warn: #ffcf5a; --bad: #ff5d6c; --air: #c9a2ff;
     --r-lg: 22px; --r-md: 14px; --r-sm: 10px;
     --num: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
   }
@@ -207,6 +207,11 @@
   .mini { background: var(--panel2); border-radius: var(--r-md); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
   .mini .lab { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .mini .v { font: 700 16px var(--num); display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .mini.wide { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+  .mini .v small { font: 600 12px system-ui; }
+  .devs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .devs button { border: 0; border-radius: 8px; background: var(--panel2); color: var(--muted); padding: 6px 10px; font: 600 12px system-ui; cursor: pointer; }
+  .devs button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 0 0 1px var(--dim); }
   .bat { width: 26px; height: 13px; border: 2px solid currentColor; border-radius: 3px; position: relative; padding: 1px; }
   .bat::after { content: ""; position: absolute; right: -5px; top: 2px; width: 2px; height: 5px; background: currentColor; border-radius: 0 1px 1px 0; }
   .bat i { display: block; height: 100%; border-radius: 1px; background: currentColor; }
@@ -227,6 +232,7 @@
   .chart .cwhen { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart .clegend b { font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart .ser { border: 0; background: none; padding: 0 2px; font: inherit; cursor: pointer; }
+  .chart .ser[hidden] { display: none; }
   .chart .ser[aria-pressed="false"] { opacity: .35; text-decoration: line-through; }
   .chart .cexpand, .chart .ctools button { border: 0; background: var(--bg); color: var(--muted); border-radius: 7px; height: 24px; min-width: 26px; padding: 0 7px; display: inline-grid; place-items: center; cursor: pointer; font: 600 11px system-ui; }
   .chart .cexpand:hover, .chart .ctools button:hover { color: var(--ink); }
@@ -466,7 +472,7 @@ const PERIODS = [["21600", "6h"], ["43200", "12h"], ["86400", "1d"], ["604800", 
 const state = {
   cfg: null, plan: null, sensors: [], acs: [], acEnabled: false, acConnected: false,
   timeline: null, idx: null, layer: localStorage.getItem("layer") || "t",
-  sel: localStorage.getItem("room"), range: localStorage.getItem("range") || "86400",
+  sel: localStorage.getItem("room"), selSensor: localStorage.getItem("sensor"), range: localStorage.getItem("range") || "86400",
   span: localStorage.getItem("span") || "86400",
   signedIn: false, now: Date.now() / 1000, editing: false,
 };
@@ -599,9 +605,9 @@ function valueAt(id, layer) {
   if (!tl || state.idx == null || state.idx >= tl.n - 1) {
     const r = s?.reading;
     if (!r) return null;
-    return layer === "t" ? r.temperature : r.humidity;
+    return layer === "t" ? r.temperature : layer === "c" ? r.co2 ?? null : r.humidity;
   }
-  const arr = layer === "t" ? tl.t[id] : tl.h[id];
+  const arr = tl[layer][id];
   if (!arr) return null;
   for (let i = state.idx; i >= 0; i--) if (arr[i] != null) return arr[i];
   return null;
@@ -903,7 +909,7 @@ function drawPlan() {
       svgEl("rect", { x: 2.6, y: -0.8, width: 1, height: 1.6, fill: "#fff" }, b);
     }
     svgEl("title", {}, g).textContent = pv.title;
-    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room); });
+    g.addEventListener("click", () => { if (!dragMoved && pl.room) select(pl.room, s.sensor); });
   }
   if (drawing) drawHandles(svgEl("g", { class: "handles" }, svg));
 }
@@ -990,7 +996,7 @@ function sparkPath(arr, w, h, lo, hi) {
 }
 // The numbers in a room's panel for its sensor.
 function panelView(s) {
-  const t = valueAt(s.sensor, "t"), h = valueAt(s.sensor, "h");
+  const t = valueAt(s.sensor, "t"), h = valueAt(s.sensor, "h"), c = valueAt(s.sensor, "c");
   const tl = state.timeline, arr = tl?.t[s.sensor];
   let d = null;
   if (arr) { const i = Math.min(state.idx ?? tl.n - 1, tl.n - 1), j = Math.max(0, i - Math.round(3600 / tl.step)); if (arr[j] != null && t != null) d = t - arr[j]; }
@@ -1000,6 +1006,7 @@ function panelView(s) {
   const dew = t != null && h ? (243.04 * (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) / (17.625 - (Math.log(h / 100) + (17.625 * t) / (243.04 + t))) : null;
   return {
     t, h, d, comfy, dew, ah: absHum(t, h),
+    co2: c == null ? null : { text: fmt(c, 0) + " ppm", feel: c < 1000 ? "fresh" : c <= 2000 ? "stuffy" : "bad" },
     feel: h == null ? "" : comfy ? "comfy" : h < 40 ? "dry" : "damp",
     silent: !s.reading || state.now - s.reading.seen > STALE,
     seen: s.reading ? ago(state.now - s.reading.seen) : "never heard",
@@ -1026,17 +1033,18 @@ async function drawDetail() {
   }
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   if (!room) { box.innerHTML = `<p class="empty">Tap a room on the plan.</p>`; return; }
-  const sensors = state.sensors.filter((s) => sensorPlace(s.sensor).room === room.id);
+  const sensors = roomSensors(room.id);
   const hasAc = state.acs.some((a) => acPlace(a.name)?.room === room.id);
-  const s = sensors[0], pv = s ? panelView(s) : null;
+  const s = roomSensor(room.id), pv = s ? panelView(s) : null;
   let html = `<div class="dh"><h2>${esc(room.name)}</h2>${s ? `<span class="seen"><span class="dot ${pv.silent ? "off" : ""}"></span>${esc(s.sensor)} · ${pv.seen}</span>` : ""}</div>`;
   if (!s) {
     closeHistoryView();
     box.innerHTML = html + `<p class="empty">No sensor in this room. Its color on the plan is estimated from the rooms around it.${hasAc ? " Tap the air conditioner on the plan to control it." : ""}</p>`;
     return;
   }
+  if (sensors.length > 1) html += `<div class="devs" role="group" aria-label="Devices in this room">${sensors.map((x) => `<button data-dev="${esc(x.sensor)}" aria-pressed="${x === s}">${esc(state.cfg.sensors[x.sensor]?.name || x.sensor)}</button>`).join("")}</div>`;
   if (s) {
-    const { t, h, d, comfy, bat, bars, dew, ah } = pv, R = 30, Cc = 2 * Math.PI * R;
+    const { t, h, d, comfy, bat, bars, dew, ah, co2 } = pv, R = 30, Cc = 2 * Math.PI * R;
     html += `<div class="tiles">
       <div class="tile"><div class="lab">${icon("i-therm")}Temperature</div><div class="big">${fmt(t)}<small>°C</small></div>
         <div class="delta">${d == null ? "" : icon(d >= 0 ? "i-up" : "i-down") + fmt(Math.abs(d)) + "° in the last hour"}</div></div>
@@ -1048,7 +1056,8 @@ async function drawDetail() {
     </div>`;
     const r = s.reading || {};
     const batC = bat == null ? "var(--muted)" : bat <= 1 ? "var(--bad)" : bat <= 50 ? "var(--warn)" : "var(--ok)";
-    html += `<div class="minis">
+    html += `<div class="minis">${co2 ? `
+      <div class="mini wide" title="Carbon dioxide. Outdoor air has about 430 ppm. Up to 1000 the room is well aired; above 2000 open a window."><span class="lab">CO₂</span><span class="v" style="color:var(--${{ fresh: "ok", stuffy: "warn", bad: "bad" }[co2.feel]})">${co2.text}<small>${co2.feel}</small></span></div>` : ""}
       <div class="mini"><span class="lab">Battery</span><span class="v" style="color:${batC}"><span class="bat"><i style="width:${Math.max(8, bat || 0)}%"></i></span>${bat == null ? "–" : bat <= 1 ? "low" : bat + "%"}</span></div>
       <div class="mini"><span class="lab">Signal</span><span class="v" style="color:var(--cool)"><span class="bars">${[5, 8, 11, 14].map((hh, i) => `<i style="height:${hh}px" class="${i < bars ? "on" : ""}"></i>`).join("")}</span>${r.rssi ?? "–"}</span></div>
       <div class="mini"><span class="lab">Dew point</span><span class="v">${icon("i-drop")}${dew == null ? "–" : fmt(dew, 0) + "°"}</span></div>
@@ -1057,8 +1066,29 @@ async function drawDetail() {
     <div class="chart" id="chart">${chartHTML(false)}</div>`;
   }
   box.innerHTML = html;
+  for (const b of box.querySelectorAll("[data-dev]")) b.onclick = () => select(room.id, b.dataset.dev);
   if (s) drawChart(s.sensor);
 }
+// A room can have several devices, such as a thermometer and an air
+// monitor. The panel shows one: the one tapped last, or the first.
+const roomSensors = (id) => state.sensors.filter((s) => sensorPlace(s.sensor).room === id);
+function roomSensor(id) {
+  const all = roomSensors(id);
+  return all.find((s) => s.sensor === state.selSensor) || all[0];
+}
+// Joins the readings of an air monitor for the line. It is asked only every
+// few minutes, so on a short range most slots between two readings are empty.
+// What a monitor stores by itself is half an hour apart. A longer gap stays.
+const JOIN = 2100;
+function bridge(arr, step) {
+  let a = -1;
+  arr.forEach((v, b) => {
+    if (v == null) return;
+    if (a >= 0 && (b - a) * step <= JOIN) for (let k = a + 1; k < b; k++) arr[k] = arr[a] + ((v - arr[a]) * (k - a)) / (b - a);
+    a = b;
+  });
+}
+const co2Range = (lo, hi) => `CO₂ ${fmt(lo, 0)}–${fmt(hi, 0)} ppm`;
 // A room chart's series from /api/history: one slot per step across the
 // range, so gaps stay gaps. Null when there is no data.
 function chartView(data) {
@@ -1068,12 +1098,15 @@ function chartView(data) {
   // The lines are drawn from the smoothed series the server sends next to
   // the points; the numbers come from the points. An older server sends
   // none, and the lines follow the points.
-  const sm = data.smooth && data.smooth.length === p.length ? data.smooth : null, tS = new Array(n).fill(null), hS = new Array(n).fill(null);
+  const sm = data.smooth && data.smooth.length === p.length ? data.smooth : null, tS = new Array(n).fill(null), hS = new Array(n).fill(null), cA = new Array(n).fill(null);
   p.forEach((b, k) => {
     const i = Math.min(n - 1, Math.floor((b.ts - data.from) / data.step));
     tA[i] = b.temperature; hA[i] = b.humidity;
     tS[i] = sm ? sm[k][0] : b.temperature; hS[i] = sm ? sm[k][1] : b.humidity;
+    if (b.co2 != null) cA[i] = b.co2;
   });
+  const cs = p.map((b) => b.co2).filter((v) => v != null), cS = [...cA];
+  if (cs.length) for (const line of [tS, hS, cS]) bridge(line, data.step);
   const lo = Math.min(...p.map((b) => b.temperature_min)), hi = Math.max(...p.map((b) => b.temperature_max));
   // Water in air is drawn as the relative humidity it would give at the
   // average temperature, on the humidity scale. When temperature and
@@ -1084,7 +1117,8 @@ function chartView(data) {
   const eS = tS.map((t, i) => { const a = absHum(t, hS[i]); return a == null ? null : (a / absHum(tMean, 100)) * 100; });
   const as = aA.filter((v) => v != null), es = eA.filter((v) => v != null);
   const hl = Math.min(...p.map((b) => b.humidity), ...es), hh = Math.max(...p.map((b) => b.humidity), ...es);
-  return { tA, hA, eA, tS, hS, eS, lo, hi, hl, hh, water: as.length ? [Math.min(...as), Math.max(...as)] : null };
+  return { tA, hA, eA, tS, hS, eS, lo, hi, hl, hh, water: as.length ? [Math.min(...as), Math.max(...as)] : null,
+    co2: cs.length ? { values: cA, line: cS, lo: Math.min(...cs), hi: Math.max(...cs) } : null };
 }
 const historyURL = (id) => {
   const to = Math.floor(Date.now() / 1000) + 1, from = state.range === "all" ? 0 : to - Number(state.range);
@@ -1094,14 +1128,14 @@ const historyURL = (id) => {
 // in Grafana: drag over it to zoom into a time span (the data comes again
 // in finer steps), double-click or Reset to zoom out, click a series in
 // the legend to hide it. Both share this markup and drawing.
-const SERIES = [["t", "temperature", "var(--warm)"], ["h", "humidity", "var(--cool)"], ["w", "water in air", "var(--ok)"]];
+const SERIES = [["t", "temperature", "var(--warm)"], ["h", "humidity", "var(--cool)"], ["w", "water in air", "var(--ok)"], ["c", "CO₂", "var(--air)"]];
 const chartUI = { hide: new Set(), zoom: [] };
 function chartHTML(big) {
   return `<div class="lab"><span class="ranges">${PERIODS.map(([v, l]) => `<button data-r="${v}" aria-pressed="${!chartUI.zoom.length && state.range === v}">${l}</button>`).join("")}</span>
     <span class="clegend">${SERIES.map(([k, l, c]) => `<button class="ser" data-s="${k}" aria-pressed="${!chartUI.hide.has(k)}" style="color:${c}" title="Show or hide">● <b class="l${k}">${l}</b></button>`).join(" ")}</span>
     ${big ? `<span class="ctools"><label class="crange" title="Any time span"><input type="datetime-local" class="cfrom" aria-label="From"> – <input type="datetime-local" class="cto" aria-label="To"><button class="capply">Show</button></label><button class="czoom" hidden>Reset zoom</button><button class="cclose" aria-label="Close" title="Close (Esc)">✕</button></span>` : `<span class="ctools"><button class="czoom" hidden>Reset zoom</button><button class="cexpand" aria-label="Full screen" title="Full screen">${icon("i-expand")}</button></span>`}</div>
-    <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div><div class="cempty" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
-    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cmax"></span></div><div class="history-sync" hidden><p role="status" data-history-status></p><button type="button" class="csync" title="Recover missing history in this view" hidden>Sync history</button></div>`;
+    <div class="plot"><div class="yax ytl" style="color:var(--warm)"></div><div class="sbox"><svg viewBox="0 -6 300 102" preserveAspectRatio="none" class="csvg"></svg><div class="cross" hidden><i class="ln"></i><i class="dt" style="background:var(--warm)"></i><i class="dt" style="background:var(--cool)"></i><i class="dt" style="background:var(--ok)"></i><i class="dt" style="background:var(--air)"></i></div><div class="csel" hidden></div><div class="ctip" hidden></div><div class="cempty" hidden></div></div><div class="yax r yhl" style="color:var(--cool)"></div><div></div><div class="xax"></div><div></div></div>
+    <div class="axes"><span class="cmin"></span><span class="cah"></span><span class="cco2" style="color:var(--air)"></span><span class="cmax"></span></div><div class="history-sync" hidden><p role="status" data-history-status></p><button type="button" class="csync" title="Recover missing history in this view" hidden>Sync history</button></div>`;
 }
 const fmtWhen = (d, long) => long ? d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 // Draws history `data` into a chart root made by chartHTML. `span` is the
@@ -1134,14 +1168,14 @@ function renderChart(root, data, span) {
     empty.textContent = !data ? "No data yet" : (data.points.length ? "No readings in this span" : chartUI.zoom.length ? "No readings in this span" : "No data yet");
     svg.setAttribute("viewBox", "0 -6 300 102");
     svg.innerHTML = '<g stroke="rgba(255,255,255,.14)" stroke-width="1">' + [1, 2, 3].map((i) => `<line x1="0" x2="${w}" y1="${(h * i) / 4}" y2="${(h * i) / 4}" vector-effect="non-scaling-stroke"/>`).join("") + "</g>";
-    for (const k of [".cmin", ".cah", ".cmax", ".ytl", ".yhl"]) q1(k).textContent = "";
+    for (const k of [".cmin", ".cah", ".cco2", ".cmax", ".ytl", ".yhl"]) q1(k).textContent = "";
     if (data) { timeAxis(root, vf, vt); if (!c) data = { ...data, points: [] }; }
     else q1(".xax").textContent = "";
     if (data) wireChart(root, { tA: [], hA: [], eA: [], h, ts: [0, 1], hs: [0, 1], from: data.from, to: data.to });
     if (data) root._data = data;
     return;
   }
-  const { tA, hA, eA, tS, hS, eS } = c, n = tA.length, ds = data.to - data.from || 1;
+  const { tA, hA, eA, tS, hS, eS, co2 } = c, n = tA.length, ds = data.to - data.from || 1;
   // The scales from the readings on screen.
   const i0 = Math.max(0, Math.floor(((vf - data.from) / ds) * n) - 1), i1 = Math.min(n - 1, Math.ceil(((vt - data.from) / ds) * n));
   const vis = data.points.filter((p) => p.ts + data.step >= vf && p.ts <= vt);
@@ -1150,6 +1184,9 @@ function renderChart(root, data, span) {
   const hl = hv.length ? Math.min(...hv) : c.hl, hh = hv.length ? Math.max(...hv) : c.hh;
   const ny = big ? 6 : 4, nx = big ? 8 : 4, show = (k) => !chartUI.hide.has(k);
   const ts = [lo - 0.3, hi + 0.3], hs = [hl - 2, hh + 2];
+  // CO2 has its own scale. Its numbers are under the plot and in the tip.
+  const cv = co2 ? co2.values.slice(i0, i1 + 1).filter((v) => v != null) : [];
+  const cl = cv.length ? Math.min(...cv) : co2?.lo, ch = cv.length ? Math.max(...cv) : co2?.hi, cs = co2 && [cl - 30, ch + 30];
   const X = (t) => ((t - data.from) / ds) * w, x0 = X(vf), xw = X(vt) - x0 || w;
   svg.setAttribute("viewBox", `${x0} -6 ${xw} 102`);
   const grid = '<g stroke="rgba(255,255,255,.14)" stroke-width="1">' +
@@ -1158,7 +1195,8 @@ function renderChart(root, data, span) {
   svg.innerHTML = grid +
     (show("t") ? `<path d="${sparkPath(tS, w, h, ...ts)}" fill="none" stroke="#ff8a4c" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "") +
     (show("h") ? `<path d="${sparkPath(hS, w, h, ...hs)}" fill="none" stroke="#5cc8ff" stroke-width="${big ? 2 : 1.5}" stroke-opacity=".75" vector-effect="non-scaling-stroke"/>` : "") +
-    (show("w") ? `<path d="${sparkPath(eS, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "");
+    (show("w") ? `<path d="${sparkPath(eS, w, h, ...hs)}" fill="none" stroke="#6fe0b0" stroke-width="${big ? 2 : 1.5}" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : "") +
+    (show("c") && co2 ? `<path d="${sparkPath(co2.line, w, h, ...cs)}" fill="none" stroke="#c9a2ff" stroke-width="${big ? 2.5 : 2}" vector-effect="non-scaling-stroke"/>` : "");
   // Axes at the grid lines: temperature left, humidity right, time below.
   // The plot spans y -6..96 of its view box.
   const at = (i) => (((h * i) / ny + 6) / 102) * 100 + "%", qy = Array.from({ length: ny + 1 }, (_, i) => i);
@@ -1169,8 +1207,10 @@ function renderChart(root, data, span) {
   const ah = vis.map((p) => absHum(p.temperature, p.humidity)).filter((v) => v != null);
   q1(".cah").textContent = ah.length ? `water ${fmt(Math.min(...ah))}–${fmt(Math.max(...ah))} g/m³` : "";
   q1(".cah").style.color = "var(--ok)";
+  q1(".cco2").textContent = co2 && show("c") ? co2Range(cl, ch) : "";
+  for (const b of root.querySelectorAll('.ser[data-s="c"]')) b.hidden = !co2;
   q1(".cmax").textContent = fmt(hi) + "° max";
-  wireChart(root, { tA, hA, eA, tS, hS, eS, h, ts, hs, from: data.from, to: data.to });
+  wireChart(root, { tA, hA, eA, tS, hS, eS, co2, h, ts, hs, cs, from: data.from, to: data.to });
 }
 function timeAxis(root, vf, vt) {
   const big = root.classList.contains("big"), nx = big ? 8 : 4, long = vt - vf > 2 * 86400;
@@ -1234,9 +1274,9 @@ function wireChart(root, c) {
     const t = c.tA[k], hu = c.hA[k], e2 = c.eA[k], x = ((tOf(k) - vf) / (vt - vf)) * 100;
     if (x < 0 || x > 100) return reset();
     cross.hidden = false;
-    const [ln, dT, dH, dW] = cross.children;
+    const [ln, dT, dH, dW, dC] = cross.children;
     ln.style.left = x + "%";
-    for (const [dot, v, sc, key] of [[dT, c.tS[k], c.ts, "t"], [dH, c.hS[k], c.hs, "h"], [dW, c.eS[k], c.hs, "w"]]) {
+    for (const [dot, v, sc, key] of [[dT, c.tS[k], c.ts, "t"], [dH, c.hS[k], c.hs, "h"], [dW, c.eS[k], c.hs, "w"], [dC, c.co2?.line[k], c.cs, "c"]]) {
       dot.hidden = v == null || chartUI.hide.has(key);
       if (!dot.hidden) { dot.style.left = x + "%"; dot.style.top = yPct(v, sc) + "%"; }
     }
@@ -1244,7 +1284,8 @@ function wireChart(root, c) {
     // the other side near the right edge and stays inside the plot.
     const ah = absHum(t, hu), row = (key, col, txt) => chartUI.hide.has(key) ? "" : `<div><i style="background:${col}"></i>${txt}</div>`;
     tip.innerHTML = `<b>${fmtWhen(new Date(tOf(k) * 1000), vt - vf > 2 * 86400)}</b>` +
-      row("t", "var(--warm)", fmt(t) + "°") + row("h", "var(--cool)", hu == null ? "–" : Math.round(hu) + "%") + row("w", "var(--ok)", ah == null ? "–" : fmt(ah) + " g/m³");
+      row("t", "var(--warm)", fmt(t) + "°") + row("h", "var(--cool)", hu == null ? "–" : Math.round(hu) + "%") + row("w", "var(--ok)", ah == null ? "–" : fmt(ah) + " g/m³") +
+      (c.co2 ? row("c", "var(--air)", c.co2.values[k] == null ? "–" : fmt(c.co2.values[k], 0) + " ppm") : "");
     tip.hidden = false;
     const r = box.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -2360,14 +2401,15 @@ async function loadSensors() {
 }
 async function loadTimeline() {
   const d = await getJSON(`api/timeline?range=${state.span}&points=96`);
-  const n = Math.round((d.to - d.from) / d.step), t = {}, h = {};
+  const n = Math.round((d.to - d.from) / d.step), t = {}, h = {}, c = {};
   for (const [id, buckets] of Object.entries(d.sensors)) {
     t[id] = new Array(n).fill(null);
     h[id] = new Array(n).fill(null);
-    buckets.forEach((b) => { const i = Math.floor((b.ts - d.from) / d.step); if (i >= 0 && i < n) { t[id][i] = b.temperature; h[id][i] = b.humidity; } });
+    c[id] = new Array(n).fill(null);
+    buckets.forEach((b) => { const i = Math.floor((b.ts - d.from) / d.step); if (i >= 0 && i < n) { t[id][i] = b.temperature; h[id][i] = b.humidity; c[id][i] = b.co2 ?? null; } });
   }
   const wasLive = state.timeline == null || state.idx >= state.timeline.n - 1;
-  state.timeline = { from: d.from, step: d.step, n, t, h };
+  state.timeline = { from: d.from, step: d.step, n, t, h, c };
   $("#scrub").max = n - 1;
   if (wasLive) { state.idx = n - 1; $("#scrub").value = n - 1; }
 }
@@ -2385,8 +2427,9 @@ async function loadUser() {
   try { const r = await fetch(state.cfg.user_info, { cache: "no-store", credentials: "same-origin" }); state.signedIn = r.ok; } catch { state.signedIn = false; }
 }
 
-function select(id) {
+function select(id, sensor) {
   state.sel = id;
+  if (sensor) { state.selSensor = sensor; localStorage.setItem("sensor", sensor); }
   state.acSel = null;
   localStorage.setItem("room", id);
   drawPlan();
@@ -2443,17 +2486,17 @@ async function scene() {
   const room = state.plan.rooms.find((r) => r.id === state.sel);
   let panel = null, chart = null;
   if (room) {
-    const s = state.sensors.find((x) => sensorPlace(x.sensor).room === room.id);
+    const s = roomSensor(room.id);
     panel = { room: room.id, name: room.name, sensor: s?.sensor ?? null, air_conditioners: state.acs.filter((a) => acPlace(a.name)?.room === room.id).map((a) => a.name) };
     if (s) {
       const pv = panelView(s);
       Object.assign(panel, {
         silent: pv.silent, seen: pv.seen, temperature: fmt(pv.t), humidity: pv.h == null ? "–" : fmt(pv.h, 0) + "%", feel: pv.feel,
         delta: pv.d == null ? null : { up: pv.d >= 0, text: fmt(Math.abs(pv.d)) + "° in the last hour" }, battery: pv.bat ?? null, signal_bars: pv.bars,
-        rssi: s.reading?.rssi ?? null, dew_point: pv.dew == null ? "–" : fmt(pv.dew, 0) + "°", water: pv.ah == null ? "–" : fmt(pv.ah) + " g/m³",
+        rssi: s.reading?.rssi ?? null, dew_point: pv.dew == null ? "–" : fmt(pv.dew, 0) + "°", water: pv.ah == null ? "–" : fmt(pv.ah) + " g/m³", co2: pv.co2,
       });
       const hd = await getJSON(historyURL(s.sensor)), c = chartView(hd);
-      chart = c && { n: c.tA.length, from: r4(hd.from), to: r4(hd.to), temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), temperature_line: c.tS.map(r4), humidity_line: c.hS.map(r4), water_line: c.eS.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "" };
+      chart = c && { n: c.tA.length, from: r4(hd.from), to: r4(hd.to), temperature: c.tA.map(r4), humidity: c.hA.map(r4), water: c.eA.map(r4), temperature_line: c.tS.map(r4), humidity_line: c.hS.map(r4), water_line: c.eS.map(r4), lo: r4(c.lo), hi: r4(c.hi), hl: r4(c.hl), hh: r4(c.hh), min: fmt(c.lo) + "° min", max: fmt(c.hi) + "° max", water_range: c.water ? `water ${fmt(c.water[0])}–${fmt(c.water[1])} g/m³` : "", co2: c.co2 && { values: c.co2.values.map(r4), line: c.co2.line.map(r4), lo: r4(c.co2.lo), hi: r4(c.co2.hi), range: co2Range(c.co2.lo, c.co2.hi) } };
     }
   }
   const tl = state.timeline, sp = tl ? sparkSeries() : null, sc = SCALES[state.layer];

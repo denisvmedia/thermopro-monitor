@@ -1,10 +1,15 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use anyhow::{Context, bail};
-use bluer::{Adapter, AdapterEvent, Device, DiscoveryFilter, DiscoveryTransport, Session, Uuid};
+use bluer::gatt::WriteOp;
+use bluer::gatt::remote::{Characteristic, CharacteristicWriteRequest};
+use bluer::{
+    Adapter, AdapterEvent, Address, Device, DiscoveryFilter, DiscoveryTransport, Session, Uuid,
+};
 use futures::StreamExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -15,9 +20,15 @@ use crate::collector::Collector;
 use crate::history_view::Gap;
 use crate::ingestion::{Assignment, Ingestion, Model, Report};
 use crate::model::Reading;
+use crate::temtop::{self, Monitor, Visit};
 use crate::{frame, live, memory};
 
 const PREPARED_TARGET_HOLD: Duration = Duration::from_secs(6);
+/// While the scan is paused for one air monitor, the others that are due this
+/// soon are asked too: one pause and one controller reset serve them all.
+const ASK_TOGETHER: Duration = Duration::from_secs(30);
+/// No further monitor is asked in a pause that has lasted this long.
+const LONGEST_PAUSE: Duration = Duration::from_secs(20);
 
 pub async fn run(live: Arc<live::Live>, adapter: Option<String>, memory: Option<Arc<Ingestion>>) {
     run_radio(live, adapter, memory, None, None).await;
@@ -28,10 +39,12 @@ pub async fn run_collector(
     adapter: Option<String>,
     history: bool,
     set_clock: bool,
+    monitors: temtop::Options,
     recovery_socket: Option<PathBuf>,
 ) {
     let live = Arc::new(live::Live::default());
     live.thermometer_clock_updates.send_replace(set_clock);
+    live.temtop.send_replace(monitors);
     run_radio(
         live,
         adapter,
@@ -50,7 +63,7 @@ async fn run_radio(
     recovery_socket: Option<PathBuf>,
 ) {
     let mut health = LiveFirst::new(Instant::now());
-    let mut plan = memory::Plan::default();
+    let mut jobs = Jobs::default();
     let mut recovery = recovery_socket.map(|socket| ControllerRecovery {
         socket,
         ready: None,
@@ -62,7 +75,7 @@ async fn run_radio(
             memory.as_ref(),
             collector.as_ref(),
             &mut health,
-            &mut plan,
+            &mut jobs,
             recovery.as_mut(),
         )
         .await;
@@ -75,6 +88,50 @@ async fn run_radio(
             // bluetoothd restarts, the adapter resets or powers off: try again.
             sleep(Duration::from_secs(15)).await;
         }
+    }
+}
+
+/// What to connect for, kept over a restart of the discovery.
+#[derive(Default)]
+struct Jobs {
+    plan: memory::Plan,
+    monitors: Monitors,
+    looked_for_leftovers: bool,
+}
+
+/// The air monitors in range, and when each was asked.
+#[derive(Default)]
+struct Monitors {
+    /// By address: after a connection BlueZ may know only the model's name.
+    known: HashMap<Address, Monitor>,
+    schedule: temtop::Schedule,
+}
+
+impl Monitors {
+    /// Whether the device is an air monitor, and one to ask.
+    fn note(&mut self, live: &live::Live, address: Address, name: &str) -> bool {
+        if let Some(monitor) = Monitor::from_name(name) {
+            self.known.insert(address, monitor);
+        }
+        self.known
+            .get(&address)
+            .is_some_and(|m| live.note_air_monitor(&m.id(), live::now()))
+    }
+
+    /// The monitor in range that is due at `at` and has waited longest.
+    fn next(
+        &self,
+        live: &live::Live,
+        in_range: &HashMap<Address, Device>,
+        at: Instant,
+    ) -> Option<(Monitor, Device)> {
+        let options = live.temtop.borrow();
+        in_range
+            .iter()
+            .filter_map(|(address, device)| Some((*self.known.get(address)?, device)))
+            .filter(|(monitor, _)| self.schedule.due(&options, &monitor.id(), at))
+            .min_by_key(|(monitor, _)| self.schedule.asked(&monitor.id()))
+            .map(|(monitor, device)| (monitor, device.clone()))
     }
 }
 
@@ -109,7 +166,7 @@ async fn scan(
     memory: Option<&Arc<Ingestion>>,
     collector: Option<&(Arc<Collector>, bool)>,
     health: &mut LiveFirst,
-    plan: &mut memory::Plan,
+    jobs: &mut Jobs,
     mut recovery: Option<&mut ControllerRecovery>,
 ) -> anyhow::Result<()> {
     let session = Session::new().await?;
@@ -127,8 +184,15 @@ async fn scan(
             ..Default::default()
         })
         .await?;
+    if !std::mem::replace(&mut jobs.looked_for_leftovers, true)
+        && let Err(error) = drop_leftovers(&adapter).await
+    {
+        tracing::warn!("looking for connections of an earlier run: {error}");
+    }
+    let Jobs { plan, monitors, .. } = jobs;
     let mut events = adapter.discover_devices().await?;
-    health.started(Instant::now());
+    let started = Instant::now();
+    health.started(started);
     live.scanning.store(true, Ordering::Relaxed);
     if let Some((collector, _)) = collector {
         collector.set_adapter(true);
@@ -137,9 +201,20 @@ async fn scan(
 
     let mut watch_live = interval(Duration::from_secs(2));
     let mut prepared_target: Option<(Device, Instant)> = None;
+    let mut in_range: HashMap<Address, Device> = HashMap::new();
     loop {
         let event = tokio::select! {
-            event = events.next() => event.context("discovery stopped")?,
+            event = events.next() => match event {
+                Some(event) => event,
+                // Some controllers end a discovery half a minute after a
+                // connection. Start another one at once, unless that does
+                // not help.
+                None if started.elapsed() > Duration::from_secs(10) => {
+                    tracing::debug!("discovery stopped; starting it again");
+                    return Ok(());
+                }
+                None => bail!("discovery stopped"),
+            },
             _ = watch_live.tick() => {
                 let now = Instant::now();
                 if let Some((collector, _)) = collector
@@ -163,7 +238,50 @@ async fn scan(
                     health.yielded(now);
                     return Ok(());
                 }
-                continue;
+                // A prepared history read has the radio reserved.
+                let reserved = recovery.as_ref().is_some_and(|state| state.ready.is_some());
+                if reserved || !health.can_ask(now) {
+                    continue;
+                }
+                let mut due = monitors.next(live, &in_range, now);
+                if due.is_none() {
+                    continue;
+                }
+                drop(events);
+                pause(live, collector);
+                let mut asked = Vec::new();
+                while let Some((monitor, device)) = due.take() {
+                    let sensor = monitor.id();
+                    let records = match collector {
+                        Some((collector, history)) => *history && collector.takes_records(),
+                        None => live.records(&sensor) && memory.is_some_and(|m| m.takes_records()),
+                    };
+                    let mut visit = Visit::new(monitor, records);
+                    let ended = ask(&adapter, &device, &mut visit).await;
+                    asked.push(device);
+                    let read = visit.reading.is_some();
+                    monitors.schedule.finished(&sensor, read, Instant::now());
+                    if let Err(error) = ended {
+                        let what = if read { "gave no stored records" } else { "was not read" };
+                        tracing::info!("air monitor {sensor} {what}: {error:#}");
+                    }
+                    keep(live, memory, collector, &sensor, visit).await;
+                    if now.elapsed() < LONGEST_PAUSE {
+                        due = monitors.next(live, &in_range, Instant::now() + ASK_TOGETHER);
+                    }
+                }
+                if let Some(recovery) = recovery {
+                    if let Err(error) = recovery.reset().await {
+                        tracing::warn!("controller recovery failed: {error:#}");
+                        health.yielded(Instant::now());
+                    }
+                } else {
+                    for device in &asked {
+                        evict(&adapter, device).await;
+                    }
+                }
+                health.finished(Instant::now());
+                return Ok(());
             }
         };
         let AdapterEvent::DeviceAdded(address) = event else {
@@ -173,6 +291,16 @@ async fn scan(
             continue;
         };
         let name = device.name().await.ok().flatten().unwrap_or_default();
+        if monitors.note(live, address, &name) {
+            in_range.insert(address, device);
+            continue;
+        }
+        if name == temtop::CONNECTED_NAME && live.temtop.borrow().any() {
+            // Another program was connected to it. Its next advertisement
+            // brings the name back.
+            evict(&adapter, &device).await;
+            continue;
+        }
         if !frame::is_thermometer(&name) {
             continue;
         }
@@ -206,6 +334,7 @@ async fn scan(
                         rssi,
                         temperature: reading.temperature,
                         humidity: reading.humidity,
+                        co2: None,
                         battery: reading.battery,
                     },
                     model,
@@ -292,11 +421,7 @@ async fn scan(
         // discovery. Time-share it, and give live samples a fresh cycle
         // before another short archive connection is allowed.
         drop(events);
-        live.scanning.store(false, Ordering::Relaxed);
-        if let Some((collector, _)) = collector {
-            collector.yield_history();
-            collector.set_adapter(false);
-        }
+        pause(live, collector);
         match work {
             Work::Local(gap) => {
                 let m = memory.expect("local history requires local ingestion");
@@ -354,6 +479,168 @@ async fn scan(
     }
 }
 
+/// Says that the scan stops for a connection.
+fn pause(live: &live::Live, collector: Option<&(Arc<Collector>, bool)>) {
+    live.scanning.store(false, Ordering::Relaxed);
+    if let Some((collector, _)) = collector {
+        collector.yield_history();
+        collector.set_adapter(false);
+    }
+}
+
+/// Saves what an air monitor answered, also when the visit ended early.
+async fn keep(
+    live: &live::Live,
+    memory: Option<&Arc<Ingestion>>,
+    collector: Option<&(Arc<Collector>, bool)>,
+    sensor: &str,
+    visit: Visit,
+) {
+    tracing::debug!(
+        read = visit.reading.is_some(),
+        records = visit.records.len(),
+        "asked air monitor {sensor}"
+    );
+    if let Some((collector, _)) = collector {
+        if let Some(reading) = visit.reading {
+            collector.observe(reading, Model::Unsupported, false).await;
+        }
+        if !visit.records.is_empty() {
+            collector.save_records(visit.records).await;
+        }
+        return;
+    }
+    if let Some(reading) = visit.reading {
+        live.merge(reading);
+    }
+    if let Some(memory) = memory
+        && let Err(error) = memory.save_records(visit.records).await
+    {
+        tracing::warn!("stored records of {sensor} wait for the database: {error:#}");
+    }
+}
+
+/// Connects to an air monitor and asks the questions of a visit.
+async fn ask(adapter: &Adapter, device: &Device, visit: &mut Visit) -> anyhow::Result<()> {
+    visit.note_rssi(device.rssi().await.ok().flatten());
+    let started = Instant::now();
+    // Another program may keep scanning. A connection still works then, and
+    // unlike a history read there is no other way to get this reading.
+    let _ = discovery_stopped(adapter).await;
+    let attempt = async {
+        let connect = async || {
+            timeout(Duration::from_secs(14), device.connect())
+                .await
+                .context("the connection timed out")
+        };
+        // BlueZ sometimes aborts a connection at once; the next one works.
+        if let Err(error) = connect().await? {
+            tracing::debug!("connecting again after: {error}");
+            sleep(Duration::from_millis(500)).await;
+            connect().await?.context("connecting")?;
+        }
+        let (notify, write) = characteristics(device, temtop::NOTIFY, temtop::WRITE).await?;
+        let notifications = timeout(Duration::from_secs(5), notify.notify())
+            .await
+            .context("no notifications")??;
+        let mut notifications = std::pin::pin!(notifications);
+        let command = CharacteristicWriteRequest {
+            op_type: WriteOp::Command,
+            ..Default::default()
+        };
+        'questions: while let Some((request, tries)) = visit.question() {
+            // The rest of the records can wait. A connection that is cut
+            // loses the ones on their way.
+            if visit.reading.is_some() && started.elapsed() > temtop::LONGEST_VISIT {
+                break;
+            }
+            for _ in 0..tries {
+                write.write_ext(&request, &command).await?;
+                let answer = timeout(temtop::ANSWER_TIME, async {
+                    while let Some(piece) = notifications.next().await {
+                        if visit.answer(&piece, live::now()) {
+                            return true;
+                        }
+                    }
+                    false
+                });
+                match answer.await {
+                    Ok(true) => continue 'questions,
+                    Ok(false) => bail!("disconnected"),
+                    Err(_) => {}
+                }
+            }
+            bail!("no answer")
+        }
+        Ok(())
+    };
+    let result = timeout(Duration::from_secs(20), attempt)
+        .await
+        .context("no answer in time")
+        .and_then(|result| result);
+    // Disconnect also cancels a Connect request still outstanding in BlueZ.
+    let _ = timeout(Duration::from_secs(3), device.disconnect()).await;
+    result
+}
+
+/// Releasing the stream asks BlueZ to stop discovery asynchronously. A
+/// separate discovery client may keep it active; in that case don't connect.
+async fn discovery_stopped(adapter: &Adapter) -> anyhow::Result<()> {
+    timeout(Duration::from_secs(2), async {
+        while adapter.is_discovering().await? {
+            sleep(Duration::from_millis(50)).await;
+        }
+        Ok::<_, bluer::Error>(())
+    })
+    .await
+    .context("Bluetooth discovery did not stop in time")??;
+    Ok(())
+}
+
+async fn characteristics(
+    device: &Device,
+    notify: &str,
+    write: &str,
+) -> anyhow::Result<(Characteristic, Characteristic)> {
+    let (notify, write): (Uuid, Uuid) = (notify.parse()?, write.parse()?);
+    let (mut found_notify, mut found_write) = (None, None);
+    for service in timeout(Duration::from_secs(15), device.services())
+        .await
+        .context("no services")??
+    {
+        for characteristic in service.characteristics().await? {
+            let uuid = characteristic.uuid().await?;
+            if uuid == notify {
+                found_notify = Some(characteristic);
+            } else if uuid == write {
+                found_write = Some(characteristic);
+            }
+        }
+    }
+    Ok((
+        found_notify.context("no notification characteristic")?,
+        found_write.context("no command characteristic")?,
+    ))
+}
+
+/// Ends connections that an earlier run of this program did not end. BlueZ
+/// keeps them when a program stops, and a connected device cannot be heard by
+/// anybody.
+async fn drop_leftovers(adapter: &Adapter) -> bluer::Result<()> {
+    for address in adapter.device_addresses().await? {
+        let device = adapter.device(address)?;
+        let name = device.name().await?.unwrap_or_default();
+        if (name == temtop::CONNECTED_NAME || frame::is_thermometer(&name))
+            && !device.is_paired().await?
+            && device.is_connected().await?
+        {
+            tracing::info!("ending a connection of an earlier run with {name}");
+            let _ = timeout(Duration::from_secs(3), device.disconnect()).await;
+        }
+    }
+    Ok(())
+}
+
 async fn evict(adapter: &Adapter, device: &Device) {
     if !device.is_paired().await.unwrap_or(true)
         && !device.is_connected().await.unwrap_or(true)
@@ -395,16 +682,7 @@ async fn read(
     set_clock: bool,
     read_deadline: Option<Instant>,
 ) -> anyhow::Result<History> {
-    // Releasing the stream asks BlueZ to stop discovery asynchronously. A
-    // separate discovery client may keep it active; in that case don't read.
-    timeout(Duration::from_secs(2), async {
-        while adapter.is_discovering().await? {
-            sleep(Duration::from_millis(50)).await;
-        }
-        Ok::<_, bluer::Error>(())
-    })
-    .await
-    .context("Bluetooth discovery did not stop in time")??;
+    discovery_stopped(adapter).await?;
     if timeout(Duration::from_secs(2), device.is_connected())
         .await
         .context("checking connection")??
@@ -440,25 +718,7 @@ async fn read(
 }
 
 async fn transfer(device: &Device, count: i64, set_clock: bool) -> anyhow::Result<History> {
-    let notify_uuid: Uuid = memory::NOTIFY.parse()?;
-    let write_uuid: Uuid = memory::WRITE.parse()?;
-    let mut notify = None;
-    let mut write = None;
-    for service in timeout(Duration::from_secs(15), device.services())
-        .await
-        .context("no services")??
-    {
-        for characteristic in service.characteristics().await? {
-            let uuid = characteristic.uuid().await?;
-            if uuid == notify_uuid {
-                notify = Some(characteristic);
-            } else if uuid == write_uuid {
-                write = Some(characteristic);
-            }
-        }
-    }
-    let notify = notify.context("no history notification characteristic")?;
-    let write = write.context("no history command characteristic")?;
+    let (notify, write) = characteristics(device, memory::NOTIFY, memory::WRITE).await?;
     let notifications = timeout(Duration::from_secs(10), notify.notify())
         .await
         .context("no notifications")??;

@@ -28,15 +28,16 @@ impl Postgres {
         sqlx::query(ingestion::VERSION_TABLE)
             .execute(&mut *tx)
             .await?;
-        if sqlx::query_scalar::<_, i32>("SELECT coalesce(max(version), 0) FROM thermopro_schema")
-            .fetch_one(&mut *tx)
-            .await?
-            == 0
-        {
-            for statement in ingestion::V1 {
+        let version: i32 =
+            sqlx::query_scalar("SELECT coalesce(max(version), 0) FROM thermopro_schema")
+                .fetch_one(&mut *tx)
+                .await?;
+        for (next, statements) in ingestion::MIGRATIONS.iter().filter(|(v, _)| *v > version) {
+            for statement in *statements {
                 sqlx::query(*statement).execute(&mut *tx).await?;
             }
-            sqlx::query("INSERT INTO thermopro_schema VALUES (1)")
+            sqlx::query("INSERT INTO thermopro_schema VALUES ($1)")
+                .bind(next)
                 .execute(&mut *tx)
                 .await?;
         }
@@ -86,9 +87,9 @@ impl Postgres {
         let mut tx = self.pool.begin().await?;
         for s in samples {
             sqlx::query(
-                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES ($1, $2, $3, $4, $5, $6) \
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES ($1, $2, $3, $4, $5, $6, $7) \
                  ON CONFLICT (sensor, ts) DO UPDATE SET temperature = excluded.temperature, \
-                 humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi",
+                 humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi, co2 = excluded.co2",
             )
             .bind(&s.sensor)
             .bind(s.ts)
@@ -96,6 +97,7 @@ impl Postgres {
             .bind(s.humidity)
             .bind(s.battery.map(i16::from))
             .bind(s.rssi)
+            .bind(s.co2.map(i32::from))
             .execute(&mut *tx)
             .await?;
         }
@@ -108,7 +110,7 @@ impl Postgres {
         let mut added = 0;
         for s in samples {
             added += sqlx::query(
-                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES ($1, $2, $3, $4, $5, $6) \
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES ($1, $2, $3, $4, $5, $6, $7) \
                  ON CONFLICT (sensor, ts) DO NOTHING",
             )
             .bind(&s.sensor)
@@ -117,6 +119,7 @@ impl Postgres {
             .bind(s.humidity)
             .bind(s.battery.map(i16::from))
             .bind(s.rssi)
+            .bind(s.co2.map(i32::from))
             .execute(&mut *tx)
             .await?
             .rows_affected();
@@ -127,7 +130,7 @@ impl Postgres {
 
     pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
         let rows = sqlx::query(
-            "SELECT sensor, ts, temperature, humidity, battery, rssi FROM samples \
+            "SELECT sensor, ts, temperature, humidity, battery, rssi, co2 FROM samples \
              WHERE sensor = $1 AND ts >= $2 ORDER BY ts LIMIT $3",
         )
         .bind(sensor)
@@ -144,6 +147,7 @@ impl Postgres {
                 humidity: r.get(3),
                 battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
                 rssi: r.get(5),
+                co2: r.get::<Option<i32>, _>(6).map(|c| c as u16),
             })
             .collect())
     }
@@ -221,8 +225,9 @@ impl Postgres {
                     humidity: r.get(3),
                     battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
                     rssi: r.get(5),
+                    co2: r.get::<Option<i32>, _>(6).map(|c| c as u16),
                 },
-                seen: r.get::<Option<f64>, _>(6).unwrap_or(0.0),
+                seen: r.get::<Option<f64>, _>(7).unwrap_or(0.0),
             })
             .collect())
     }
@@ -257,6 +262,7 @@ impl Postgres {
                 temperature_min: r.get(2),
                 temperature_max: r.get(3),
                 humidity: r.get(4),
+                co2: r.get(5),
             })
             .collect())
     }
@@ -276,6 +282,7 @@ impl Postgres {
                     .push_bind(s.humidity)
                     .push_bind(s.battery.map(i16::from))
                     .push_bind(s.rssi)
+                    .push_bind(s.co2.map(i32::from))
                     .push_bind(write.source())
                     .push_bind(row.observed_at)
                     .push_bind(write.received_at)

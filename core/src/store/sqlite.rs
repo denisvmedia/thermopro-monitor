@@ -31,15 +31,16 @@ impl Sqlite {
         sqlx::query(ingestion::VERSION_TABLE)
             .execute(&mut *tx)
             .await?;
-        if sqlx::query_scalar::<_, i32>("SELECT coalesce(max(version), 0) FROM thermopro_schema")
-            .fetch_one(&mut *tx)
-            .await?
-            == 0
-        {
-            for statement in ingestion::V1 {
+        let version: i32 =
+            sqlx::query_scalar("SELECT coalesce(max(version), 0) FROM thermopro_schema")
+                .fetch_one(&mut *tx)
+                .await?;
+        for (next, statements) in ingestion::MIGRATIONS.iter().filter(|(v, _)| *v > version) {
+            for statement in *statements {
                 sqlx::query(*statement).execute(&mut *tx).await?;
             }
-            sqlx::query("INSERT INTO thermopro_schema VALUES (1)")
+            sqlx::query("INSERT INTO thermopro_schema VALUES (?)")
+                .bind(next)
                 .execute(&mut *tx)
                 .await?;
         }
@@ -89,9 +90,9 @@ impl Sqlite {
         let mut tx = self.pool.begin().await?;
         for s in samples {
             sqlx::query(
-                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES (?, ?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (sensor, ts) DO UPDATE SET temperature = excluded.temperature, \
-                 humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi",
+                 humidity = excluded.humidity, battery = excluded.battery, rssi = excluded.rssi, co2 = excluded.co2",
             )
             .bind(&s.sensor)
             .bind(s.ts)
@@ -99,6 +100,7 @@ impl Sqlite {
             .bind(s.humidity)
             .bind(s.battery.map(i16::from))
             .bind(s.rssi)
+            .bind(s.co2.map(i32::from))
             .execute(&mut *tx)
             .await?;
         }
@@ -111,7 +113,7 @@ impl Sqlite {
         let mut added = 0;
         for s in samples {
             added += sqlx::query(
-                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi) VALUES (?, ?, ?, ?, ?, ?) \
+                "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, co2) VALUES (?, ?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (sensor, ts) DO NOTHING",
             )
             .bind(&s.sensor)
@@ -120,6 +122,7 @@ impl Sqlite {
             .bind(s.humidity)
             .bind(s.battery.map(i16::from))
             .bind(s.rssi)
+            .bind(s.co2.map(i32::from))
             .execute(&mut *tx)
             .await?
             .rows_affected();
@@ -130,7 +133,7 @@ impl Sqlite {
 
     pub async fn samples(&self, sensor: &str, from: i64, limit: i64) -> Result<Vec<Sample>> {
         let rows = sqlx::query(
-            "SELECT sensor, ts, temperature, humidity, battery, rssi FROM samples \
+            "SELECT sensor, ts, temperature, humidity, battery, rssi, co2 FROM samples \
              WHERE sensor = ? AND ts >= ? ORDER BY ts LIMIT ?",
         )
         .bind(sensor)
@@ -147,6 +150,7 @@ impl Sqlite {
                 humidity: r.get(3),
                 battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
                 rssi: r.get(5),
+                co2: r.get::<Option<i32>, _>(6).map(|c| c as u16),
             })
             .collect())
     }
@@ -224,8 +228,9 @@ impl Sqlite {
                     humidity: r.get(3),
                     battery: r.get::<Option<i16>, _>(4).map(|b| b as u8),
                     rssi: r.get(5),
+                    co2: r.get::<Option<i32>, _>(6).map(|c| c as u16),
                 },
-                seen: r.get::<Option<f64>, _>(6).unwrap_or(0.0),
+                seen: r.get::<Option<f64>, _>(7).unwrap_or(0.0),
             })
             .collect())
     }
@@ -260,6 +265,7 @@ impl Sqlite {
                 temperature_min: r.get(2),
                 temperature_max: r.get(3),
                 humidity: r.get(4),
+                co2: r.get(5),
             })
             .collect())
     }
@@ -279,6 +285,7 @@ impl Sqlite {
                     .push_bind(s.humidity)
                     .push_bind(s.battery.map(i16::from))
                     .push_bind(s.rssi)
+                    .push_bind(s.co2.map(i32::from))
                     .push_bind(write.source())
                     .push_bind(row.observed_at)
                     .push_bind(write.received_at)
@@ -430,5 +437,45 @@ mod tests {
         for _ in 0..2 {
             check_legacy(&Store::open(&url).await.unwrap()).await;
         }
+    }
+
+    #[tokio::test]
+    async fn adds_co2_to_a_database_of_the_version_before() {
+        use super::super::tests::{LEGACY_ROWS, check_legacy};
+        use super::{SCHEMA, SqliteConnectOptions, SqlitePoolOptions, ingestion};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        let version = "INSERT INTO thermopro_schema VALUES (1)";
+        for statement in SCHEMA
+            .iter()
+            .chain(LEGACY_ROWS)
+            .chain(&[ingestion::VERSION_TABLE, version])
+            .chain(ingestion::MIGRATIONS[0].1)
+        {
+            sqlx::query(*statement).execute(&pool).await.unwrap();
+        }
+        let url = format!("sqlite://{}", path.display());
+        for _ in 0..2 {
+            check_legacy(&Store::open(&url).await.unwrap()).await;
+        }
+        // The version before writes to the new table as it did.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO samples (sensor, ts, temperature, humidity, battery, rssi, source, \
+             observed_at, received_at, collector) VALUES ('AC12', 120, 13, 60, 100, -70, 'live', \
+             121, 121, NULL){}",
+            ingestion::PREFER_NEW_LIVE.replace("co2 = excluded.co2,", "")
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
     }
 }

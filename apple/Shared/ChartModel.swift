@@ -23,6 +23,16 @@ struct HistoryData: Decodable, Sendable {
     private(set) var low: [Double?]
     private(set) var high: [Double?]
 
+    /// Carbon dioxide in ppm, from an air monitor.
+    struct CO2: Decodable, Sendable {
+        let values: [Double?]
+        /// The same joined between two readings, to draw the line.
+        let line: [Double?]
+    }
+    private(set) var co2: CO2? = nil
+    var ppm: [Double?] { co2?.values ?? Array(repeating: nil, count: n) }
+    var ppmLine: [Double?] { co2?.line ?? Array(repeating: nil, count: n) }
+
     /// The temperatures on the person's scale.
     func onScale() -> HistoryData {
         var d = self
@@ -107,7 +117,7 @@ struct ChartViewRequest: Sendable {
     let visible: TimeSpan
 }
 
-enum ChartSeries: CaseIterable { case temperature, humidity, water }
+enum ChartSeries: CaseIterable { case temperature, humidity, water, co2 }
 
 /// What a room's chart shows and what the mouse does to it, as the page's
 /// chart (`wireChart` in web/index.html): drag to zoom into a span, scroll

@@ -22,6 +22,8 @@ use crate::{
 pub const BODY_LIMIT: usize = 1024 * 1024;
 pub const RETRY_AGE: i64 = 48 * 3600;
 const FUTURE_SKEW: i64 = 120;
+/// A monitor that was out of range for long can have old records.
+const RECORD_AGE: i64 = 366 * 86_400;
 const RECEIPT_AGE: i64 = RETRY_AGE + 3600;
 const LEASE_SECONDS: i64 = 90;
 const BLE_SECONDS: i64 = 30;
@@ -104,6 +106,9 @@ impl Assignment {
 pub struct Jobs {
     pub assignment: Option<Assignment>,
     pub check_after_seconds: u64,
+    /// Whether the server takes [`Payload::Records`].
+    #[serde(default)]
+    pub accepts_records: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -124,6 +129,10 @@ pub enum Payload {
         sensor: String,
         #[serde(flatten)]
         report: Report,
+    },
+    /// What an air monitor stored by itself, with corrected times.
+    Records {
+        readings: Vec<Reading>,
     },
 }
 
@@ -269,6 +278,8 @@ pub struct Ingestion {
     local_sync: std::sync::atomic::AtomicBool,
     #[cfg(target_os = "macos")]
     local_retries: std::sync::Mutex<HashMap<String, LocalRetry>>,
+    /// Records of air monitors that the store could not take yet.
+    unsaved: std::sync::Mutex<Vec<Reading>>,
     // Both the native app and the server open one owner per main store.
     // Order planning, delivery and forget across concurrent calls.
     order: Mutex<()>,
@@ -293,6 +304,7 @@ impl Ingestion {
             local_sync: false.into(),
             #[cfg(target_os = "macos")]
             local_retries: std::sync::Mutex::default(),
+            unsaved: std::sync::Mutex::default(),
             order: Mutex::new(()),
         })
     }
@@ -539,6 +551,62 @@ impl Ingestion {
         Ok(())
     }
 
+    /// Whether to take the stored records of an air monitor. It gives each
+    /// only once, so none are taken while the store has trouble.
+    #[cfg(any(test, target_os = "linux", target_vendor = "apple"))]
+    pub(crate) fn takes_records(&self) -> bool {
+        self.unsaved.lock().unwrap().is_empty()
+    }
+
+    /// Saves records of an air monitor on the local radio, with those that
+    /// could not be saved before.
+    #[cfg(any(test, target_os = "linux", target_vendor = "apple"))]
+    pub(crate) async fn save_records(&self, records: Vec<Reading>) -> anyhow::Result<u64> {
+        let _guard = self.order.lock().await;
+        let records = {
+            let mut unsaved = self.unsaved.lock().unwrap();
+            unsaved.extend(records);
+            unsaved.clone()
+        };
+        if records.is_empty() {
+            return Ok(0);
+        }
+        let added = self
+            .commit_records(records, None, crate::live::now() as i64)
+            .await?;
+        self.unsaved.lock().unwrap().clear();
+        Ok(added)
+    }
+
+    async fn commit_records(
+        &self,
+        records: Vec<Reading>,
+        receipt: Option<Receipt>,
+        now: i64,
+    ) -> anyhow::Result<u64> {
+        let mut observations = HashMap::new();
+        for reading in records {
+            let forgotten = self.store.forgotten_at(&reading.sensor).await?;
+            if self.live.records(&reading.sensor) && forgotten.is_none_or(|at| reading.seen > at) {
+                let row = observation(reading, self.interval);
+                observations.insert((row.sample.sensor.clone(), row.sample.ts), row);
+            }
+        }
+        let added = self
+            .store
+            .commit_ingestion(Write {
+                observations: observations.into_values().collect(),
+                history: true,
+                received_at: now,
+                receipt,
+                state: None,
+                checkpoint: None,
+            })
+            .await?;
+        self.live.history_rows.fetch_add(added, Ordering::Relaxed);
+        Ok(added)
+    }
+
     #[cfg(target_vendor = "apple")]
     pub(crate) async fn local_history(
         &self,
@@ -741,6 +809,7 @@ impl Ingestion {
         Ok(Jobs {
             assignment,
             check_after_seconds: POLL_SECONDS,
+            accepts_records: true,
         })
     }
 
@@ -857,6 +926,21 @@ impl Ingestion {
                 }
                 Ok(Ack {
                     added_history_rows: 0,
+                })
+            }
+            Payload::Records { readings } => {
+                if readings.is_empty()
+                    || readings.len() > MAX_SENSORS
+                    || readings.iter().any(|r| {
+                        !normalized(&r.sensor)
+                            || !valid_time(r.seen, now, RECORD_AGE)
+                            || !valid_reading(r.temperature, r.humidity)
+                    })
+                {
+                    return Err(Reject::Invalid("invalid stored records"));
+                }
+                Ok(Ack {
+                    added_history_rows: self.commit_records(readings, receipt, now).await?,
                 })
             }
             Payload::History {
@@ -1009,6 +1093,7 @@ fn observation(r: Reading, interval: i64) -> Observation {
             ts: ts - ts.rem_euclid(interval),
             temperature: r.temperature,
             humidity: r.humidity,
+            co2: r.co2,
             battery: r.battery,
             rssi: r.rssi,
         },

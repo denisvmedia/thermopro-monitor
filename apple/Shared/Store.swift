@@ -159,7 +159,8 @@ final class Store {
     }
 
     /// The weather service that the person chose and the coordinates of home
-    /// as they wrote them. Empty: the app asks no service.
+    /// as they wrote them. Empty: the app asks no service, and shows the
+    /// weather of its server if that one has a service.
     private(set) var weatherURL = UserDefaults.standard.string(forKey: "weatherURL") ?? ""
     private(set) var weatherHome = UserDefaults.standard.string(forKey: "weatherHome") ?? ""
 
@@ -167,7 +168,7 @@ final class Store {
         (weatherURL, weatherHome) = (url, home)
         UserDefaults.standard.set(url, forKey: "weatherURL")
         UserDefaults.standard.set(home, forKey: "weatherHome")
-        if let monitor, source == .local, !demo { askWeather(monitor) }
+        if let monitor, !demo { askWeather(monitor) }
         refresh()
     }
 
@@ -660,8 +661,8 @@ final class Store {
                     if self.source == .local, !self.demo {
                         m.setThermometerClockUpdates(enabled: self.syncThermometerClocks)
                         self.readAirMonitors(m)
-                        self.askWeather(m)
                     }
+                    if !self.demo { self.askWeather(m) }
                     self.monitor = m
                     self.opened = Date()
                     // A sign-in from before: WebKit keeps its cookies.

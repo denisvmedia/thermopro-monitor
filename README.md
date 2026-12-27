@@ -151,12 +151,13 @@ After that the app stays in the menu bar; opening it again from Finder or
 Spotlight shows its window.
 
 - The app records while it runs. You can turn on **Open at login** in the
-  welcome window or later under **Settings → Startup**. Open Settings from
+  welcome window or later under **Settings → General**. Open Settings from
   the HeatPlan menu bar panel or press Command-Comma while its window is open.
   Keep the Mac awake and in range of the thermometers. See
   [recovery for supported thermometers](#missed-time).
 - Without a config file, every thermometer gets a square of its own. Draw
-  the plan with **Edit plan** (below), or load a `config.json` in Settings.
+  the plan with **Edit plan** (below), or load a `config.json` in Settings,
+  **Thermometers**.
 - **Reset everything…** in Settings, Advanced deletes the plan, the names and
   all settings, and the recorded history if you ask for it. The app then
   starts again as new.
@@ -174,11 +175,10 @@ of the full version. The
 history, the plan and the names then come from the server, and nothing is
 kept on this Mac. The server records also while the Mac sleeps.
 
-Open Settings (Command-comma), **Advanced**, which is closed until you need
-it. Choose **Server**, type its address, such as `http://climate:8080`, and
-press **Connect**. The app keeps the address only if a thermopro-monitor
-answers there with everything the app needs. If not, it says what is wrong
-and goes on as before.
+Open Settings (Command-comma), **Advanced**. Choose **Server**, type its
+address, such as `http://climate:8080`, and press **Connect**. The app keeps
+the address only if a thermopro-monitor answers there with everything the app
+needs. If not, it says what is wrong and goes on as before.
 
 #### Set up a server
 
@@ -201,7 +201,7 @@ The Mac App Store and the direct download have the same app.
 ### Menu bar
 
 The icon shows the inside average or one thermometer, with its temperature,
-its humidity or both (Settings, **Menu bar**). With an air monitor there is a
+its humidity or both (Settings, **Menu Bar**). With an air monitor there is a
 CO₂ switch too; for a thermometer it shows the CO₂ of an air monitor in the
 same room. With all of them turned off, only the icon stays. A click opens a
 panel with the summary tiles, the most important tip and the plan. A click on a
@@ -377,7 +377,8 @@ number.
 - **Server or collector**: `--temtop 9012`, repeated or separated by commas
   for several monitors. The option belongs on the host with the Bluetooth
   adapter. A monitor in range that is not chosen is named once in the log.
-- **Mac, iPhone and iPad**: Settings, **Air monitors** lists the ones in range.
+- **Mac, iPhone and iPad**: **Air monitors** in Settings lists the ones in
+  range. On a Mac it is in the **Thermometers** tab.
   The Android app shows CO₂ from a server and does not read monitors itself.
 - Place the monitor in a room like any thermometer. If the room has several
   devices, the panel on the web page lets you choose between them.

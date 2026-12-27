@@ -60,45 +60,42 @@ internal fun WeatherSettings(
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Weather", style = MaterialTheme.typography.titleSmall)
-        if (fromServer) {
-            Text("The server asks the weather service. Its address is in the server’s config file.",
-                style = MaterialTheme.typography.bodySmall)
-        } else {
-            var url by rememberSaveable(choice.url) { mutableStateOf(choice.url) }
-            var home by rememberSaveable(choice.home) { mutableStateOf(choice.home) }
-            val on = choice.url.isNotEmpty()
-            Text("With a weather service HeatPlan shows how it is outside and what to wear. It works without a thermometer too.",
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = url, onValueChange = { url = it }, label = { Text("Service address") },
-                placeholder = { Text("https://") }, singleLine = true, enabled = !choice.checking,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
-            OutlinedTextField(
-                value = home, onValueChange = { home = it }, label = { Text("Coordinates of home") },
-                placeholder = { Text("59.91, 10.75") }, singleLine = true, enabled = !choice.checking,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // The person reads it before the button that confirms it.
-            if (url.isNotBlank()) Text(notice(url),
-                Modifier.fillMaxWidth().border(1.dp, Color(0xffffb020), RoundedCornerShape(12.dp)).padding(12.dp),
-                style = MaterialTheme.typography.bodyMedium)
-            choice.error?.let {
-                Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (on && url == choice.url && home == choice.home) {
-                    Text("On", color = MaterialTheme.colorScheme.secondary)
-                } else {
-                    Button(onClick = { turnOn(url.trim(), home.trim()) },
-                        enabled = !choice.checking && url.isNotBlank() && home.isNotBlank()) {
-                        Text(if (choice.checking) "Asking the service…" else "Confirm and turn on")
-                    }
+        var url by rememberSaveable(choice.url) { mutableStateOf(choice.url) }
+        var home by rememberSaveable(choice.home) { mutableStateOf(choice.home) }
+        val on = choice.url.isNotEmpty()
+        Text("With a weather service HeatPlan shows how it is outside and what to wear. " +
+            // The config file of a server has an address of its own.
+            if (fromServer) "An address here works on this device. For the web page and all devices, add it to the config file of your server."
+            else "It works without a thermometer too.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = url, onValueChange = { url = it }, label = { Text("Service address") },
+            placeholder = { Text("https://") }, singleLine = true, enabled = !choice.checking,
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(
+            value = home, onValueChange = { home = it }, label = { Text("Coordinates of home") },
+            placeholder = { Text("59.91, 10.75") }, singleLine = true, enabled = !choice.checking,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // The person reads it before the button that confirms it.
+        if (url.isNotBlank()) Text(notice(url),
+            Modifier.fillMaxWidth().border(1.dp, Color(0xffffb020), RoundedCornerShape(12.dp)).padding(12.dp),
+            style = MaterialTheme.typography.bodyMedium)
+        choice.error?.let {
+            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (on && url == choice.url && home == choice.home) {
+                Text("On", color = MaterialTheme.colorScheme.secondary)
+            } else {
+                Button(onClick = { turnOn(url.trim(), home.trim()) },
+                    enabled = !choice.checking && url.isNotBlank() && home.isNotBlank()) {
+                    Text(if (choice.checking) "Asking the service…" else "Confirm and turn on")
                 }
-                if (on) TextButton(onClick = turnOff, enabled = !choice.checking) { Text("Turn off") }
             }
+            if (on) TextButton(onClick = turnOff, enabled = !choice.checking) { Text("Turn off") }
         }
         TextButton(onClick = { runCatching { uriHandler.openUri(WEATHER_GUIDE) } }) { Text("How to choose a service") }
     }

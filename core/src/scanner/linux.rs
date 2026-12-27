@@ -87,6 +87,7 @@ async fn run_radios(
             recovery: recovery_socket.clone().map(|socket| ControllerRecovery {
                 socket,
                 ready: None,
+                failed: false,
             }),
         };
         running.spawn(radio.run());
@@ -237,10 +238,19 @@ enum Work {
 struct ControllerRecovery {
     socket: PathBuf,
     ready: Option<Assignment>,
+    /// The last reset failed. The controller may hear nothing after the
+    /// connection before it, and then no read comes to reset it again.
+    failed: bool,
 }
 
 impl ControllerRecovery {
-    async fn reset(&self) -> anyhow::Result<()> {
+    async fn reset(&mut self) -> anyhow::Result<()> {
+        let result = self.ask().await;
+        self.failed = result.is_err();
+        result
+    }
+
+    async fn ask(&self) -> anyhow::Result<()> {
         timeout(Duration::from_secs(8), async {
             let mut socket = UnixStream::connect(&self.socket).await?;
             socket.write_all(b"reset\n").await?;
@@ -319,8 +329,19 @@ impl Radio {
                         evict(&adapter, &device).await;
                     }
                     if self.health.stalled(now) {
-                        tracing::warn!("no recent thermometer advertisements on {}; restarting discovery", adapter.name());
                         self.health.yielded(now);
+                        if self.recovery.as_ref().is_some_and(|state| state.failed) {
+                            tracing::warn!("no recent thermometer advertisements on {} after a failed controller recovery; trying it again", adapter.name());
+                            drop(events);
+                            self.pause();
+                            if let Some(recovery) = &mut self.recovery
+                                && let Err(error) = recovery.reset().await
+                            {
+                                tracing::warn!("controller recovery failed: {error:#}");
+                            }
+                            return Ok(());
+                        }
+                        tracing::warn!("no recent thermometer advertisements on {}; restarting discovery", adapter.name());
                         return Ok(());
                     }
                     if !connects {
@@ -580,7 +601,7 @@ impl Radio {
                     let read = !matches!(report, Report::Failed);
                     self.shared.radios.connected(self.index, &sensor, read);
                     collector.finish(job, report).await;
-                    if let Some(recovery) = &self.recovery {
+                    if let Some(recovery) = &mut self.recovery {
                         if let Err(error) = recovery.reset().await {
                             tracing::warn!("controller recovery failed: {error:#}");
                             self.health.yielded(Instant::now());
@@ -629,7 +650,7 @@ impl Radio {
                 due = self.next_monitor(schedule, in_range, Instant::now() + ASK_TOGETHER);
             }
         }
-        if let Some(recovery) = &self.recovery {
+        if let Some(recovery) = &mut self.recovery {
             if let Err(error) = recovery.reset().await {
                 tracing::warn!("controller recovery failed: {error:#}");
                 self.health.yielded(Instant::now());
@@ -909,5 +930,52 @@ async fn transfer(device: &Device, count: i64, set_clock: bool) -> anyhow::Resul
         if answer.push(&piece) {
             return Ok((answer.records().context("a damaged answer")?, asked));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::UnixListener;
+
+    #[tokio::test]
+    async fn remembers_a_failed_reset_until_one_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("recovery.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        // The host helper: it fails once, then resets.
+        let helper = tokio::spawn(async move {
+            for reply in [b"no\n", b"ok\n"] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = [0; 6];
+                stream.read_exact(&mut request).await.unwrap();
+                assert_eq!(&request, b"reset\n");
+                stream.write_all(reply).await.unwrap();
+            }
+        });
+        let mut recovery = ControllerRecovery {
+            socket,
+            ready: None,
+            failed: false,
+        };
+
+        assert!(recovery.reset().await.is_err());
+        assert!(recovery.failed);
+        recovery.reset().await.unwrap();
+        assert!(!recovery.failed);
+        helper.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_missing_helper_counts_as_a_failed_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut recovery = ControllerRecovery {
+            socket: dir.path().join("recovery.sock"),
+            ready: None,
+            failed: false,
+        };
+
+        assert!(recovery.reset().await.is_err());
+        assert!(recovery.failed);
     }
 }

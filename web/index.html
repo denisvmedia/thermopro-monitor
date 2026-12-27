@@ -220,6 +220,7 @@
   @media (max-width: 560px) { .fnd { grid-template-columns: 46px 1fr; } .fnd .act { grid-column: 1 / -1; } .fnd .act input { flex: 1; width: auto; } }
   .unsaved { border: 0; border-radius: 999px; background: var(--warn); color: #1b1404; font-size: 12px; font-weight: 650; padding: 4px 10px; cursor: pointer; white-space: nowrap; margin-right: auto; }
   .unsaved[hidden] { display: none; }
+  #layoutNote { margin: 8px 0 0; font-size: 13px; color: var(--warn); } #layoutNote code { font: 12px ui-monospace, monospace; }
   #layoutOut { display: none; width: 100%; height: 84px; margin-top: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font: 12px ui-monospace, monospace; padding: 8px; }
   .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
   .legend .bar { flex: 1; height: 8px; border-radius: 4px; }
@@ -447,6 +448,7 @@
       </div>
       <div class="devlist" id="devlist" aria-label="Devices"></div>
     </div>
+    <p id="layoutNote" role="status" hidden>This copy has no weather service, because its section says where your home is. Keep <code>"weather"</code> in your config file when you paste the copy.</p>
     <textarea id="layoutOut" readonly aria-label="Config"></textarea>
     <div class="viewtools" role="group" aria-label="Plan view">
       <button class="btn" id="planout" aria-label="Zoom out" disabled>−</button>
@@ -2069,7 +2071,7 @@ function setupEditing() {
     if (on) closeHistoryView();
     $(".map").classList.toggle("editing", on);
     $("#edit").setAttribute("aria-pressed", String(on));
-    if (!on) $("#layoutOut").style.display = "none";
+    if (!on) { $("#layoutOut").style.display = "none"; $("#layoutNote").hidden = true; }
     // Without a plan there is nothing to place yet: start with the rooms.
     setMode(on && !basePlan() ? "rooms" : "place");
   };
@@ -2109,6 +2111,8 @@ function setupEditing() {
   $("#copy").addEventListener("click", async (e) => {
     const text = JSON.stringify(exportConfig(), null, 2), out = $("#layoutOut");
     out.value = text; out.style.display = "block"; out.select();
+    // The server does not give out its weather section (/api/config).
+    $("#layoutNote").hidden = !state.sky?.enabled;
     state.copied = localStorage.getItem("layout");
     updateUnsaved();
     try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select and copy below"; }

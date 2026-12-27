@@ -120,6 +120,7 @@ private struct ThermometerSettings: View {
 
 private struct MenuBarSettings: View {
     @Environment(Store.self) private var store
+    @AppStorage("panelStart") private var start = PanelStart.plan
 
     var body: some View {
         @Bindable var store = store
@@ -140,6 +141,14 @@ private struct MenuBarSettings: View {
                 Text("Only the icon is in the menu bar.").font(.caption).foregroundStyle(.secondary)
             } else if store.menuCO2, store.live != nil, store.menuSensorCO2 == nil {
                 Text("No air monitor measures CO₂ here.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        Section("Panel") {
+            Picker("Opens with", selection: $start) {
+                ForEach(PanelStart.allCases) { Text($0.title).tag($0) }
+            }
+            if store.live != nil, store.advice?.outdoor == nil {
+                Text("What to wear needs a weather service. Without one the panel shows the floor plan.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

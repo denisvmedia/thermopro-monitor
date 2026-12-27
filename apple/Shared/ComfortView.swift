@@ -275,19 +275,29 @@ struct FactorRow: View {
     }
 }
 
-/// A girl and a boy dressed for the weather. The advice below it says the
-/// same, so a screen reader leaves it out.
+/// The picture in a box of its own, above the advice.
 struct FigureView: View {
+    let name: String
+
+    var body: some View {
+        FigurePicture(name: name).frame(width: 150)
+            .padding(EdgeInsets(top: 10, leading: 10, bottom: 8, trailing: 10))
+            .frame(maxWidth: .infinity)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// A girl and a boy dressed for the weather. The advice next to it says the
+/// same, so a screen reader leaves it out.
+struct FigurePicture: View {
     let name: String
     /// The last one: the card is drawn again with every reading.
     @MainActor private static var last: (name: String, picture: CGImage)?
 
     var body: some View {
         if let picture {
-            Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(width: 150)
-                .padding(EdgeInsets(top: 10, leading: 10, bottom: 8, trailing: 10))
-                .frame(maxWidth: .infinity)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // As high as its width asks for, also where the height is short.
+            Image(decorative: picture, scale: 1).resizable().scaledToFit().fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
         }
     }

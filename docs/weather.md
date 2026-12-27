@@ -30,7 +30,8 @@ and all apps that read this server then show the weather.
 ```
 
 The server does not give out the address or the coordinates. Its page and its
-API have only the forecast.
+API have only the forecast. **Copy config** on the page leaves this section out
+too, so keep it when you paste a new plan into the file.
 
 > By adding the address of a service you confirm that you have the right to use
 > it and that you agree to its terms. HeatPlan does not provide the service.

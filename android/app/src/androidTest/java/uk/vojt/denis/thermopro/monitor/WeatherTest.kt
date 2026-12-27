@@ -51,13 +51,16 @@ class WeatherTest {
         compose.onNode(hasText("Outside, cold") and hasClickAction()).assertDoesNotExist()
     }
 
-    /** The notice about the service comes before the button that confirms it. */
+    /**
+     * The notice about the service comes before the button that confirms it. With a server there are the
+     * same fields.
+     */
     @Test
     fun weatherNeedsAnAddressAPlaceAndAConfirmation() {
         val chosen = mutableListOf<Pair<String, String>>()
         compose.setContent {
             MaterialTheme {
-                WeatherSettings(WeatherChoice(), false, { "Confirm the terms of $it" },
+                WeatherSettings(WeatherChoice(), true, { "Confirm the terms of $it" },
                     { url, home -> chosen += url to home }, {})
             }
         }

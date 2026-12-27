@@ -20,7 +20,8 @@ enum Pictures {
 /// Shows the window or the menu bar panel for a screenshot:
 /// `-snapshot <any> -snapshotScreen window` (or `popover`, `editor` for
 /// the floor plan editor, `chart` for a room's history, `tips` for the tips of
-/// the home, `settings`, `full` for the purchase, or `welcome`) opens it once
+/// the home, `settings`, there with `-settingsTab weather` or another tab,
+/// `full` for the purchase, or `welcome`) opens it once
 /// the scene is ready and prints `window <number>` for `screencapture -l`, or
 /// `region x,y,w,h` for `screencapture -R`. A
 /// picture the app took of itself would leave out the system's materials

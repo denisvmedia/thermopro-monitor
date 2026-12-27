@@ -14,8 +14,12 @@ coordinates of your home, such as `59.91, 10.75`. A map app can copy them.
 HeatPlan asks the service once and keeps the address only if it understands the
 answer. **Turn off** removes both.
 
+An app that reads a server can have an address too. It then asks the service
+itself, and the address works only on that device. Without one the app shows the
+weather of the server.
+
 **On a server:** add this to the config file and restart the server. The page
-and the apps that read this server then show the weather.
+and all apps that read this server then show the weather.
 
 ```json
 "weather": {

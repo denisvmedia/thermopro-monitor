@@ -20,7 +20,7 @@ use thermopro_core::service::{Options, Service, Span};
 use thermopro_core::view::{
     self, AcAnswer, ConfigAnswer, Input, SensorsAnswer, TimelineAnswer, ViewIn,
 };
-use thermopro_core::weather;
+use thermopro_core::weather::{self, Weather, WeatherAnswer};
 
 mod plan_editor;
 pub use plan_editor::PlanEditor;
@@ -56,6 +56,8 @@ enum Source {
         base: String,
         client: reqwest::Client,
         controls: reqwest::Client,
+        /// The service that this device asks itself, see `set_weather`.
+        weather: Arc<Weather>,
     },
 }
 
@@ -285,14 +287,16 @@ impl Monitor {
 
     /// The weather service that the person chose, and the coordinates of home
     /// as they wrote them. An empty address turns the weather off. With a
-    /// server its config says this.
+    /// server this device asks the service, and an empty address leaves the
+    /// weather that the server has.
     pub fn set_weather(&self, url: String, home: String) -> Result<(), MonitorError> {
-        if let Source::Local(svc) = &self.source {
-            let place = match url.trim() {
-                "" => None,
-                _ => Some(weather_place(&url, &home)?),
-            };
-            svc.weather.set(place);
+        let place = match url.trim() {
+            "" => None,
+            _ => Some(weather_place(&url, &home)?),
+        };
+        match &self.source {
+            Source::Local(svc) => svc.weather.set(place),
+            Source::Server { weather, .. } => weather.set(place),
         }
         Ok(())
     }
@@ -537,6 +541,7 @@ impl Monitor {
                 base,
                 client,
                 controls,
+                weather: Weather::new(None),
             },
             app_scanner: false,
             session: Mutex::new(None),
@@ -1091,6 +1096,19 @@ impl Monitor {
         Ok(timeline)
     }
 
+    /// The forecast of the service that this device asks, or else what the
+    /// server has. Servers of older versions have none.
+    async fn weather(&self) -> Option<WeatherAnswer> {
+        if let Source::Server { weather, .. } = &self.source {
+            let own = weather.answer();
+            if own.enabled {
+                return Some(own);
+            }
+        }
+        let answer = self.get("/api/weather").await.ok()?;
+        serde_json::from_value(answer).ok()
+    }
+
     async fn build(
         &self,
         view: ViewIn,
@@ -1110,11 +1128,7 @@ impl Monitor {
                 .transpose()?
                 .filter(|a| a.enabled),
             history: None,
-            // Servers of older versions do not have it.
-            weather: match self.get("/api/weather").await {
-                Ok(v) => serde_json::from_value(v).ok(),
-                Err(_) => None,
-            },
+            weather: self.weather().await,
             view,
         };
         let all = extra
@@ -1206,6 +1220,22 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(!timeline.sensors.contains_key("A1B2"));
+    }
+
+    #[test]
+    fn with_a_server_the_own_weather_service_goes_first() {
+        // Nothing answers there, neither as the server nor as the service.
+        let nowhere = || "http://127.0.0.1:1".to_string();
+        let monitor = Monitor::server(nowhere()).unwrap();
+        let enabled = || monitor.rt.block_on(monitor.weather()).map(|w| w.enabled);
+        assert_eq!(enabled(), None);
+        monitor
+            .set_weather(nowhere(), "59.91, 10.75".into())
+            .unwrap();
+        assert_eq!(enabled(), Some(true));
+        assert!(monitor.set_weather(nowhere(), "home".into()).is_err());
+        monitor.set_weather(String::new(), String::new()).unwrap();
+        assert_eq!(enabled(), None);
     }
 
     #[test]

@@ -62,22 +62,27 @@ struct WeatherSettings: View {
 
     var body: some View {
         Group {
-            if store.source == .server {
-                Text("The server asks the weather service. Its address is in the server's config file.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                fields
-            }
+            fields
             Link("How to choose a service", destination: WeatherChoice.guide)
         }
         .onAppear { choice.load(store) }
         .onDisappear { choice.stop() }
     }
 
+    /// The page and the other devices of a server do not get an address from
+    /// here: the config file of the server has its own.
+    private var purpose: String {
+        let what = "With a weather service HeatPlan shows how it is outside and what to wear."
+        guard store.source == .server else { return "\(what) It works without a thermometer too." }
+        if store.weatherURL.isEmpty, store.live?.outdoor != nil {
+            return "\(what) Your server has one already. An address here replaces it on \(Platform.device)."
+        }
+        return "\(what) An address here works on \(Platform.device). For the web page and all devices, add it to the config file of your server."
+    }
+
     @ViewBuilder private var fields: some View {
         @Bindable var choice = choice
-        Text("With a weather service HeatPlan shows how it is outside and what to wear. It works without a thermometer too.")
-            .font(.caption).foregroundStyle(.secondary)
+        Text(purpose).font(.caption).foregroundStyle(.secondary)
         TextField("Service address", text: $choice.url, prompt: Text("https://"))
             #if os(iOS)
             .keyboardType(.URL)
@@ -121,7 +126,9 @@ struct WeatherSettings: View {
                 }
             }
         }
+        #if os(iOS)
         // Two buttons in a row of a form on a phone are one otherwise.
         .buttonStyle(.borderless)
+        #endif
     }
 }

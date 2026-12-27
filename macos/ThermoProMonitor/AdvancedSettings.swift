@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// The part of Settings most people never need, closed until asked for:
-/// reading a thermopro-monitor server instead of this Mac's Bluetooth. An
-/// address is kept only after the server has passed a check.
+/// The part of Settings most people never need: reading a thermopro-monitor
+/// server instead of this Mac's Bluetooth, and starting over. An address is
+/// kept only after the server has passed a check.
 struct AdvancedSettings: View {
     @Environment(Store.self) private var store
-    @State private var open = false
     @State private var choice = Source.local
     @State private var server = ServerChoice()
     @State private var resetting = false
@@ -14,38 +13,24 @@ struct AdvancedSettings: View {
 
     var body: some View {
         Section {
-            DisclosureGroup(isExpanded: $open) {
-                Picker("Readings from", selection: $choice) {
-                    ForEach(Source.allCases) { Text($0.title).tag($0) }
+            Picker("Readings from", selection: $choice) {
+                ForEach(Source.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.radioGroup)
+            if choice == .server {
+                if store.full {
+                    address
+                } else {
+                    LabeledContent("Reading a server is a part of the full version.") { FullVersionButton("Full version…") }
                 }
-                .pickerStyle(.radioGroup)
-                if choice == .server {
-                    if store.full {
-                        address
-                    } else {
-                        LabeledContent("Reading a server is a part of the full version.") { FullVersionButton("Full version…") }
-                    }
-                }
-                LabeledContent("Start over") {
-                    Button("Reset everything…", role: .destructive) { resetting = true }
-                }
-            } label: {
-                // The whole line opens it: the arrow alone is a small target.
-                Text("Advanced")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { withAnimation { open.toggle() } }
             }
         }
         .onAppear {
             choice = store.source
             server.url = store.serverURL
-            // Open when a server is in use, so it is clear where the
-            // readings come from.
-            open = store.source == .server
             // `-snapshotServer <address>`: types it and presses Connect.
             if Screenshots.kind == "settings", let typed = UserDefaults.standard.string(forKey: "snapshotServer") {
-                (open, choice) = (true, .server)
+                choice = .server
                 server.url = typed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { server.connect(store) }
             }
@@ -56,6 +41,11 @@ struct AdvancedSettings: View {
             server.stop()
             server.clearProblem()
             if choice == .local { store.useBluetooth() }
+        }
+        Section {
+            LabeledContent("Start over") {
+                Button("Reset everything…", role: .destructive) { resetting = true }
+            }
         }
     }
 

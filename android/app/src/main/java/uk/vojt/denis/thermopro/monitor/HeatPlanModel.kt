@@ -407,7 +407,10 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
         changeSource(DataSource.Server) {
             val url = serverAddress(address, allowLocalHttp)
             val checked = if (validate) checkServer(url).url else url
-            Monitor.server(checked) to checked
+            val next = Monitor.server(checked)
+            val weather = WeatherChoice.read(preferences)
+            runCatching { next.setWeather(weather.url, weather.home) }
+            next to checked
         }
 
     private fun changeSource(
@@ -618,7 +621,7 @@ internal class HeatPlanModel(application: Application, private val saved: SavedS
                     if (url.isNotEmpty()) checkWeather(url, home)
                     nativeLock.withLock {
                         WeatherChoice(url, home).write(preferences)
-                        bluetooth.monitor?.setWeather(url, home)
+                        if (state.value.source != DataSource.Demo) monitor?.setWeather(url, home)
                     }
                 }
                 weatherUpdates.value = WeatherChoice(url, home)

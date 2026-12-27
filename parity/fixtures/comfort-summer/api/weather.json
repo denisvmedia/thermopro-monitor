@@ -462,6 +462,7 @@
         "warm": false
       }
     ],
+    "figure": "warm-umbrella-sunglasses",
     "note": "Your sensor outside shows 32°, the forecast 25°. This uses the forecast: a closed balcony or the sun makes a difference.",
     "credit": {
       "text": "Based on data from MET Norway",

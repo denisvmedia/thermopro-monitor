@@ -1912,6 +1912,7 @@
     "warm": true
    }
   ],
+  "figure": "cool",
   "note": "The temperature is from the forecast.",
   "credit": {
    "text": "Based on data from MET Norway",

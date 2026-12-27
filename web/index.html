@@ -92,6 +92,7 @@
   .tipli.get { background: none; border: 1px dashed var(--line); } .tipli.get .ti { background: none; color: var(--muted); }
   .tipli b { display: block; font-size: 14px; font-weight: 650; color: var(--ink); } .tipli span { font-size: 12.5px; color: var(--muted); display: block; }
   .tipli .now { display: inline; color: var(--bad); font-weight: 700; margin-left: 6px; font-size: 12px; }
+  .ccard .figure { display: grid; place-items: center; background: var(--panel2); border-radius: 12px; padding: 10px 10px 8px; } .ccard .figure img { display: block; height: auto; }
   .ccard .src { font-size: 12px; color: var(--muted); margin: 10px 0 0; } .ccard .src a { color: inherit; }
   .tipli .where { color: var(--ink); font-weight: 600; }
   .cbar { display: grid; gap: 8px; }
@@ -1161,7 +1162,7 @@ function drawCard(place) {
     const link = (href, text) => /^https?:/.test(href) ? `<a href="${esc(href)}" target="_blank" rel="noreferrer">${esc(text)}</a>` : esc(text);
     box.innerHTML = `<div class="chead">${bigFace(o)}<div><h3>Outside</h3><p class="${o.level}">${esc(o.title)}</p></div>${x}</div>` +
       o.factors.map(factorHTML).join("") +
-      (o.wear.length ? `<h4>What to wear</h4>` + o.wear.map((t) => tipHTML(t, false, "careful")).join("") : "") +
+      (o.wear.length ? `<h4>What to wear</h4>` + (/^[a-z-]+$/.test(o.figure ?? "") ? `<div class="figure"><img src="figures/${o.figure}.webp" alt="" width="150" onerror="this.parentNode.remove()"></div>` : "") + o.wear.map((t) => tipHTML(t, false, "careful")).join("") : "") +
       `<p class="src">${esc(o.note)}</p>` +
       (o.credit ? `<p class="src">${link(o.credit.link, o.credit.text)} (${link(o.credit.license_link, o.credit.license)})</p>` : "");
     anchor = $("#outdoor");

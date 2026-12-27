@@ -199,6 +199,7 @@ struct ComfortDetails: View {
                     ForEach(outdoor.factors) { FactorRow(factor: $0) }
                     if !outdoor.wear.isEmpty {
                         heading("What to wear")
+                        if let figure = outdoor.figure { FigureView(name: figure) }
                         ForEach(outdoor.wear) { TipRow(tip: $0, word: "careful") }
                     }
                     Text(outdoor.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -270,6 +271,31 @@ struct FactorRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(factor.name)
         .accessibilityValue("\(factor.value), \(factor.feel)")
+    }
+}
+
+/// A girl and a boy dressed for the weather. The advice below it says the
+/// same, so a screen reader leaves it out.
+struct FigureView: View {
+    let name: String
+    /// The last one: the card is drawn again with every reading.
+    @MainActor private static var last: (name: String, picture: PlatformImage)?
+
+    var body: some View {
+        if let picture {
+            Image(platform: picture).resizable().scaledToFit().frame(width: 150)
+                .padding(EdgeInsets(top: 10, leading: 10, bottom: 8, trailing: 10))
+                .frame(maxWidth: .infinity)
+                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var picture: PlatformImage? {
+        if let last = Self.last, last.name == name { return last.picture }
+        guard let picture = figurePicture(name: name).flatMap({ PlatformImage(data: $0) }) else { return nil }
+        Self.last = (name, picture)
+        return picture
     }
 }
 

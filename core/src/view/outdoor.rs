@@ -19,6 +19,10 @@ pub struct Outdoor {
     /// What it feels like, wind, rain and sun, always in this order.
     pub factors: Vec<Factor>,
     pub wear: Vec<Tip>,
+    /// The picture of a girl and a boy dressed like this, see
+    /// [`clothes::figure`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub figure: Option<String>,
     /// Where the temperature is from, or why there is no forecast.
     pub note: String,
     pub credit: Option<Credit>,
@@ -69,6 +73,7 @@ impl Model<'_> {
                 value: "–".into(),
                 factors: Vec::new(),
                 wear: Vec::new(),
+                figure: None,
                 note: weather
                     .error
                     .clone()
@@ -124,6 +129,7 @@ impl Model<'_> {
             title,
             value: self.degrees_text(Some(moments[0].temperature), 1),
             factors,
+            figure: clothes::figure(&wear),
             wear: wear
                 .into_iter()
                 .map(|w| Tip {
@@ -316,6 +322,7 @@ mod tests {
         // Rain at five, and it is two now.
         assert_eq!(near.wear[1].title, "A raincoat".to_string());
         assert!(near.wear[1].text.starts_with("Rain in about 3 hours"));
+        assert_eq!(near.figure.as_deref(), Some("cold"));
     }
 
     #[test]

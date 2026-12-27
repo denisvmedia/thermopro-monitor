@@ -1,7 +1,9 @@
 package uk.vojt.denis.thermopro.monitor
 
+import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,10 +38,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.thermopro_ffi.figurePicture
 
 // How each room feels, as web/index.html draws it (faceSVG, drawComfort, drawCard). The shared core
 // decides everything; this only draws it.
@@ -278,6 +285,7 @@ private fun Outdoor(outdoor: JSONObject?) {
     val wear = outdoor.list("wear")
     if (wear.isNotEmpty()) {
         Heading("What to wear")
+        Figure(outdoor.optString("figure"))
         wear.forEach { Advice(it, word = "careful") }
     }
     Text(outdoor.optString("note"), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -288,6 +296,21 @@ private fun Outdoor(outdoor: JSONObject?) {
             Source(it.optString("text"), it.optString("link"))
             Source(it.optString("license"), it.optString("license_link"))
         }
+    }
+}
+
+/** A girl and a boy dressed for the weather. The advice below it says the same, so TalkBack leaves it out. */
+@Composable
+private fun Figure(name: String) {
+    val picture = remember(name) {
+        runCatching { figurePicture(name)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()?.asImageBitmap()
+    } ?: return
+    Box(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
+            .padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(picture, contentDescription = null, modifier = Modifier.width(150.dp), contentScale = ContentScale.FillWidth)
     }
 }
 

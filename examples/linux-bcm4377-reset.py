@@ -44,8 +44,20 @@ def controller():
     return device
 
 
+def stop_daemon():
+    # A D-Bus call to BlueZ, from an audio session manager for one, can start
+    # bluetoothd again while it stops, and systemd then cancels the stop. The
+    # reset also works with the daemon running, so go on without it.
+    try:
+        command("systemctl", "stop", "bluetooth.service")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f"Resetting without stopping bluetooth.service: {error}", file=sys.stderr)
+
+
 def power_on(deadline):
-    command("systemctl", "start", "bluetooth.service")
+    # Under memory pressure the start can take longer than one command may.
+    # Queue it, and wait below until the controller is powered.
+    command("systemctl", "start", "--no-block", "bluetooth.service")
     while (remaining := deadline - time.monotonic()) > 0:
         try:
             status = command("bluetoothctl", "show", timeout=min(remaining, 0.8))
@@ -66,7 +78,7 @@ def reset():
     device = controller()
     identifier = device.name + "\n"
     try:
-        command("systemctl", "stop", "bluetooth.service")
+        stop_daemon()
         (DRIVER / "unbind").write_text(identifier)
         (device / "reset").write_text("1\n")
     finally:

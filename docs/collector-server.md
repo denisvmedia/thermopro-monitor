@@ -109,6 +109,14 @@ thermometers must be fresh before either the preparation or the history
 connection starts. The oldest of those readings limits the duration of the
 connection so the scanner can return to live discovery sooner.
 
+A reset can fail: on a busy host `systemctl` may be slow, and an audio
+session manager such as WirePlumber may start bluetoothd again over D-Bus
+while the helper stops it. The helper then resets the controller anyway,
+with bluetoothd running. If a reset still fails, the controller may hear
+nothing after the connection, and no read comes to reset it. So when no
+thermometer has been heard for 45 seconds after a failed reset, the collector
+asks for a reset again.
+
 The helper refuses to work with a second Bluetooth adapter in the host, because
 the reset stops Bluetooth for both. It is not needed then: let the second one
 make the connections with `--connect-adapter` and leave out

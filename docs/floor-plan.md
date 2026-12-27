@@ -71,7 +71,9 @@ https://github.com/user-attachments/assets/bcb348a2-39e0-41d8-a287-27151165be64
 
    ![Editing devices: find a sensor from its row, rename it, drag devices, take one off the plan and put it back](screenshots/edit-devices.gif)
 7. Press **Copy config**. You get the whole config file, with the rooms and
-   every position. Replace your file with it and restart the service.
+   every position. Replace your file with it and restart the service. With a
+   [weather service](weather.md), keep the `weather` section of your file: the
+   copy does not have it, because it says where your home is.
    The Mac app over Bluetooth has a plan editor of its own, with the same
    rooms, outer walls, thermometers and picture to trace; see
    [The floor plan in the app](../README.md#the-floor-plan-in-the-app).

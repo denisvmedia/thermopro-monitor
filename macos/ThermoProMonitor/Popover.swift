@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// What the panel shows below the summary.
+enum PanelPage: String, CaseIterable, Identifiable {
+    case plan, clothes
+
+    var id: Self { self }
+    var title: String { self == .plan ? "Floor plan" : "What to wear" }
+}
+
+/// What the panel opens with.
+enum PanelStart: String, CaseIterable, Identifiable {
+    case plan, clothes, last
+
+    var id: Self { self }
+    var title: String { PanelPage(rawValue: rawValue)?.title ?? "Last used" }
+}
+
 /// The panel under the menu bar icon: the summary. The details are in the
 /// window.
 struct Popover: View {
@@ -7,6 +23,12 @@ struct Popover: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("panelStart") private var start = PanelStart.plan
+    @AppStorage("panelLast") private var last = PanelPage.plan
+    /// What the person chose since the panel opened.
+    @State private var chosen: PanelPage?
+
+    private var page: PanelPage { chosen ?? PanelPage(rawValue: start.rawValue) ?? last }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -20,6 +42,11 @@ struct Popover: View {
         // A little of the window color over the system material: the panel
         // stays translucent, but less of the desktop shows through.
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.15))
+        // The same view opens again the next time, and then with the page of
+        // the settings. The panel is the key window as long as it is open.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if let w = note.object as? NSWindow, Self.isPanel(w) { chosen = nil }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -33,14 +60,40 @@ struct Popover: View {
                 showWindow()
             }
             if let tip = store.advice?.tips.tips.first { tips(tip, more: scene.tips.tips.count - 1) }
-            PlanView(scene: scene, width: 332, maxHeight: 280, advised: !store.serverOffline) { d in
-                store.device = d
-                showWindow()
+            // Without a weather service there is only the plan.
+            if let outdoor = store.advice?.outdoor {
+                Picker("Show", selection: Binding(get: { page }, set: { (chosen, last) = ($0, $0) })) {
+                    ForEach(PanelPage.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                if page == .clothes { clothes(outdoor) } else { plan(scene) }
+            } else {
+                plan(scene)
             }
         } else {
             ProgressView(store.source == .local ? "Listening for thermometers…" : "Connecting…")
                 .frame(maxWidth: .infinity, minHeight: 160)
         }
+    }
+
+    private func plan(_ scene: PlanScene) -> some View {
+        PlanView(scene: scene, width: 332, maxHeight: 280, advised: !store.serverOffline) { d in
+            store.device = d
+            showWindow()
+        }
+    }
+
+    private func clothes(_ outdoor: Outdoor) -> some View {
+        Button {
+            store.card = .outdoor
+            showWindow()
+        } label: {
+            ClothesView(outdoor: outdoor)
+        }
+        .buttonStyle(.plain)
+        .help("Shows how it is outside in the window")
     }
 
     /// The most important tip on one line; the window has the rest.
@@ -108,15 +161,61 @@ struct Popover: View {
     /// panel's own window is closed too, in case it did not.
     private func close() {
         dismiss()
-        for w in NSApp.windows where String(describing: type(of: w)).contains("MenuBarExtra") {
-            w.close()
-        }
+        for w in NSApp.windows where Self.isPanel(w) { w.close() }
     }
+
+    private static func isPanel(_ w: NSWindow) -> Bool { String(describing: type(of: w)).contains("MenuBarExtra") }
 
     private func showWindow() {
         close()
         openWindow(id: MainWindow.id)
         NSApp.activate()
+    }
+}
+
+/// What to wear, for the panel: the picture and the most important advice
+/// beside it. The window has the rest.
+struct ClothesView: View {
+    let outdoor: Outdoor
+    private static let most = 4
+
+    /// The clothes, then the warnings, then the rest.
+    private var advice: [Tip] {
+        let rest = outdoor.wear.dropFirst()
+        return outdoor.wear.prefix(1) + rest.filter(\.urgent) + rest.filter { !$0.urgent }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let figure = outdoor.figure { FigurePicture(name: figure).frame(width: 130) }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(outdoor.title).font(.callout.weight(.semibold)).foregroundStyle(outdoor.ink)
+                ForEach(advice.prefix(Self.most)) { tip in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: comfortSymbol(tip.icon)).foregroundStyle(tip.warm ? Palette.warm : Palette.cool).frame(width: 18)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(tip.title).font(.callout.weight(.medium))
+                                if tip.urgent { Text("careful").font(.caption.weight(.bold)).foregroundStyle(Palette.bad) }
+                            }
+                            Text(tip.text).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if outdoor.wear.isEmpty {
+                    Text(outdoor.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if outdoor.wear.count > Self.most {
+                    Text("and \(outdoor.wear.count - Self.most) more").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

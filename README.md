@@ -208,6 +208,10 @@ panel with the summary tiles, the most important tip and the plan. A click on a
 room, or **Open window**, opens the window on that room. The readings refresh
 every 30 seconds.
 
+With a [weather service](docs/weather.md) the panel can show **What to wear**
+in place of the plan. **Opens with** in Settings, **Menu Bar** says what it
+shows first: the floor plan, what to wear, or what you used last.
+
 ### The window
 
 - **Sidebar**: every thermometer with its reading, and a server's air

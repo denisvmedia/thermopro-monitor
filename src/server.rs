@@ -52,6 +52,7 @@ pub fn router(app: App) -> Router {
         .route("/api/history/retry", post(retry_history))
         .route("/api/timeline", get(timeline))
         .route("/api/weather", get(weather))
+        .route("/figures/{file}", get(figure))
         .route("/api/ac", get(ac_list))
         .route("/api/ac/{name}", post(ac_change))
         .merge(metrics_router(app.clone()))
@@ -120,6 +121,24 @@ async fn config(State(app): State<App>) -> Json<ConfigAnswer> {
 
 async fn weather(State(app): State<App>) -> Result<Json<OutdoorAnswer>, AppError> {
     Ok(Json(app.svc.outdoor().await?))
+}
+
+/// A picture of the children dressed for the weather, such as `cool.webp`.
+async fn figure(Path(file): Path<String>) -> Response {
+    let picture = file
+        .strip_suffix(".webp")
+        .and_then(thermopro_core::figures::picture);
+    match picture {
+        Some(bytes) => (
+            [
+                (header::CONTENT_TYPE, "image/webp"),
+                (header::CACHE_CONTROL, "max-age=86400"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn live(State(app): State<App>) -> Json<LiveAnswer> {
@@ -472,6 +491,13 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(v["enabled"], false);
         assert!(v["outdoor"].is_null());
+
+        for (uri, status) in [("/figures/cool.webp", 200), ("/figures/none.webp", 404)] {
+            let res = app.clone().oneshot(get(uri)).await.unwrap();
+            assert_eq!(res.status(), status, "{uri}");
+            let image = res.headers().get("content-type");
+            assert_eq!(image.is_some_and(|t| t == "image/webp"), status == 200);
+        }
 
         let res = app.clone().oneshot(get("/api/ac")).await.unwrap();
         let body = axum::body::to_bytes(res.into_body(), 1 << 20)

@@ -3845,6 +3845,7 @@
     "warm": false
    }
   ],
+  "figure": "freezing",
   "note": "The temperature is from your sensor outside, the rest from the forecast.",
   "credit": {
    "text": "Based on data from MET Norway",

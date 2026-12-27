@@ -643,6 +643,13 @@ pub fn check_weather(url: String, home: String) -> Result<String, MonitorError> 
     Ok(forecast.credit.text)
 }
 
+/// The picture of a girl and a boy dressed for the weather, a WebP file. The
+/// scene has its name.
+#[uniffi::export]
+pub fn figure_picture(name: String) -> Option<Vec<u8>> {
+    thermopro_core::figures::picture(&name).map(<[u8]>::to_vec)
+}
+
 /// What a checked server has, see [`check_server`].
 #[derive(Debug, uniffi::Record)]
 pub struct ServerInfo {

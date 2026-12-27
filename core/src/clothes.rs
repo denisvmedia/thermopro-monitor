@@ -29,6 +29,9 @@ pub struct Wear {
     pub text: String,
     pub urgent: bool,
     pub warm: bool,
+    /// Its part in the name of the picture, see [`figure`]. Empty: the picture
+    /// does not show it.
+    pub drawn: &'static str,
 }
 
 /// How far ahead a day outside goes, in hours.
@@ -71,7 +74,7 @@ pub fn wear(
         return Vec::new();
     };
     let mut all = Vec::new();
-    let mut add = |what, icon, title, text: String, urgent, warm| {
+    let mut add = |what, icon, title, text: String, urgent, warm, drawn| {
         all.push(Wear {
             what,
             icon,
@@ -79,6 +82,7 @@ pub fn wear(
             text,
             urgent,
             warm,
+            drawn,
         });
     };
     let coldest = |from: f64, to: f64| {
@@ -86,31 +90,43 @@ pub fn wear(
         hours.min_by(|a, b| a.feels().total_cmp(&b.feels()))
     };
     let base = coldest(0.0, 3.0).map_or(now.feels(), |m| m.feels());
-    let (title, text) = match base {
+    let (title, text, drawn) = match base {
         f if f >= 26.0 => (
             "Light clothes",
             "Shorts or a light dress, and a hat in the sun.",
+            "hot",
         ),
-        f if f >= 20.0 => ("A T-shirt", "With light trousers or a skirt."),
-        f if f >= 14.0 => ("Long sleeves", "A shirt or a thin sweater."),
-        f if f >= 8.0 => ("A light jacket", "Over a shirt or a thin sweater."),
+        f if f >= 20.0 => ("A T-shirt", "With light trousers or a skirt.", "warm"),
+        f if f >= 14.0 => ("Long sleeves", "A shirt or a thin sweater.", "mild"),
+        f if f >= 8.0 => ("A light jacket", "Over a shirt or a thin sweater.", "cool"),
         f if f >= 2.0 => (
             "A warm jacket",
             "With a sweater, and a hat for a longer walk.",
+            "chilly",
         ),
-        f if f >= -6.0 => ("A winter coat", "With a hat and gloves."),
+        f if f >= -6.0 => ("A winter coat", "With a hat and gloves.", "cold"),
         f if f >= -15.0 => (
             "A winter coat and warm layers",
             "A sweater, a hat, gloves, a scarf and warm shoes.",
+            "freezing",
         ),
         _ => (
             "The warmest you have",
             "Thermal underwear, a down coat, a hat, mittens and a scarf. Do not stay out long.",
+            "freezing",
         ),
     };
     let icon = if base >= 14.0 { "i-shirt" } else { "i-coat" };
     let text = format!("It feels like {}. {text}", deg(base));
-    add("clothes", icon, title, text, base < -15.0, base < 14.0);
+    add(
+        "clothes",
+        icon,
+        title,
+        text,
+        base < -15.0,
+        base < 14.0,
+        drawn,
+    );
 
     if let Some(later) = coldest(3.0, DAY).filter(|m| m.feels() <= base - 5.0) {
         let text = format!(
@@ -118,7 +134,15 @@ pub fn wear(
             deg(later.feels()),
             when(later.ahead)
         );
-        add("layer", "i-coat", "Take a warmer layer", text, false, true);
+        add(
+            "layer",
+            "i-coat",
+            "Take a warmer layer",
+            text,
+            false,
+            true,
+            "",
+        );
     }
     let warmest = day.iter().max_by(|a, b| a.feels().total_cmp(&b.feels()));
     if let Some(later) = warmest.filter(|m| m.feels() >= base + 8.0 && m.feels() >= 14.0) {
@@ -127,7 +151,15 @@ pub fn wear(
             deg(later.feels()),
             when(later.ahead)
         );
-        add("layers", "i-shirt", "Dress in layers", text, false, false);
+        add(
+            "layers",
+            "i-shirt",
+            "Dress in layers",
+            text,
+            false,
+            false,
+            "",
+        );
     }
 
     let wet = |snow: bool| day.iter().find(|m| m.wet() && m.snow == snow);
@@ -143,7 +175,15 @@ pub fn wear(
                 "{begins}, with gusts of {}: too strong for an umbrella.",
                 speed(gust)
             );
-            add("rain", "i-umbrella", "A raincoat", text, false, false);
+            add(
+                "rain",
+                "i-umbrella",
+                "A raincoat",
+                text,
+                false,
+                false,
+                "raincoat",
+            );
         } else {
             add(
                 "rain",
@@ -152,12 +192,13 @@ pub fn wear(
                 format!("{begins}."),
                 false,
                 false,
+                "umbrella",
             );
         }
     }
     if let Some(snow) = wet(true) {
         let text = format!("Snow {}.", when(snow.ahead));
-        add("snow", "i-snow", "Waterproof shoes", text, false, false);
+        add("snow", "i-snow", "Waterproof shoes", text, false, false, "");
     }
     // Rain on frozen ground, or wet ground that freezes later.
     let ice = day.iter().enumerate().find(|(i, m)| {
@@ -166,7 +207,15 @@ pub fn wear(
     });
     if let Some((_, ice)) = ice {
         let text = format!("Wet ground can freeze {}.", when(ice.ahead));
-        add("ice", "i-snow", "Shoes with a good grip", text, true, false);
+        add(
+            "ice",
+            "i-snow",
+            "Shoes with a good grip",
+            text,
+            true,
+            false,
+            "",
+        );
     }
     let sun = day
         .iter()
@@ -181,11 +230,12 @@ pub fn wear(
             text,
             sun.uv >= 7.5,
             true,
+            "sunglasses",
         );
     }
     if let Some(storm) = day.iter().find(|m| m.thunder >= 30.0) {
         let text = format!("Possible {}. Stay near a building.", when(storm.ahead));
-        add("thunder", "i-bolt", "Thunderstorms", text, true, false);
+        add("thunder", "i-bolt", "Thunderstorms", text, true, false, "");
     }
     let gust = day.iter().max_by(|a, b| a.gust.total_cmp(&b.gust));
     if let Some(gust) = gust.filter(|m| m.gust >= 17.0) {
@@ -194,9 +244,28 @@ pub fn wear(
             speed(gust.gust),
             when(gust.ahead)
         );
-        add("wind", "i-wind", "Strong wind", text, true, false);
+        add("wind", "i-wind", "Strong wind", text, true, false, "");
     }
     all
+}
+
+/// The name of the picture of a girl and a boy who follow this advice, such
+/// as `cool-umbrella`, see [`crate::figures`].
+pub fn figure(all: &[Wear]) -> Option<String> {
+    let has = |drawn| all.iter().any(|w| w.drawn == drawn);
+    let mut name = match all.first()?.drawn {
+        // A raincoat alone is too thin in the cold: there the coat stays.
+        dress @ ("cold" | "freezing") => dress,
+        _ if has("raincoat") => "raincoat",
+        dress => dress,
+    }
+    .to_string();
+    for extra in ["umbrella", "sunglasses"] {
+        if has(extra) {
+            name = name + "-" + extra;
+        }
+    }
+    Some(name)
 }
 
 #[cfg(test)]
@@ -306,5 +375,39 @@ mod tests {
             all[3].text,
             "Gusts of 79 km/h in about 7 hours. Keep away from trees."
         );
+    }
+
+    #[test]
+    fn the_picture_shows_what_the_advice_says() {
+        let picture = |d: &[Moment]| figure(&wear(d, |t| t.to_string(), |v| v.to_string()));
+        assert_eq!(picture(&[]), None);
+        assert_eq!(picture(&day(18.0)).unwrap(), "mild");
+        assert_eq!(picture(&day(-20.0)).unwrap(), "freezing");
+
+        let mut d = day(13.0);
+        d[4].rain = 1.0;
+        assert_eq!(picture(&d).unwrap(), "cool-umbrella");
+        d[1].uv = 4.0;
+        assert_eq!(picture(&d).unwrap(), "cool-umbrella-sunglasses");
+        d[4].gust = 13.0;
+        assert_eq!(picture(&d).unwrap(), "raincoat-sunglasses");
+
+        let mut d = day(0.0);
+        (d[4].rain, d[4].gust) = (1.0, 13.0);
+        assert_eq!(picture(&d).unwrap(), "cold");
+    }
+
+    #[test]
+    fn every_dress_has_its_pictures() {
+        for felt in -30..40 {
+            for (rain, gust) in [(0.0, 0.0), (1.0, 0.0), (1.0, 13.0)] {
+                for uv in [0.0, 5.0] {
+                    let mut d = day(felt as f64);
+                    (d[1].rain, d[1].gust, d[1].uv) = (rain, gust, uv);
+                    let name = figure(&wear(&d, |_| String::new(), |_| String::new())).unwrap();
+                    assert!(crate::figures::picture(&name).is_some(), "{name}");
+                }
+            }
+        }
     }
 }

@@ -61,6 +61,8 @@ struct Outdoor: Decodable, Feeling {
     /// What it feels like, wind, rain and sun, in this order.
     let factors: [Factor]
     let wear: [Tip]
+    /// The name of the picture of a girl and a boy dressed like this.
+    let figure: String?
     /// Where the temperature is from, or why there is no forecast.
     let note: String
     let credit: Credit?

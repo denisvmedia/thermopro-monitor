@@ -90,5 +90,11 @@ The first advice follows the lowest "feels like" of the next three hours. Then:
 - **Sunscreen and sunglasses** from a UV index of 3.
 - **Thunderstorms** and **Strong wind** (gusts from 17 m/s) are warnings.
 
+Above the advice a picture shows a girl and a boy dressed like this: in one of
+seven outfits, with an umbrella or in raincoats, and with sunglasses. From
+2 °C down the winter coats stay in rain and wind, because a raincoat alone is
+too thin. The pictures are in `core/figures`, and `figure` in
+`core/src/clothes.rs` chooses one.
+
 The rules are in `core/src/clothes.rs` and `core/src/view/outdoor.rs`. They are
 general advice. Follow the warnings of your weather authority.

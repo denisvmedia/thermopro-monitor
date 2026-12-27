@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 // How each room feels, as web/index.html draws it (faceSVG, drawComfort,
@@ -279,11 +280,11 @@ struct FactorRow: View {
 struct FigureView: View {
     let name: String
     /// The last one: the card is drawn again with every reading.
-    @MainActor private static var last: (name: String, picture: PlatformImage)?
+    @MainActor private static var last: (name: String, picture: CGImage)?
 
     var body: some View {
         if let picture {
-            Image(platform: picture).resizable().scaledToFit().frame(width: 150)
+            Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(width: 150)
                 .padding(EdgeInsets(top: 10, leading: 10, bottom: 8, trailing: 10))
                 .frame(maxWidth: .infinity)
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -291,9 +292,13 @@ struct FigureView: View {
         }
     }
 
-    private var picture: PlatformImage? {
+    /// Without UIKit and AppKit: the widgets have this file too.
+    private var picture: CGImage? {
         if let last = Self.last, last.name == name { return last.picture }
-        guard let picture = figurePicture(name: name).flatMap({ PlatformImage(data: $0) }) else { return nil }
+        guard let data = figurePicture(name: name),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
         Self.last = (name, picture)
         return picture
     }

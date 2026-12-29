@@ -101,26 +101,23 @@ the reset on the host. Install the helper at
 `/usr/local/libexec/thermopro-bcm4377-reset.py` and expose the socket directory
 to the collector. The example grants access to the image's group, 65532.
 
-The example requires one BCM4377 controller named `hci0` with a dedicated PCI
-function that supports FLR. Set `THERMOPRO_ADAPTER=hci0` on the collector. It
-resets before a leased connection, waits for fresh advertisements, and resets
-again before resuming live discovery after the connection. Recently active
-thermometers must be fresh before either the preparation or the history
-connection starts. The oldest of those readings limits the duration of the
-connection so the scanner can return to live discovery sooner.
+The example finds the host's one BCM4377 by its PCI driver and requires a
+dedicated PCI function that supports FLR. Select that controller by name or
+address on the collector. With several adapters, list each one explicitly
+with `--adapter` and select the BCM4377 alone with `--connect-adapter`. The
+other radios continue receiving advertisements while the helper resets the
+BCM4377 and BlueZ keeps running.
 
-A reset can fail: on a busy host `systemctl` may be slow, and an audio
-session manager such as WirePlumber may start bluetoothd again over D-Bus
-while the helper stops it. The helper then resets the controller anyway,
-with bluetoothd running. If a reset still fails, the controller may hear
-nothing after the connection, and no read comes to reset it. So when no
-thermometer has been heard for 45 seconds after a failed reset, the collector
-asks for a reset again.
+The collector resets before a leased connection, waits for fresh
+advertisements, and resets again before resuming live discovery after the
+connection. Recently active thermometers must be fresh before either the
+preparation or the history connection starts. The oldest of those readings
+limits the duration of the connection so the scanner can return to live
+discovery sooner.
 
-The helper refuses to work with a second Bluetooth adapter in the host, because
-the reset stops Bluetooth for both. It is not needed then: let the second one
-make the connections with `--connect-adapter` and leave out
-`THERMOPRO_CONTROLLER_RECOVERY_SOCKET`. The BCM4377 only listens.
+If the reset fails, the controller may hear nothing after the connection.
+When it hears no thermometer for 45 seconds after a failed reset, the
+collector asks for another reset.
 
 - The foreground chart asks for recovery only for gaps in its visible range.
   Extra data requested for scrolling and other history API reads do not

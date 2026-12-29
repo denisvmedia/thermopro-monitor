@@ -296,11 +296,9 @@ async fn run_collector(args: Args) -> Result<()> {
     let (id, token) = collector_credentials(&args)?;
     let temtop = temtop_options(&args)?;
     let adapters = Adapters::new(args.adapter, args.connect_adapter)?;
-    anyhow::ensure!(
-        args.controller_recovery_socket.is_none() || !adapters.several(),
-        "the controller recovery socket works with one adapter only; with a second one, let that \
-         one connect (--connect-adapter) and leave the socket out"
-    );
+    if args.controller_recovery_socket.is_some() {
+        adapters.controller_recovery_adapter()?;
+    }
     let spool = args
         .collector_spool
         .as_deref()

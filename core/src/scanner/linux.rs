@@ -73,6 +73,14 @@ async fn run_radios(
     let shared = Arc::new(Shared::default());
     let mut running = JoinSet::new();
     let mut start = |adapter: Option<String>| {
+        let recovery = recovery_socket.as_ref().and_then(|socket| {
+            let selected = adapters.controller_recovery_adapter().ok()?;
+            (adapter.as_deref() == selected).then(|| ControllerRecovery {
+                socket: socket.clone(),
+                ready: None,
+                failed: false,
+            })
+        });
         let radio = Radio {
             index: running.len(),
             adapter,
@@ -84,11 +92,7 @@ async fn run_radios(
             health: LiveFirst::new(Instant::now()),
             known: HashMap::new(),
             looked_for_leftovers: false,
-            recovery: recovery_socket.clone().map(|socket| ControllerRecovery {
-                socket,
-                ready: None,
-                failed: false,
-            }),
+            recovery,
         };
         running.spawn(radio.run());
     };

@@ -76,7 +76,7 @@ https://github.com/user-attachments/assets/bcb348a2-39e0-41d8-a287-27151165be64
    copy does not have it, because it says where your home is.
    The Mac app over Bluetooth has a plan editor of its own, with the same
    rooms, outer walls, thermometers and picture to trace; see
-   [The floor plan in the app](../README.md#the-floor-plan-in-the-app).
+   [The floor plan in the app](mac-app.md#the-floor-plan-in-the-app).
 
 Use **+** and **−** to zoom. Turn on **Pan** to drag the view, then turn it
 off to draw again. On a touch screen, pinch to zoom and move with two

@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- The app on several devices in one picture. record.mjs screens fills in the
+     pictures from the folder $SCREENS: mac.png, iphone.png, android.png. -->
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: none; }
+  #all { position: relative; width: 1280px; height: 790px; overflow: hidden; border-radius: 28px;
+    background: radial-gradient(90% 120% at 0 0, #ff9a56, transparent 60%), radial-gradient(80% 110% at 100% 0, #ffd166, transparent 55%),
+      radial-gradient(90% 130% at 100% 100%, #5b6fd0, transparent 65%), #6fd3c4; }
+  img { display: block; width: 100%; }
+  .mac { position: absolute; left: 56px; top: 54px; width: 1010px; filter: drop-shadow(0 30px 50px rgba(10, 16, 30, .45)); }
+  .phone { position: absolute; padding: 9px; border-radius: 46px; background: #0b0f17; box-shadow: 0 0 0 2px #394357, 0 26px 50px rgba(10, 16, 30, .55); }
+  .phone img { border-radius: 38px; }
+  .iphone { width: 268px; right: 256px; top: 176px; }
+  .android { width: 236px; right: 26px; top: 236px; border-radius: 34px; } .android img { border-radius: 26px; }
+</style>
+<div id="all">
+  <div class="mac"><img src="mac.png"></div>
+  <div class="phone android"><img src="android.png"></div>
+  <div class="phone iphone"><img src="iphone.png"></div>
+</div>

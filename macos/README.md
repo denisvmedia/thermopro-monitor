@@ -2,8 +2,7 @@
 
 A menu bar app, the Mac side of thermopro-monitor. What it does on its own and with a server, the air
 conditioner controls and the plan editor are described in
-the main README, under [The Mac app](../README.md#the-mac-app). This file is
-about how it is built.
+[HeatPlan on a Mac](../docs/mac-app.md). This file is about how it is built.
 
 ![The window: thermometers in the sidebar, the plan and the last day in the middle, the chosen room on the right](../docs/screenshots/mac-window.png)
 

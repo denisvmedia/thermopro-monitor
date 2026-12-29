@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The app as the screenshots need it, from launch arguments:
-/// `-picture home|humidity|room|chart|editor|settings|welcome|ac|widgets|free|buy` shows
-/// that screen with the example home. `ios/scripts/screenshots.sh` uses it.
+/// `-picture home|humidity|room|chart|editor|settings|welcome|ac|outside|widgets|free|buy` shows
+/// that screen with the example home. `outside` needs a server with the weather. `ios/scripts/screenshots.sh` uses it.
 @MainActor
 enum Pictures {
     static let screen = UserDefaults.standard.string(forKey: "picture")
@@ -27,7 +27,7 @@ enum Pictures {
             try? await Task.sleep(for: .milliseconds(200))
         }
         // The chart opens late, and its data comes after it.
-        try? await Task.sleep(for: .seconds(screen == "chart" ? 8 : 4))
+        try? await Task.sleep(for: .seconds(screen == "chart" ? 8 : screen == "outside" ? 6 : 4))
         try? Data().write(to: FileManager.default.temporaryDirectory.appendingPathComponent("picture-ready"))
     }
 
@@ -48,6 +48,7 @@ enum Pictures {
                 }
             }
         case "ac": store.device = .ac("Living room")
+        case "outside": DispatchQueue.main.asyncAfter(deadline: .now() + 3) { store.card = .outdoor }
         default: break
         }
     }

@@ -53,7 +53,7 @@ thermopro-monitor \
 The outbox stores pending uploads. Keep the database and its SQLite WAL on
 the persistent volume together. The collector needs no main database URL.
 Use `--adapter hci0` to select an adapter, or
-[several](../README.md#several-bluetooth-adapters). Use
+[several](server.md#several-bluetooth-adapters). Use
 `--no-thermometer-history` to send live readings only. Clock writes are off by
 default. A deployment that needs automatic clock writes sets
 `--sync-thermometer-clocks` on the radio host. The one-time clock action in a

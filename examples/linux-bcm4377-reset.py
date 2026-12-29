@@ -2,12 +2,13 @@
 """Handle one controller reset for the collector's Linux recovery socket."""
 
 from pathlib import Path
+import json
 import subprocess
 import sys
 import time
 
 
-CONTROLLER = Path("/sys/class/bluetooth/hci0/device")
+BLUETOOTH = Path("/sys/class/bluetooth")
 DRIVER = Path("/sys/bus/pci/drivers/hci_bcm4377")
 
 
@@ -17,12 +18,23 @@ def command(*args, timeout=1.5):
     ).stdout
 
 
-def wait_for_disconnect():
+def wait_for_disconnect(adapter):
     deadline = time.monotonic() + 2
     while (remaining := deadline - time.monotonic()) > 0:
         try:
-            connected = command("bluetoothctl", "devices", "Connected", timeout=min(remaining, 0.8))
-            if not any(line.startswith("Device ") for line in connected.splitlines()):
+            reply = command(
+                "busctl", "--json=short", "call", "org.bluez", "/",
+                "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                timeout=min(remaining, 0.8),
+            )
+            objects = json.loads(reply)["data"][0]
+            if "org.bluez.Adapter1" not in objects.get(adapter, {}):
+                raise RuntimeError("The BCM4377 adapter is missing from BlueZ")
+            devices = (interfaces.get("org.bluez.Device1") for interfaces in objects.values())
+            if not any(
+                device and device["Adapter"]["data"] == adapter and device["Connected"]["data"]
+                for device in devices
+            ):
                 return
         except subprocess.TimeoutExpired:
             pass
@@ -31,43 +43,40 @@ def wait_for_disconnect():
 
 
 def controller():
-    if sum(line.startswith("Controller ") for line in command("bluetoothctl", "list").splitlines()) != 1:
-        raise RuntimeError("Expected one Bluetooth controller")
-    # BlueZ may still be removing a GATT connection after the read ends.
-    # Never reset the radio while a peripheral remains connected.
-    wait_for_disconnect()
-    device = CONTROLLER.resolve(strict=True)
-    if (device / "driver").resolve() != DRIVER or (device / "reset_method").read_text().split() != ["flr"]:
+    matches = []
+    for radio in BLUETOOTH.glob("hci*"):
+        device = (radio / "device").resolve()
+        if (device / "driver").resolve() == DRIVER:
+            matches.append((radio, device))
+    if len(matches) != 1:
+        raise RuntimeError("Expected exactly one BCM4377 Bluetooth controller")
+    radio, device = matches[0]
+    if (device / "reset_method").read_text().split() != ["flr"]:
         raise RuntimeError("The controller does not support the configured reset")
     if any(link.resolve() == device for link in Path("/sys/class/net").glob("*/device")):
         raise RuntimeError("The selected PCI function is also used by a network interface")
+    # BlueZ may still be removing a GATT connection after the read ends.
+    wait_for_disconnect(f"/org/bluez/{radio.name}")
     return device
 
 
-def stop_daemon():
-    # A D-Bus call to BlueZ, from an audio session manager for one, can start
-    # bluetoothd again while it stops, and systemd then cancels the stop. The
-    # reset also works with the daemon running, so go on without it.
-    try:
-        command("systemctl", "stop", "bluetooth.service")
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        print(f"Resetting without stopping bluetooth.service: {error}", file=sys.stderr)
-
-
-def power_on(deadline):
-    # Under memory pressure the start can take longer than one command may.
-    # Queue it, and wait below until the controller is powered.
-    command("systemctl", "start", "--no-block", "bluetooth.service")
+def power_on(device, deadline):
     while (remaining := deadline - time.monotonic()) > 0:
+        # The number can change on rebind. Look under the same PCI function.
+        radio = next((device / "bluetooth").glob("hci*"), None)
+        if radio is None:
+            time.sleep(0.1)
+            continue
+        target = ("org.bluez", f"/org/bluez/{radio.name}", "org.bluez.Adapter1", "Powered")
         try:
-            status = command("bluetoothctl", "show", timeout=min(remaining, 0.8))
-            if "Powered: yes" in status:
+            status = command("busctl", "get-property", *target, timeout=min(remaining, 0.8))
+            if status.strip() == "b true":
                 return
             remaining = deadline - time.monotonic()
-            if "Powered: no" in status and remaining > 0:
-                command("bluetoothctl", "power", "on", timeout=min(remaining, 0.8))
+            if status.strip() == "b false" and remaining > 0:
+                command("busctl", "set-property", *target, "b", "true", timeout=min(remaining, 0.8))
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            # The daemon can start before the re-bound controller registers.
+            # BlueZ can still be registering the re-bound controller.
             pass
         time.sleep(0.1)
     raise RuntimeError("The Bluetooth controller did not power on in time")
@@ -78,7 +87,6 @@ def reset():
     device = controller()
     identifier = device.name + "\n"
     try:
-        stop_daemon()
         (DRIVER / "unbind").write_text(identifier)
         (device / "reset").write_text("1\n")
     finally:
@@ -86,7 +94,7 @@ def reset():
             if not (device / "driver").exists():
                 (DRIVER / "bind").write_text(identifier)
         finally:
-            power_on(deadline)
+            power_on(device, deadline)
 
 
 def main():
@@ -94,7 +102,7 @@ def main():
         return 2
     try:
         reset()
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"Bluetooth recovery failed: {error}", file=sys.stderr)
         sys.stdout.buffer.write(b"no\n")
         return 1

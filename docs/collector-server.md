@@ -104,7 +104,9 @@ to the collector. The example grants access to the image's group, 65532.
 The example finds the host's one BCM4377 by its PCI driver and requires a
 dedicated PCI function that supports FLR. Select that controller by name or
 address on the collector. With several adapters, list each one explicitly
-with `--adapter` and select the BCM4377 alone with `--connect-adapter`. The
+with `--adapter`. Then either select the BCM4377 alone with `--connect-adapter`,
+or let others connect too and name the BCM4377 with `--recovery-adapter`. Each
+device is read by the adapter that hears it best, and only the BCM4377 is reset. The
 other radios continue receiving advertisements while the helper resets the
 BCM4377 and BlueZ keeps running.
 

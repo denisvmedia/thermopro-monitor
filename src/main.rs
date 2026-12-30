@@ -107,6 +107,11 @@ struct Args {
     )]
     connect_adapter: Vec<String>,
 
+    /// The adapter that the controller recovery socket resets, when several
+    /// connect to devices. Default: the only --connect-adapter.
+    #[arg(long, env = "THERMOPRO_RECOVERY_ADAPTER", value_name = "NAME")]
+    recovery_adapter: Option<String>,
+
     /// The address of the page and the API.
     #[arg(long, env = "THERMOPRO_LISTEN", default_value = "0.0.0.0:8080")]
     listen: String,
@@ -295,7 +300,8 @@ async fn run_collector(args: Args) -> Result<()> {
     );
     let (id, token) = collector_credentials(&args)?;
     let temtop = temtop_options(&args)?;
-    let adapters = Adapters::new(args.adapter, args.connect_adapter)?;
+    let adapters =
+        Adapters::new(args.adapter, args.connect_adapter)?.with_recovery(args.recovery_adapter)?;
     if args.controller_recovery_socket.is_some() {
         adapters.controller_recovery_adapter()?;
     }

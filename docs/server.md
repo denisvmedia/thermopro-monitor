@@ -63,6 +63,7 @@ describes every field, if you prefer to write the plan by hand.
 | `--interval` | `60` | Seconds between stored samples |
 | `--adapter` | BlueZ's default | The Bluetooth adapters on Linux, by name or address, or `all`, see [Several Bluetooth adapters](#several-bluetooth-adapters) |
 | `--connect-adapter` | every adapter | Those of them that connect to devices; the others only listen |
+| `--recovery-adapter` | the only `--connect-adapter` | Collector only: the adapter that the controller recovery socket resets, when several connect |
 | `--temtop` | | The last four digits of a Temtop C1+'s serial number, see [Air monitors](air-monitors.md) |
 | `--temtop-interval` | `300` | Seconds between two readings of an air monitor, 60 to 480 |
 | `--aircon-url` | | The air conditioner service, see below |
@@ -94,7 +95,9 @@ thermopro-monitor --adapter hci0,hci1 --connect-adapter hci1     # hci0 only lis
   hear and away from USB 3 ports, which disturb Bluetooth.
 - If one adapter goes deaf after a connection, like the
   [BCM4377](collector-server.md#how-delivery-and-recovery-work), let only
-  the other one connect. Then no controller reset is needed.
+  the other one connect. Then no controller reset is needed. If some devices
+  are in reach of the deaf one only, let both connect and name it with
+  `--recovery-adapter`.
 
 macOS gives programs one Bluetooth radio, whatever is plugged in, so the Mac
 app cannot do this. Connect it to a server on Linux instead.

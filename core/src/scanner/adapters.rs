@@ -4,6 +4,8 @@
 pub struct Adapters {
     listen: Vec<String>,
     connect: Vec<String>,
+    /// The one that the recovery socket resets, if named.
+    recovery: Option<String>,
 }
 
 impl Adapters {
@@ -17,6 +19,7 @@ impl Adapters {
         let adapters = Self {
             listen: clean(listen),
             connect: clean(connect),
+            recovery: None,
         };
         let all = adapters.named().is_none();
         anyhow::ensure!(
@@ -30,6 +33,25 @@ impl Adapters {
             );
         }
         Ok(adapters)
+    }
+
+    /// Names the adapter that the host recovery socket resets, so that others
+    /// may connect to devices too. It must be one of those that connect.
+    pub fn with_recovery(mut self, name: Option<String>) -> anyhow::Result<Self> {
+        let Some(name) = name.map(|name| name.trim().to_owned()) else {
+            return Ok(self);
+        };
+        let has = |names: &[String]| names.iter().any(|n| n.eq_ignore_ascii_case(&name));
+        anyhow::ensure!(
+            has(&self.listen) && name != "all",
+            "--recovery-adapter {name} must also be an --adapter, written the same way"
+        );
+        anyhow::ensure!(
+            self.connect.is_empty() || has(&self.connect),
+            "--recovery-adapter {name} must also be a --connect-adapter, written the same way"
+        );
+        self.recovery = Some(name);
+        Ok(self)
     }
 
     /// Whether more than one adapter may be in use.
@@ -47,14 +69,19 @@ impl Adapters {
         if !self.several() {
             return Ok(self.listen.first().map(String::as_str));
         }
-        let (Some(listen), [connect]) = (self.named(), self.connect.as_slice()) else {
+        let selected = match (&self.recovery, self.connect.as_slice()) {
+            (Some(name), _) => Some(name),
+            (None, [connect]) => Some(connect),
+            _ => None,
+        };
+        let (Some(listen), Some(selected)) = (self.named(), selected) else {
             anyhow::bail!(
-                "the controller recovery socket requires explicit --adapter values and exactly one --connect-adapter when using multiple adapters"
+                "with several adapters, the controller recovery socket requires explicit --adapter values, and a --recovery-adapter or exactly one --connect-adapter"
             );
         };
         let selected = listen
             .iter()
-            .find(|name| name.eq_ignore_ascii_case(connect))
+            .find(|name| name.eq_ignore_ascii_case(selected))
             .ok_or_else(|| anyhow::anyhow!("the recovery adapter must also be an --adapter"))?;
         Ok(Some(selected))
     }
@@ -107,6 +134,24 @@ mod tests {
         assert!(unrestricted.controller_recovery_adapter().is_err());
         let two_connect = new(&["hci0", "hci1"], &["hci0", "hci1"]).unwrap();
         assert!(two_connect.controller_recovery_adapter().is_err());
+
+        // Both connect, and one of them needs the resets.
+        for connect in [&["hci0", "hci1"][..], &[]] {
+            let named = new(&["hci0", "hci1"], connect)
+                .unwrap()
+                .with_recovery(Some("HCI1".into()))
+                .unwrap();
+            assert!(named.connects("hci0", "") && named.connects("hci1", ""));
+            assert_eq!(named.controller_recovery_adapter().unwrap(), Some("hci1"));
+        }
+        let recovery = |listen: &[&str], connect: &[&str], name: &str| {
+            new(listen, connect)
+                .unwrap()
+                .with_recovery(Some(name.into()))
+        };
+        assert!(recovery(&["hci0", "hci1"], &["hci0"], "hci1").is_err());
+        assert!(recovery(&["hci0"], &[], "hci1").is_err());
+        assert!(recovery(&["all"], &[], "all").is_err());
 
         let all = new(&["all"], &["hci1"]).unwrap();
         assert!(all.several() && all.named().is_none());
